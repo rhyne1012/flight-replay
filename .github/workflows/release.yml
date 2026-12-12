@@ -79,11 +79,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#v}"
-          awk -v v="## ${version}" '$0 == v {f = 1; next} /^## / {f = 0} f' CHANGELOG.md > notes.md
-          if ! grep -q '[^[:space:]]' notes.md; then
-            echo "CHANGELOG.md has no section for ${version}"
-            exit 1
-          fi
+          # the version's section, its wrapped lines joined: release notes keep line breaks
+          python3 scripts/release_notes.py "${version}" CHANGELOG.md > notes.md
           printf '\nInstall: `pip install "flight-replay[scene]==%s"` · https://pypi.org/project/flight-replay/%s/\n' \
             "${version}" "${version}" >> notes.md
           gh release create "${GITHUB_REF_NAME}" --verify-tag --latest \
