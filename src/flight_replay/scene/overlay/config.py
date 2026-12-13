@@ -105,16 +105,18 @@ class LabelOptions(_Opts):
     """A data block next to each aircraft, joined to it by a leader."""
 
     show: bool = True  # draw the labels
-    style: Literal["block", "outline", "chip"] = Field(
-        "block",
+    style: Literal["auto", "tag", "block", "outline", "chip"] = Field(
+        "auto",
         description=(
-            "block: rows on a flat dark plate with an identity bar on the leader side; outline: "
-            "the HUD's outlined type, no plate; chip: the callsign in a colour chip only"
+            "tag: the callsign in a tab of the aircraft's colour on the leader side and its AIM "
+            "time, the values being in the bottom strip; block: rows on a flat dark plate with "
+            "an identity bar on the leader side; outline: the HUD's outlined type, no plate; "
+            "chip: the callsign in a colour chip only; auto: tag when the strip shows, else block"
         ),
     )
     rows: list[Literal["speed", "height", "g", "off_angle"]] = Field(
         default_factory=lambda: list(LABEL_ROWS),
-        description="readouts, two to a row, in this order",
+        description="readouts, two to a row, in this order (block and outline styles)",
     )
     speed: Literal["auto", "air", "ground"] = Field(
         "auto",
@@ -126,29 +128,38 @@ class LabelOptions(_Opts):
     role: Literal["pilot", "name", "none"] = Field(
         "pilot",
         description=(
-            "small text after the callsign: the aircraft's role (its [[aircraft]] role, else the "
-            "ACMI Pilot), its ACMI Name (the aircraft type), or nothing"
+            "small text after the callsign (block and outline styles): the aircraft's role (its "
+            "[[aircraft]] role, else the ACMI Pilot), its ACMI Name (the aircraft type), or nothing"
         ),
     )
     score: bool = Field(
         True,
         description=(
-            "AIM row: own time on target with a rule to the winning time, once above zero; green "
-            "while scoring, boxed in white on a win"
+            "AIM: own time on target with a rule to the winning time, green while scoring, boxed "
+            "in white on a win; in a block once above zero, in a tag always (faint at zero)"
         ),
     )
     hit: bool = Field(
         True,
         description=(
-            "HIT: time the opponent has had this aircraft in its zone, on the AIM row; amber "
-            "identity bar and HIT value while it grows"
+            "HIT (block and outline styles): time the opponent has had this aircraft in its zone, "
+            "on the AIM row; amber HIT value while it grows"
+        ),
+    )
+    bar: Literal["identity", "state"] = Field(
+        "identity",
+        description=(
+            "colour of the block's identity bar (block and outline styles): identity keeps the "
+            "aircraft's colour, so it is known by its colour while it scores or is hit (the AIM "
+            "and HIT values turn green and amber); state turns the bar green while scoring and "
+            "amber while hit, as in 0.5"
         ),
     )
     leaders: list[float] | None = Field(
         None,
         description=(
             "leader lengths tried, px at 1080 lines, in every style (default: the style's own: "
-            "[70, 110, 150] for block and outline, [50] for chip)"
+            "[70, 110, 150] for tag, block and outline, [50] for chip)"
         ),
     )
     gap: float = Field(
@@ -179,7 +190,13 @@ class LineOfSightOptions(_Opts):
     """The line between the two aircraft of the duel, with range and closure."""
 
     show: bool = True  # draw the line
-    readout: bool = True  # range and closure rate on the line
+    readout: Literal["auto"] | bool = Field(
+        "auto",
+        description=(
+            "range and closure rate on the line: auto shows them there unless the bottom strip "
+            "shows them"
+        ),
+    )
     style: Literal["plate", "outline"] = Field(
         "plate",
         description=(
@@ -211,19 +228,25 @@ class TrailOptions(_Opts):
 
 
 class StripOptions(_Opts):
-    """A head-to-head strip at the bottom: both aircraft's values in columns."""
+    """A head-to-head strip along the bottom of a duel: each aircraft's values
+    in a panel at its side (the first of the pair on the left) and range and
+    closure between them; the labels keep off it."""
 
-    show: bool = Field(
-        False,
-        description="not built yet: true is refused (the table is kept for the element to come)",
+    show: bool = True  # draw it (only in a duel of exactly two aircraft with a scoring pair)
+    rows: list[Literal["speed", "height", "g", "off_angle"]] = Field(
+        default_factory=lambda: list(LABEL_ROWS),
+        description="values in each panel, in this order (speed as [overlay.label] speed chooses)",
     )
-
-    @field_validator("show")
-    @classmethod
-    def _not_built(cls, v):
-        if v:
-            raise ValueError("the head-to-head strip is not built yet; leave show = false")
-        return v
+    range: bool = True  # range and closure rate between the panels
+    second: Literal["auto", "metric", "aviation", "none"] = Field(
+        "auto",
+        description=(
+            "each speed, height, range and closure also in the other system, small under it: "
+            "auto is metric (m/s, m) under aviation units and aviation (kt, ft) under metric; "
+            "a unit the same in both (range in m with aviation units) is shown once; none "
+            "shows one system only"
+        ),
+    )
 
 
 class ScoringOptions(_Opts):
@@ -339,7 +362,13 @@ class OverlayConfig(_Opts):
 
     show: bool = True  # false: no overlay (as --no-overlay)
     units: Literal["aviation", "metric"] = "aviation"  # aviation: kt and ft; metric: km/h and m
-    range_unit: Literal["m", "ft"] = "m"  # unit of the range (the scoring rule is in metres)
+    range_unit: Literal["auto", "m", "ft"] = Field(
+        "auto",
+        description=(
+            "unit of the range: auto follows units (ft with aviation, m with metric), as a "
+            "fighter's HUD keeps one system"
+        ),
+    )
     pair: list[str] | None = Field(
         None,
         description="deprecated: [scoring] pair, the ACMI ids of the duel's two aircraft",

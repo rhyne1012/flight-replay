@@ -24,6 +24,8 @@ from flight_replay.scene.overlay.look import (
     BlockLook,
     ChipLook,
     ReadoutLook,
+    StripLook,
+    TagLook,
     TextLook,
 )
 from flight_replay.scene.overlay.placement import LabelSpec
@@ -71,9 +73,10 @@ class BlockLabel:
 
     def __init__(
         self, look: BlockLook, fields: list[str], units: dict[str, str], templates: dict[str, str],
-        score: bool, hit: bool, win_s: float,
+        score: bool, hit: bool, win_s: float, bar: str = "identity",
     ) -> None:  # fmt: skip
         self.look = look
+        self.bar = bar  # "identity": the bar keeps the aircraft's colour; "state": as the state
         self.rows = [fields[i : i + 2] for i in range(0, len(fields), 2)]
         self.units = units
         self.templates = templates
@@ -149,7 +152,7 @@ class BlockLabel:
                  outline=lk.leader_outline * u, cap="butt")  # fmt: skip
         if lk.plate is not None:
             pen.plate((x0, y0, x1, y1), lk.plate)
-        colors = bar_colors(s, c.identity)
+        colors = bar_colors(s, c.identity) if self.bar == "state" else [c.identity]
         if lk.bar > 0:
             bx0 = x0 if bar_left else x1 - lk.bar * u
             n = len(colors)
@@ -230,6 +233,249 @@ class BlockLabel:
 
     def _rule_outline(self, u: float) -> float:
         return 1.0 * u if self.look.plate is None else 0.0
+
+
+class TagLabel:
+    """The tag: the callsign in a tab of the aircraft's colour on the leader
+    side and the aircraft's own time on target (AIM) with a thin rule to the
+    winning time; green while it scores, boxed in white on a win, quiet at
+    zero. Without a duel, the tab alone."""
+
+    def __init__(
+        self, look: TagLook, win_s: float, score: bool = True, template: str | None = None
+    ) -> None:
+        """``template``: the widest AIM time of the flight as zeros (the time
+        keeps counting after a win); default: as wide as the winning time."""
+        self.look = look
+        self.win_s = win_s
+        self.score = score
+        lk = look
+        self.tab = Face(lk.tab_font, lk.tab_cap)
+        self.name = Face(lk.name_font, lk.name_cap)
+        self.value = Face(lk.value_font, lk.value_cap)
+        if template is None:
+            template = "0" * len(f"{int(win_s):d}") + ".0"
+        self.aim_w = (self.name.width("AIM") + lk.gap + self.value.width(template)
+                      + lk.gap * 0.6 + self.name.width("s"))  # fmt: skip
+
+    def tab_width(self, c: Content) -> float:
+        lk = self.look
+        return max(self.tab.width(c.callsign) + 2 * lk.tab_pad, lk.tab_cap + 2 * lk.tab_pad - 4)
+
+    def _aim(self, c: Content) -> bool:
+        return self.score and c.state is not None
+
+    def spec(self, c: Content) -> LabelSpec:
+        lk = self.look
+        if self._aim(c):
+            h = lk.pad_top + lk.value_cap + lk.rule_gap + lk.rule + lk.pad_bottom
+            w = self.tab_width(c) + 2 * lk.pad_x + self.aim_w
+        else:
+            h = lk.tab_cap + 2 * lk.pad_top
+            w = self.tab_width(c)
+        return LabelSpec(w, h, h / 2)
+
+    def draw(self, pen: Pen, u: float, box: Rect, bar_left: bool, start, end, c: Content) -> None:
+        lk = self.look
+        x0, y0, x1, y1 = (v * u for v in box)
+        pen.line(tuple(np.asarray(start) * u), tuple(np.asarray(end) * u), WHITE, lk.leader * u,
+                 outline=lk.leader_outline * u, cap="butt")  # fmt: skip
+        aim = self._aim(c)
+        tw = self.tab_width(c) * u
+        if aim:
+            pen.plate((x0, y0, x1, y1), lk.plate)
+        tx = x0 if bar_left else x1 - tw
+        pen.fill_rect((tx, y0, tx + tw, y1), c.identity)
+        tab = self.tab.with_cap(lk.tab_cap * u)
+        # the callsign sits on the AIM value's baseline, or in the middle of the tab alone
+        bl = y0 + (lk.pad_top + lk.value_cap) * u if aim else (y0 + y1) / 2 + tab.cap / 2
+        pen.write(tx + tw / 2, bl, c.callsign, tab, WHITE, "center", outline=0.0)
+        if not aim:
+            return
+        s = c.state
+        name = self.name.with_cap(lk.name_cap * u)
+        value = self.value.with_cap(lk.value_cap * u)
+        x = (x0 + tw if bar_left else x0) + lk.pad_x * u
+        w = self.aim_w * u
+        on = s.aim > 0
+        if s.scoring:
+            ink, named = GREEN_TEXT, GREEN_TEXT
+        else:
+            ink, named = (WHITE, lk.named) if on else (lk.quiet, lk.quiet)
+        g = lk.gap * u
+        nx = x + pen.write(x, bl, "AIM", name, named, outline=0.0) + g
+        nx += pen.write(nx, bl, f"{s.aim:.1f}", value, ink, outline=0.0) + g * 0.6
+        nx += pen.write(nx, bl, "s", name, named, outline=0.0)
+        ry = bl + lk.rule_gap * u
+        rh = lk.rule * u
+        pen.fill_rect((x, ry, x + w, ry + rh), lk.track)
+        if on:
+            fill = GREEN if s.scoring else lk.named
+            pen.fill_rect((x, ry, x + w * min(1.0, s.aim / self.win_s), ry + rh), fill)
+        if s.won:
+            pen.rect((x - 6 * u, bl - lk.value_cap * u - 8 * u, nx + 6 * u, bl + 8 * u), WHITE,
+                     1.5 * u)  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Panel:
+    """What one panel of the strip shows at one time."""
+
+    callsign: str
+    identity: RGBA
+    values: dict[str, str]  # field -> text
+    seconds: dict[str, str]  # field -> the value in the other system (some fields)
+
+
+class Strip:
+    """The head-to-head strip along the bottom of a duel: a panel per
+    aircraft (the identity tab on the outer side, values in a row, each value
+    in the other system small under it) and range and closure between them,
+    laid out the same way. Every width comes from the widest text the flight
+    shows (a missing value, ``--``, included), so nothing moves as values
+    change."""
+
+    def __init__(
+        self, look: StripLook, fields: list[str], units: dict[str, str],
+        templates: dict[str, str], seconds: dict[str, tuple[str, str]],
+        callsigns: list[str], centre: dict | None = None,
+    ) -> None:  # fmt: skip
+        """``seconds``: field -> (second unit, widest second value), for the
+        fields shown in both systems; ``centre``: ``range_unit``,
+        ``speed_unit``, ``range_template``, ``closure_template`` and
+        ``range_second``, ``closure_second`` as (unit, widest) or None; None:
+        no centre."""
+        self.look = look
+        lk = look
+        self.fields = fields
+        self.units = units
+        self.seconds = seconds
+        self.centre = centre
+        self.tab = Face(lk.tab_font, lk.tab_cap)
+        self.value = Face(lk.value_font, lk.value_cap)
+        self.unit = Face(lk.unit_font, lk.unit_cap)
+        self.second = Face(lk.unit_font, lk.second_cap)
+        self.tab_w = max([lk.tab_w] + [self.tab.width(c) + 2 * lk.tab_pad for c in callsigns])
+        self.cells = [self._cell("", templates[f], units[f], seconds.get(f)) for f in fields]
+        self.panel_w = (self.tab_w + 2 * lk.pad_x + sum(c[3] for c in self.cells)
+                        + lk.cell_gap * max(0, len(fields) - 1))  # fmt: skip
+        self.centre_cells = []
+        self.centre_w = 0.0
+        if centre is not None:
+            self.centre_cells = [
+                self._cell("R", centre["range_template"], centre["range_unit"],
+                           centre.get("range_second")),
+                self._cell("VC", centre["closure_template"], centre["speed_unit"],
+                           centre.get("closure_second")),
+            ]  # fmt: skip
+            self.centre_w = (sum(c[3] for c in self.centre_cells) + lk.group_gap
+                             + 2 * lk.centre_pad)  # fmt: skip
+
+    def _cell(self, name: str, template: str, unit: str, second) -> tuple[float, ...]:
+        """(name width, number width, unit width, cell width), ref px. A cell
+        is a small table: the value and the second value under it end on one
+        line (digits under digits; the font's digits are all one width), and
+        their units start on one line after it. Each column is as wide as the
+        widest it holds in the flight, so a third digit grows to the left and
+        nothing else moves."""
+        lk = self.look
+        nw = self.unit.width(name) + lk.unit_gap if name else 0.0
+        numw = max(self.value.width(template), self.value.width("--"))
+        if unit.startswith("°"):
+            numw += self.value.width("°")
+        unitw = self.unit.width(unit.lstrip("°").strip())
+        if second is not None:
+            sunit, widest = second
+            numw = max(numw, self.second.width(widest), self.second.width("--"))
+            unitw = max(unitw, self.second.width(sunit))
+        unitw += lk.unit_gap
+        return nw, numw, unitw, nw + numw + unitw
+
+    def boxes(self, safe: Rect) -> tuple[Rect, Rect | None, Rect]:
+        """Left panel, centre (None without one) and right panel, ref px."""
+        sx0, _, sx1, sy1 = safe
+        h = self.look.height
+        left = (sx0, sy1 - h, sx0 + self.panel_w, sy1)
+        right = (sx1 - self.panel_w, sy1 - h, sx1, sy1)
+        centre = None
+        if self.centre is not None:
+            cx = (sx0 + sx1) / 2
+            centre = (cx - self.centre_w / 2, sy1 - h, cx + self.centre_w / 2, sy1)
+        return left, centre, right
+
+    def fits(self, safe: Rect, gap: float) -> tuple[bool, bool]:
+        """Whether the panels fit side by side in the safe area, and whether
+        the centre fits between them, ``gap`` apart."""
+        width = safe[2] - safe[0]
+        panels = 2 * self.panel_w + gap <= width
+        centre = self.centre is not None and 2 * self.panel_w + self.centre_w + 2 * gap <= width
+        return panels, centre
+
+    def draw(self, pen: Pen, u: float, safe: Rect, panels: tuple[Panel, Panel],
+             centre: dict[str, str] | None) -> None:  # fmt: skip
+        """``centre``: ``range``, ``closure`` and their ``_second`` texts, or None."""
+        left, cbox, right = self.boxes(safe)
+        self._panel(pen, u, left, panels[0], True)
+        self._panel(pen, u, right, panels[1], False)
+        if cbox is not None and centre is not None:
+            lk = self.look
+            x0, y0, x1, y1 = (v * u for v in cbox)
+            pen.plate((x0, y0, x1, y1), lk.plate)
+            x = x0 + lk.centre_pad * u
+            for k, (name, cell) in enumerate(zip(("range", "closure"), self.centre_cells,
+                                                 strict=True)):  # fmt: skip
+                unit = self.centre["range_unit" if k == 0 else "speed_unit"]
+                sc = self.centre[name + "_second"]  # (unit, widest) or None
+                sv = centre.get(name + "_second")
+                sec = None if sv is None or sc is None else (sv, sc[0])
+                self._cell_draw(pen, u, x, y0, cell, "R" if k == 0 else "VC", centre[name],
+                                unit, sec)  # fmt: skip
+                x += (cell[3] + lk.group_gap) * u
+
+    def _faces(self, u: float):
+        return (f.with_cap(f.cap * u) for f in (self.tab, self.value, self.unit, self.second))
+
+    def _cell_draw(self, pen: Pen, u: float, x: float, y0: float, cell, name: str, text: str,
+                   unit: str, second: tuple[str, str] | None) -> None:  # fmt: skip
+        """One value at ``x`` (frame px) in a plate whose top is ``y0``;
+        ``second``: (value, unit) in the other system, or None."""
+        lk = self.look
+        _, value, unit_face, second_face = self._faces(u)
+        nw, numw, _, _ = cell
+        bl = y0 + lk.value_top * u
+        edge = x + (nw + numw) * u  # where the numbers end and the units begin
+        if name:
+            pen.write(x, bl, name, unit_face, lk.dim, outline=0.0)
+        if unit.startswith("°"):
+            deg = value.width("°")
+            pen.write(edge - deg, bl, text, value, lk.ink, "right", outline=0.0)
+            pen.write(edge - deg, bl, "°", value, lk.ink, outline=0.0)
+        else:
+            pen.write(edge, bl, text, value, lk.ink, "right", outline=0.0)
+        ux = edge + lk.unit_gap * u
+        pen.write(ux, bl, unit.lstrip("°").strip(), unit_face, lk.dim, outline=0.0)
+        if second:
+            sbl = bl + lk.second_drop * u
+            pen.write(edge, sbl, second[0], second_face, lk.faint, "right", outline=0.0)
+            pen.write(ux, sbl, second[1], second_face, lk.faint, outline=0.0)
+
+    def _panel(self, pen: Pen, u: float, box: Rect, p: Panel, left: bool) -> None:
+        lk = self.look
+        tab = next(self._faces(u))
+        x0, y0, x1, y1 = (v * u for v in box)
+        pen.plate((x0, y0, x1, y1), lk.plate)
+        tw = self.tab_w * u
+        tx = x0 if left else x1 - tw
+        pen.fill_rect((tx, y0, tx + tw, y1), p.identity)
+        pen.write(tx + tw / 2, (y0 + y1) / 2 + tab.cap / 2, p.callsign, tab, WHITE, "center",
+                  outline=0.0)  # fmt: skip
+        x = (x0 + tw if left else x0) + lk.pad_x * u
+        for f, cell in zip(self.fields, self.cells, strict=True):
+            sv = p.seconds.get(f)
+            sec = None if sv is None or f not in self.seconds else (sv, self.seconds[f][0])
+            self._cell_draw(pen, u, x, y0, cell, "", p.values.get(f, "--"), self.units[f],
+                            sec)  # fmt: skip
+            x += (cell[3] + lk.cell_gap) * u
 
 
 class ChipLabel:

@@ -14,8 +14,37 @@
   drawn path, not guarantees (0.5.0 said "never"); where they give way is
   described.
 
+### Added
+
+- The head-to-head strip of a duel (`[overlay.strip]`, on by default): a
+  panel per aircraft along the bottom of the safe area with speed, height,
+  load factor and ATA, and range and closure between them. Each value is
+  in one system with its value in the other small under it (`second`: m/s
+  and m under kt and ft by default; a unit the same in both shown once),
+  from the measurement. Its plates cut the trails; labels keep off it;
+  tempo captions and tape sit above it; on a narrow frame its middle, then
+  all of it, is left out. Only with exactly two aircraft.
+- The tag (`[overlay.label] style = "tag"`): the callsign in a tab of the
+  aircraft's colour and its AIM time with a thin rule; green while it
+  scores, boxed on a win, faint at zero; as wide as the longest AIM time
+  of the flight (it counts on after a win).
+
 ### Changed
 
+- A duel's labels are tags and its values are in the strip
+  (`style = "auto"`); HIT is no longer shown there, being the opponent's
+  AIM. `style = "block"`, `[overlay.strip] show = false` and
+  `range_unit = "m"` put the values back in the blocks (with
+  `bar = "state"`, coloured as in 0.5).
+- The range is in feet with aviation units (`range_unit = "auto"`, was
+  metres), so a frame keeps one system; range and closure leave the line
+  of sight when the strip shows them (`[overlay.line_of_sight] readout =
+  "auto"`).
+- The data block's identity bar keeps the aircraft's colour while it scores
+  or is hit (the AIM and HIT values carry green and amber), so the aircraft
+  is known by its colour just then; `[overlay.label] bar = "state"` turns it
+  green and amber as in 0.5. The callsign is larger (cap 30 px at 1080
+  lines, was 24) and the leader firmer (2.2 px, was 1.5).
 - `scripts/measure_blocks.py` counts only what is seen (a block faded out
   at a cut is not drawn; a step counts when the block is at least half
   opaque at both ends), never joins moves across a cut, and reports the

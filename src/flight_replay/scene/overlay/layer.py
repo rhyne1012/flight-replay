@@ -39,7 +39,10 @@ from flight_replay.scene.overlay.elements import (
     ChipLabel,
     Clock,
     Content,
+    Panel,
     Readout,
+    Strip,
+    TagLabel,
     TitleBlock,
     draw_designator,
     draw_dots_trail,
@@ -54,6 +57,8 @@ from flight_replay.scene.overlay.look import (
     CHIP,
     READOUT_LOOKS,
     SAFE_GAP,
+    STRIP,
+    TAG,
     clock_look,
     title_look,
 )
@@ -85,7 +90,7 @@ from flight_replay.scene.overlay.placement import (
     smooth_runs,
     unit_vector,
 )
-from flight_replay.scene.overlay.state import Readouts, shooters, units
+from flight_replay.scene.overlay.state import Readouts, second_units, shooters, units
 from flight_replay.scene.overlay.tempo import TempoCue
 from flight_replay.scene.scoring import ScoringTimeline, resolve_pair
 from flight_replay.scene.screen import OnScreen, Projector
@@ -180,10 +185,21 @@ class Overlay:
         else:
             self.measures = Measures(crafts, duration, speed=config.label.speed, scoring=scoring)
         self.pair = self.measures.pair
-        self.units = units(config.units, config.range_unit)
+        range_unit = config.range_unit
+        if range_unit == "auto":
+            range_unit = "m" if config.units == "metric" else "ft"
+        self.units = units(config.units, range_unit)
         self.readouts = Readouts(self.measures, self.units, config.digit_rate, self.tempo)
+        self.strip, self.second = self._strip()
         lab = config.label
-        if lab.style == "chip":
+        style = lab.style
+        if style == "auto":
+            style = "tag" if self.strip is not None else "block"
+        if style == "tag":
+            self.label = TagLabel(TAG, self.measures.rule.win_s, lab.score,
+                                  self.readouts.aim_template())  # fmt: skip
+            self.lengths = tuple(lab.leaders or BLOCK_LEADERS)
+        elif style == "chip":
             self.label = ChipLabel(CHIP)
             self.lengths = CHIP.lengths if lab.leaders is None else tuple(lab.leaders)
         else:
@@ -192,8 +208,9 @@ class Overlay:
             if self.pair is None:
                 fields = [f for f in fields if f != "off_angle"]
             self.label = BlockLabel(
-                BLOCK_LOOKS[lab.style], fields, {f: ro.unit(f) for f in fields},
+                BLOCK_LOOKS[style], fields, {f: ro.unit(f) for f in fields},
                 {f: ro.template(f) for f in fields}, lab.score, lab.hit, self.measures.rule.win_s,
+                lab.bar,
             )  # fmt: skip
             self.lengths = tuple(lab.leaders or BLOCK_LEADERS)
         los = config.line_of_sight
@@ -222,7 +239,11 @@ class Overlay:
                     - (self.clock.look.pad_y if self.clock.look.plate is not None else 0.0)
                 )
             self.keepouts.append(_grow(self.clock.box(x1, self.clock_y0), SAFE_GAP))
+        if self.strip is not None:
+            self.keepouts += [_grow(b, SAFE_GAP) for b in self.strip.boxes(self.safe) if b]
         if self.cue is not None:
+            if self.strip is not None:  # captions and tape above the strip
+                self.cue.lift = self.strip.look.height + SAFE_GAP
             ref = (0.0, 0.0, w / self.u, h / self.u)
             boxes = self.cue.boxes(self.safe, ref, self.clock_y0 if c.show else y0, c.show)
             self.keepouts += [_grow(b, SAFE_GAP) for b in boxes]
@@ -253,7 +274,82 @@ class Overlay:
 
     def _has_readout(self) -> bool:
         los = self.config.line_of_sight
-        return self.pair is not None and los.show and los.readout
+        if self.pair is None or not los.show:
+            return False
+        if los.readout == "auto":  # on the line unless the strip shows them
+            return self.strip is None or self.strip.centre is None
+        return bool(los.readout)
+
+    def _strip(self) -> tuple[Strip | None, Readouts | None]:
+        """The bottom strip of a duel and the readouts of its second system,
+        or None where there is no duel of exactly two aircraft (a third would
+        have no panel), the strip is off or its panels do not fit side by
+        side (its centre is left out where it does not fit). A quantity whose
+        unit is the same in both systems (range in metres under metric
+        seconds, say) is not shown twice."""
+        st = self.config.strip
+        if not st.show or self.pair is None or len(self.members) != 2:
+            return None, None
+        ro = self.readouts
+        su = second_units(st.second, self.config.units)
+        second = None
+        if su is not None:
+            second = Readouts(self.measures, su, self.config.digit_rate, self.tempo)
+
+        def differs(a: str, b: str) -> bool:
+            return a.strip().lower() != b.strip().lower()
+
+        fields = list(st.rows)
+        seconds = {}
+        if second is not None:
+            both = [f for f in fields if f in ("speed", "height")]
+            seconds = {f: (second.unit(f), second.template(f)) for f in both
+                       if differs(second.unit(f), ro.unit(f))}  # fmt: skip
+        range_second = closure_second = None
+        if second is not None and differs(su.range[1], self.units.range[1]):
+            range_second = (su.range[1], second.range_template())
+        if second is not None and differs(su.speed[1], self.units.speed[1]):
+            closure_second = (su.speed[1], second.closure_template())
+        callsigns = [self.members[i].callsign for i in self.pair]
+
+        def make(with_centre: bool) -> Strip:
+            centre = None
+            if with_centre:
+                centre = {
+                    "range_unit": self.units.range[1], "speed_unit": self.units.speed[1],
+                    "range_template": ro.range_template(),
+                    "closure_template": ro.closure_template(),
+                    "range_second": range_second, "closure_second": closure_second,
+                }  # fmt: skip
+            return Strip(STRIP, fields, {f: ro.unit(f) for f in fields},
+                         {f: ro.template(f) for f in fields}, seconds, callsigns,
+                         centre)  # fmt: skip
+
+        strip = make(st.range)
+        panels, centre = strip.fits(self.safe, SAFE_GAP)
+        if not panels:
+            return None, None
+        if st.range and not centre:
+            strip = make(False)
+        return strip, second
+
+    def _draw_strip(self, pen: Pen, pace: float) -> None:
+        ro, second = self.readouts, self.second
+        panels = []
+        for i in self.pair:
+            mb = self.members[i]
+            values = {f: ro.field(f, i, pace) for f in self.strip.fields}
+            seconds = {f: second.field(f, i, pace) for f in self.strip.seconds}
+            panels.append(Panel(mb.callsign, rgba(mb.color), values, seconds))
+        centre = None
+        c = self.strip.centre
+        if c is not None:
+            centre = {"range": ro.range_text(pace), "closure": ro.closure_text(pace)}
+            if c["range_second"] is not None:
+                centre["range_second"] = second.range_text(pace)
+            if c["closure_second"] is not None:
+                centre["closure_second"] = second.closure_text(pace)
+        self.strip.draw(pen, self.u, self.safe, (panels[0], panels[1]), centre)
 
     def _role(self, mb: Member) -> str:
         """The small text after the callsign (``label.role``); none where it
@@ -731,6 +827,8 @@ class Overlay:
         # what a block hides under it fades with the block: (frame rect, opacity)
         plates = [(scale_rect(b, u), alphas.get(i, 1.0)) for i, (b, *_) in p.labels.items()
                   if alphas.get(i, 1.0) > 0]  # fmt: skip
+        if self.strip is not None:  # the strip's plates cut the trails as the blocks' do
+            plates += [(scale_rect(b, u), 1.0) for b in self.strip.boxes(self.safe) if b]
         r_alpha = alphas.get("readout", 1.0)
         if p.rbox is not None and self.readout.look.plate is not None and r_alpha > 0:
             plates.append((scale_rect(p.rbox, u), r_alpha))
@@ -764,6 +862,9 @@ class Overlay:
                 with pen.opacity(alphas.get(i, 1.0)):
                     self.label.draw(pen, u, box, bar_left, start, end, p.contents[i])
                     pen.flush()
+        if self.strip is not None:
+            self._draw_strip(pen, p.pace)
+            pen.flush()
         x0, y0, x1, _ = self.safe
         if cfg.title.show and not self.title.empty:
             self.title.draw(pen, u, x0, y0)

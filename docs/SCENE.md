@@ -440,11 +440,10 @@ scene kilometres wide.
 ## Overlay
 
 The 2D information layer over the rendered frame: labels pinned to the
-aircraft (an "ATC data block"), the line of sight, the title and the clock.
-The scoring cone in 3D (`scene/cone.py`) shares its scoring
-(`scene/scoring.py`, "Scoring" below). Not built yet: user channels in
-labels and the head-to-head strip (`[overlay.strip]` is listed but refuses
-`show = true`).
+aircraft, the head-to-head strip along the bottom of a duel, the line of
+sight, the title and the clock. The scoring cone in 3D (`scene/cone.py`)
+shares its scoring (`scene/scoring.py`, "Scoring" below). Not built yet:
+user channels in labels and in the strip.
 
 Drawn when the scene file has an `[overlay]` table (`--no-overlay` leaves it
 out); `flight-replay scene overlay` lists every option with its help. All
@@ -453,7 +452,7 @@ sizes are pixels of a frame 1080 lines high and scale with the frame.
 ```toml
 [overlay]
 units = "aviation"             # aviation: KT, FT; metric: KM/H, M
-range_unit = "m"               # range on the line of sight: m or ft
+range_unit = "auto"            # range: auto (ft with aviation, m with metric) | m | ft
 digit_rate = 4.0               # digits change at most this often a second
 
 [overlay.title]
@@ -470,17 +469,24 @@ format = "fraction"            # 1/4× or ×0.25
 captions = true                # the caption lines of [[tempo]] and [[hold]]
 
 [overlay.label]
-style = "block"                # block (chosen) | outline | chip
-rows = ["speed", "height", "g", "off_angle"]   # two to a row
+style = "auto"                 # auto: tag with the strip, else block | tag | block | outline | chip
+rows = ["speed", "height", "g", "off_angle"]   # block and outline: two to a row
 speed = "auto"                 # auto: airspeed when the file has it, else ground | air | ground
 role = "pilot"                 # after the callsign: pilot | name (the file's Name) | none
 score = true                   # AIM: own time on target, rule to the winning time
-hit = true                     # HIT: time against this aircraft (the opponent's AIM)
+hit = true                     # block and outline: HIT, time against this aircraft
 leaders = [70, 110, 150]       # leader lengths placement may use (default: the style's own)
 offscreen = "edge"             # aircraft outside the frame: label at the edge | hide
 
+[overlay.strip]                # a duel only: each aircraft's values along the bottom
+show = true
+rows = ["speed", "height", "g", "off_angle"]
+range = true                   # range R and closure VC between the two panels
+second = "auto"                # the other system small under each value: auto | metric | aviation | none
+
 [overlay.line_of_sight]
-style = "plate"                # range R and closure VC on the line between the two
+style = "plate"                # the line between the two; R and VC on it where the strip has not
+readout = "auto"               # auto: on the line unless the strip shows them | true | false
 
 [overlay.designator]
 show = true                    # square round the aircraft being scored on
@@ -506,6 +512,35 @@ below), shared with the cones and `scene events`. `[overlay] pair` and
 `source`) are deprecated aliases of `[scoring]`'s keys: they still work, and
 must agree with `[scoring]` and `[cone]` where both are set.
 
+**Tag and strip (a duel, the default).** Chosen from sample frames on
+2026-12-13. The label at each aircraft is a *tag*: the callsign in a tab of
+the aircraft's colour on the leader side, then only the aircraft's own time
+on target, "AIM", in bold with a thin rule to the winning time. It is green
+while the aircraft scores, boxed in white on a win, and faint at zero.
+Being scored on is not said again: it is the opponent's AIM, and the
+designator square shows it on the aircraft. The values are in the
+head-to-head *strip* along the bottom of the safe area: a panel per aircraft
+(the first of the pair on the left, its tab on the outer side) with speed,
+height, load factor and ATA (speed as `[overlay.label] speed` chooses), and
+range and closure in the middle, laid out the same way. Every value is in
+one system, as a fighter's HUD keeps one (kt and ft by default;
+`range_unit = "auto"` follows `units`), with its value in the other system
+small under it (`[overlay.strip] second`: m/s and m under aviation units,
+kt and ft under metric, or none; a unit the same in both is shown once),
+worked out from the measurement, not from the rounded first value. Each
+value is set like a small table: it and its second value end on one line,
+digits under digits, and their units start on one line after it. Each tab
+is as wide as the longer callsign and each column as wide as its widest in
+the flight (or `--`), so a third digit grows to the left and nothing moves. The strip is smaller than the tags: it is read,
+not watched. The tags keep off it, and the tempo captions and tape sit
+above it. Where the frame is too narrow, the strip's middle is left out
+first (range and closure go back on the line of sight), then the whole
+strip (and the labels are blocks). `[overlay.label] style = "block"` with
+`[overlay.strip] show = false` and `range_unit = "m"` puts the values back
+in the blocks; `bar = "state"` as well colours their bars as in 0.5 (the
+callsign is larger and the leader firmer since). Without a duel of exactly
+two aircraft there is no strip, and labels are blocks.
+
 **Data block.** Callsign and role; speed and height, load factor and
 off-nose angle ("ATA": antenna train angle, 0 = dead ahead); then a state
 row only while there is something to show. AIM is the aircraft's own time
@@ -515,14 +550,18 @@ opponent's time on target), smaller, beside AIM on the same line: amber
 while it grows, white once it stops. "HIT" was chosen over "TGT" because a
 reader takes it as something received (hits taken), while "TGT" reads as the
 aircraft's own target. The identity bar on the leader side keeps the
-aircraft's colour; it turns green while it scores, amber while it is scored
-on, and splits (green over amber) when both happen at once; the row text
-repeats the state, so colour is not the only cue. Each readout has a fixed
+aircraft's colour (`bar = "identity"`, the default), so the aircraft is
+known by its colour just when it scores or is hit; the AIM and HIT values
+carry green and amber. With `bar = "state"` (as in 0.5) the bar turns green
+while it scores, amber while it is scored on, and splits (green over amber)
+when both happen at once; the row text repeats the state, so colour is not
+the only cue. Each readout has a fixed
 width (its widest value in the file), so blocks keep their size.
 
 **Digits.** Values are rounded to their step (1 kt, 5 ft, 0.1 G, 1 deg, 1
-m), changed at most 4 times a second on ticks fixed to the file's clock, each
-tick reading the value half a tick ahead; a value only moves when it is 0.6
+m), changed at most 4 times a second on ticks of the video's pace (in slow
+motion they keep their pace, each reading the flight at it), each tick
+reading the value half a tick ahead; a value only moves when it is 0.6
 step away from what is shown, and in steps twice as coarse while it moves
 faster than 4 steps a second. Time on target counts in tenths, rounded down.
 Load factor is measured from the track (local quadratic fit over 0.8 s) and
@@ -640,8 +679,8 @@ moves a box in a few frames by a few pixels; in the synthetic tests
 point is outside the frame keeps its label with `offscreen = "edge"` (the
 default): the leader starts at the nearest point of the frame's edge,
 pointing to where the aircraft left, and the label is placed inside the
-safe area like any other. This keeps the opponent's numbers (and its HIT
-time) on screen through a chase shot without a label popping in and out at
+safe area like any other. This keeps the opponent's label (its AIM time in
+a tag, its numbers and HIT time in a block) on screen through a chase shot without a label popping in and out at
 the frame's edge. `offscreen = "hide"` leaves the label out instead. An
 aircraft behind the camera never has a label.
 
