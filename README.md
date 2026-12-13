@@ -4,7 +4,7 @@ Turn flight data into video that reads at a glance.
 
 [繁體中文](https://github.com/rhyne1012/flight-replay/blob/main/README.zh-TW.md)
 
-![A directed cut of a simulated one-on-one: over the attacker's shoulder through its scoring at a quarter speed, the camera rising to the view from above and coming back down behind the attacker, and the win frozen while the camera turns and moves in](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-directed.webp)
+![A directed cut of a simulated one-on-one: over the attacker's shoulder through its scoring at a quarter speed, the camera rising to the view from above and coming back down behind the attacker, and the win frozen while the camera turns and moves in](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-tags-directed.webp)
 
 *A simulated one-on-one, directed from a short scene file: over A's
 shoulder through its scoring at a quarter speed, up to the view from
@@ -59,26 +59,31 @@ uv run flight-replay hud clip tests/anchors/stab-30s/flight.ulg --from 10 --to 1
 ### 2. A one-on-one fight in 3D
 
 An ACMI file in, a directed clip out: shots from chosen cameras (side view,
-over the shoulder, from above), a data block per aircraft, range and
-closure, scoring cones that turn colour when the target is inside, and the
+over the shoulder, from above), a tag per aircraft with its time on target,
+a strip along the bottom comparing the two (speed, height, load factor,
+angle off, range and closure, in knots and feet with metric under), scoring
+cones that turn colour when the target is inside, and the
 winner when one aircraft has held the other long enough.
 
-![A simulated one-on-one in 3D: the attacker's scoring cone around the other aircraft, a data block beside each aircraft, range and closure between them](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel.jpg)
+![A simulated one-on-one in 3D: the attacker's scoring cone around the other aircraft, a tag with its time on target beside each aircraft, and the strip along the bottom comparing the two](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-tags.jpg)
 
 *A simulated one-on-one at the moment A scores: A's cone (10° off the
-nose, 20 to 40 m) holds B; each aircraft carries a data block, and the
-plate between them gives range and closure.*
+nose, 20 to 40 m) holds B, and A's tag counts its time on target in green.
+The strip along the bottom compares the two aircraft, with range R and
+closure VC in the middle.*
 
-![Over the attacker's shoulder through its first pass, then the camera rising to the view from above](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-scoring.webp)
+![Over the attacker's shoulder through its first pass, then the camera rising to the view from above](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-tags-scoring.webp)
 
 *5.5 s around A's scoring: over A's shoulder, then the camera rises to
 the view from above.*
 
-![Close-up at the win: the cone round B with its rim, the box round the aircraft being scored on, AIM 1.0 s boxed in A's data block, range and closure](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-details.jpg)
+![The win: the cone round B with its rim, the box round the aircraft being scored on, AIM 1.0 s boxed in A's tag, and the strip along the bottom](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-tags-win.jpg)
 
-*The details at the win: the cone and the box round the aircraft being
-scored on; AIM (time on target) and HIT (time being targeted) in each data
-block, boxed when it decides the fight; range R and closure VC.*
+*The win: the cone and the box round the aircraft being scored on, and
+A's time on target (AIM) boxed when it reaches the winning time. Being
+scored on needs no second number: it is the other aircraft's AIM. Each
+value in the strip is in knots and feet, with metres per second and metres
+small under it.*
 
 A scene file (`duel.toml`, next to the ACMI file; this one uses the made-up
 duel of [`scripts/make_duel_acmi.py`](https://github.com/rhyne1012/flight-replay/blob/main/scripts/make_duel_acmi.py)):

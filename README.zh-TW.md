@@ -4,7 +4,7 @@
 
 [English](https://github.com/rhyne1012/flight-replay/blob/main/README.md)
 
-![模擬一對一纏鬥之導演剪輯：自攻擊方肩後以四分之一速度呈現其計分過程，攝影機連續上升至俯視，再下降回到攻擊方後方，最後凍結勝負瞬間，同時攝影機環繞並推近](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-directed.webp)
+![模擬一對一纏鬥之導演剪輯：自攻擊方肩後以四分之一速度呈現其計分過程，攝影機連續上升至俯視，再下降回到攻擊方後方，最後凍結勝負瞬間，同時攝影機環繞並推近](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-tags-directed.webp)
 
 *依一份簡短場景檔導演之模擬一對一纏鬥：A 肩後視角下以四分之一速度呈現其計分過程；
 攝影機連續上升至俯視，再連續下降回到 A 後方；最後定格於勝負瞬間，攝影機同時環繞該機。*
@@ -49,21 +49,23 @@ uv run flight-replay hud clip tests/anchors/stab-30s/flight.ulg --from 10 --to 1
 ### 2. 一對一纏鬥之三維重播
 
 輸入 ACMI 檔，輸出經過導演之影片：由選定之攝影機（側視、越肩、俯視）分鏡拍攝，
-每架飛機附資料框，標示距離與接近率；目標進入計分錐時錐體變色，一方持續鎖定對方達規定時間即判定勝方。
+每架飛機附標籤，顯示其鎖定對方之時間；畫面下緣之對照條比較兩機之速度、高度、負載因數、
+偏離角、距離與接近率（以節與英尺為主，公制以小字列於其下）；目標進入計分錐時錐體變色，一方持續鎖定對方達規定時間即判定勝方。
 
-![模擬一對一纏鬥之三維畫面：攻擊方之計分錐籠罩另一架飛機，各機旁有資料框，兩機之間標示距離與接近率](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel.jpg)
+![模擬一對一纏鬥之三維畫面：攻擊方之計分錐籠罩另一架飛機，各機旁之標籤顯示其鎖定時間，畫面下緣之對照條比較兩機](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-tags.jpg)
 
-*模擬一對一纏鬥中 A 計分之瞬間：A 之計分錐（機鼻偏離 10° 以內、距離 20 至 40 公尺）涵蓋 B；
-各機附有資料框，兩機之間之標牌顯示距離與接近率。*
+*模擬一對一纏鬥中 A 計分之瞬間：A 之計分錐（機鼻偏離 10° 以內、距離 20 至 40 公尺）涵蓋 B，
+A 之標籤以綠色累計其鎖定時間。畫面下緣之對照條比較兩機，中央為距離 R 與接近率 VC。*
 
-![越過攻擊方肩後拍攝其首次進入計分，隨後攝影機連續上升至俯視畫面](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-scoring.webp)
+![越過攻擊方肩後拍攝其首次進入計分，隨後攝影機連續上升至俯視畫面](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-tags-scoring.webp)
 
 *A 計分前後 5.5 秒：越過 A 之肩後拍攝，隨後攝影機連續上升至俯視。*
 
-![勝負判定瞬間之特寫：籠罩 B 之計分錐及其邊緣、受鎖定飛機周圍之方框、A 資料框中加框之 AIM 1.0 s、距離與接近率](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-details.jpg)
+![勝負判定瞬間：籠罩 B 之計分錐及其邊緣、受鎖定飛機周圍之方框、A 標籤中加框之 AIM 1.0 s，以及畫面下緣之對照條](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-tags-win.jpg)
 
-*判定勝負時之細節：計分錐，以及受鎖定飛機周圍之方框；各資料框之 AIM（鎖定對方之時間）
-與 HIT（遭對方鎖定之時間），決定勝負時加框標示；R 為距離，VC 為接近率。*
+*勝負判定瞬間：計分錐，以及受鎖定飛機周圍之方框；A 之鎖定時間（AIM）達到判勝時間時加框標示。
+遭鎖定之時間無須另列，即為對方之 AIM。對照條中各數值以節與英尺為主，
+公尺每秒與公尺以小字列於其下。*
 
 場景檔（`duel.toml`，置於 ACMI 檔旁；此例使用 [`scripts/make_duel_acmi.py`](https://github.com/rhyne1012/flight-replay/blob/main/scripts/make_duel_acmi.py) 產生之虛構纏鬥）：
 
