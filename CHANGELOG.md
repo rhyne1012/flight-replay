@@ -16,6 +16,11 @@
 
 ### Changed
 
+- The data block's identity bar keeps the aircraft's colour while it scores
+  or is hit (the AIM and HIT values carry green and amber), so the aircraft
+  is known by its colour just then; `[overlay.label] bar = "state"` turns it
+  green and amber as in 0.5. The callsign is larger (cap 30 px at 1080
+  lines, was 24) and the leader firmer (2.2 px, was 1.5).
 - `scripts/measure_blocks.py` counts only what is seen (a block faded out
   at a cut is not drawn; a step counts when the block is at least half
   opaque at both ends), never joins moves across a cut, and reports the

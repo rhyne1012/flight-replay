@@ -141,7 +141,16 @@ class LabelOptions(_Opts):
         True,
         description=(
             "HIT: time the opponent has had this aircraft in its zone, on the AIM row; amber "
-            "identity bar and HIT value while it grows"
+            "HIT value while it grows"
+        ),
+    )
+    bar: Literal["identity", "state"] = Field(
+        "identity",
+        description=(
+            "colour of the block's identity bar (block and outline styles): identity keeps the "
+            "aircraft's colour, so it is known by its colour while it scores or is hit (the AIM "
+            "and HIT values turn green and amber); state turns the bar green while scoring and "
+            "amber while hit, as in 0.5"
         ),
     )
     leaders: list[float] | None = Field(

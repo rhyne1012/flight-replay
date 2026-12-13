@@ -69,9 +69,9 @@ class BlockLook:
 BLOCK = BlockLook(
     plate=PLATE, value_font="B612-Regular.ttf", small_font="B612-Regular.ttf",
     head_font="B612-Bold.ttf", role_font="B612-Regular.ttf", value_cap=34.0, small_cap=24.0,
-    head_cap=24.0, role_cap=20.0, value_outline=0.0, small_outline=0.0, edge=OUTLINE, bar=6.0,
+    head_cap=30.0, role_cap=20.0, value_outline=0.0, small_outline=0.0, edge=OUTLINE, bar=6.0,
     tick=None, pad_x=16.0, pad_y=14.0, row_pitch=51.0, head_pitch=51.0, unit_gap=8.0,
-    col_gap=26.0, dim=DIM, leader=1.5, leader_outline=1.4, caps=True,
+    col_gap=26.0, dim=DIM, leader=2.2, leader_outline=1.6, caps=True,
 )  # fmt: skip
 
 OUTLINED = BlockLook(

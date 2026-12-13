@@ -572,6 +572,33 @@ def test_label_rows_and_hit_option():
     assert ov2.label.spec(victim).height == ov2.label.spec(plain).height
 
 
+def test_bar_keeps_the_identity_colour_unless_asked_for_the_state():
+    """``bar = "identity"`` (default): the bar is the aircraft's colour while
+    it is hit; ``bar = "state"``: amber then, as in 0.5."""
+    import skia
+
+    from flight_replay.hud.draw import Pen
+    from flight_replay.scene.overlay.elements import Content
+    from flight_replay.scene.overlay.state import AMBER
+
+    victim = Content(
+        "A", "", BLUE, {"speed": "30"}, craft_state(False, False, True, False, 0.0, 0.3)
+    )
+
+    def bar_pixel(option):
+        cfg = OverlayConfig.model_validate({"label": {"bar": option}} if option else {})
+        ov = duel_scene(cfg)[1]
+        lab = ov.label
+        frame = np.zeros((300, 400, 4), np.uint8)
+        pen = Pen(skia.Surface(frame).getCanvas(), ov.style)
+        lab.draw(pen, 1.0, (100, 50, 300, 250), True, (90, 150), (100, 150), victim)
+        pen.flush()
+        return tuple(int(v) for v in frame[150, 102, :3])
+
+    assert bar_pixel(None) == bar_pixel("identity") == BLUE[:3]
+    assert bar_pixel("state") == AMBER[:3]
+
+
 def test_label_role_and_leader_options_do_what_they_say():
     from dataclasses import replace
 
@@ -857,14 +884,18 @@ def test_options_as_in_0_4_plan_as_0_4_did():
         assert new.labels[i].move_s is None or not np.isfinite(new.labels[i].move_s).any()
 
 
-def test_options_as_in_0_4_place_the_blocks_where_0_4_1_did():
+def test_options_as_in_0_4_place_the_blocks_where_0_4_1_did(monkeypatch):
     """With the options of 0.4 the blocks are where release 0.4.1 put them
     (frozen in tests/reference/overlay/placement-0.4.1.npz, made with the
-    0.4.1 code from the same synthetic duel)."""
+    0.4.1 code from the same synthetic duel). The block's size is held to
+    0.4.1's: its callsign has grown since."""
+    import dataclasses
     from pathlib import Path
 
+    from flight_replay.scene.overlay import look
     from flight_replay.scene.overlay.layer import scaled
 
+    monkeypatch.setitem(look.BLOCK_LOOKS, "block", dataclasses.replace(look.BLOCK, head_cap=24.0))
     ref = np.load(Path(__file__).parent / "reference" / "overlay" / "placement-0.4.1.npz")
     ov = _directed(AS_IN_0_4)
     for k, p in enumerate(ref["paces"]):

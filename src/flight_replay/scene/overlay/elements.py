@@ -71,9 +71,10 @@ class BlockLabel:
 
     def __init__(
         self, look: BlockLook, fields: list[str], units: dict[str, str], templates: dict[str, str],
-        score: bool, hit: bool, win_s: float,
+        score: bool, hit: bool, win_s: float, bar: str = "identity",
     ) -> None:  # fmt: skip
         self.look = look
+        self.bar = bar  # "identity": the bar keeps the aircraft's colour; "state": as the state
         self.rows = [fields[i : i + 2] for i in range(0, len(fields), 2)]
         self.units = units
         self.templates = templates
@@ -149,7 +150,7 @@ class BlockLabel:
                  outline=lk.leader_outline * u, cap="butt")  # fmt: skip
         if lk.plate is not None:
             pen.plate((x0, y0, x1, y1), lk.plate)
-        colors = bar_colors(s, c.identity)
+        colors = bar_colors(s, c.identity) if self.bar == "state" else [c.identity]
         if lk.bar > 0:
             bx0 = x0 if bar_left else x1 - lk.bar * u
             n = len(colors)

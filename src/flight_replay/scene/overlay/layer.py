@@ -194,6 +194,7 @@ class Overlay:
             self.label = BlockLabel(
                 BLOCK_LOOKS[lab.style], fields, {f: ro.unit(f) for f in fields},
                 {f: ro.template(f) for f in fields}, lab.score, lab.hit, self.measures.rule.win_s,
+                lab.bar,
             )  # fmt: skip
             self.lengths = tuple(lab.leaders or BLOCK_LEADERS)
         los = config.line_of_sight

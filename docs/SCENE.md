@@ -515,9 +515,12 @@ opponent's time on target), smaller, beside AIM on the same line: amber
 while it grows, white once it stops. "HIT" was chosen over "TGT" because a
 reader takes it as something received (hits taken), while "TGT" reads as the
 aircraft's own target. The identity bar on the leader side keeps the
-aircraft's colour; it turns green while it scores, amber while it is scored
-on, and splits (green over amber) when both happen at once; the row text
-repeats the state, so colour is not the only cue. Each readout has a fixed
+aircraft's colour (`bar = "identity"`, the default), so the aircraft is
+known by its colour just when it scores or is hit; the AIM and HIT values
+carry green and amber. With `bar = "state"` (as in 0.5) the bar turns green
+while it scores, amber while it is scored on, and splits (green over amber)
+when both happen at once; the row text repeats the state, so colour is not
+the only cue. Each readout has a fixed
 width (its widest value in the file), so blocks keep their size.
 
 **Digits.** Values are rounded to their step (1 kt, 5 ft, 0.1 G, 1 deg, 1
