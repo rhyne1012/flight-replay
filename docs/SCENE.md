@@ -372,7 +372,7 @@ runs on which:
 | Camera blends | flight by default; `blend_clock = "video"` per shot | a blend counted in flight seconds lasts four times longer at 1/4 and stops in a hold; that is right when the blend should stay tied to the fight, wrong when it should keep its pace. `scene check` warns about a flight-time blend through slow motion or a hold. Either way a blend must end before the next shot starts (counted in its own clock, with the slow motion and holds between) |
 | `orbit` and `follow` `turn_rate` | video by default; `turn_clock = "flight"` | a circling camera keeps circling through slow motion and holds (the classic use), unless told to stop with the flight |
 | A hold's `orbit` and `push` | video | they happen while the flight stands still; eased over the hold, back over `release` (a cut after the hold ends the move at once); a hold that starts while the last one's move returns adds its move to it, so the camera goes on from where it is |
-| Label and readout moves (`[overlay.placement] dwell`, `ease`, `max_speed`, `fade`) | video | the plan and the drawn path are made on a grid of pace, so a move takes 0.3 s of video in slow motion too, not 1.2 s, and a block never moves faster than `max_speed` px per second of video |
+| Label and readout moves (`[overlay.placement] dwell`, `ease`, `max_speed`, `fade`) | video | the plan and the drawn path are made on a grid of pace, so a move takes 0.3 s of video in slow motion too, not 1.2 s, and `max_speed` is px per second of video |
 | Digits (`digit_rate`) | video | at most 4 changes a second of video; at 1/4 they may change 16 times per flight second, so slowed values read as finely as the data allows |
 | The tempo cue and captions | video | they ease in and out with the rate, and fade in a plain freeze over 0.25 s |
 
@@ -577,14 +577,21 @@ from where the block hangs finds its way for the whole file. It pays for
 being away from the planned place and for moving, and far more for covering
 an aircraft, another block, a designator square, the title or clock or (a
 label) the line of sight, or for leaving the safe area. It moves at most one
-cell a step, a cell being what `max_speed` covers in 1/30 s, so a block
-never moves faster than that; knowing what comes, it sets off in time to go
+cell a step, a cell being what `max_speed` covers in 1/30 s; knowing what comes, it sets off in time to go
 round an aircraft instead of being pushed off it at the last moment. The
 way is smoothed so the block eases from cell to cell. Blocks are worked out
 in turn, twice round, each seeing where the others are drawn. A frame then
 takes the block's offset at its time (linear between steps): the drawn
 position is continuous in video time except at a cut, and no block changes
 side from one frame to the next.
+
+These are aims, not guarantees. The smoothing, the exact hold at a cut and
+keeping a box inside the safe area act after the search: a block held at
+the frame's edge while its aircraft comes in stays still on the screen, but
+its offset from the aircraft then changes faster than `max_speed`. Where
+the only alternative is worse, a block may also rest less than `dwell`, or
+touch something for a frame or two. `scripts/measure_blocks.py` reports
+all of these for a scene.
 
 At a camera cut, `cut = "hold"` (the default) keeps a block where it was on
 the screen when that place is clear in the new shot and not far from where

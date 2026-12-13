@@ -857,6 +857,31 @@ def test_options_as_in_0_4_plan_as_0_4_did():
         assert new.labels[i].move_s is None or not np.isfinite(new.labels[i].move_s).any()
 
 
+def test_options_as_in_0_4_place_the_blocks_where_0_4_1_did():
+    """With the options of 0.4 the blocks are where release 0.4.1 put them
+    (frozen in tests/reference/overlay/placement-0.4.1.npz, made with the
+    0.4.1 code from the same synthetic duel)."""
+    from pathlib import Path
+
+    from flight_replay.scene.overlay.layer import scaled
+
+    ref = np.load(Path(__file__).parent / "reference" / "overlay" / "placement-0.4.1.npz")
+    ov = _directed(AS_IN_0_4)
+    for k, p in enumerate(ref["paces"]):
+        on = [scaled(o, 1 / ov.u) for o in ov.projector.at(float(p))]
+        labels, rbox = ov.placed(float(p), on)
+        for i in (0, 1):
+            want = ref[f"label{i}"][k]
+            if np.isnan(want).all():
+                assert i not in labels, (p, i)
+            else:
+                assert np.allclose(labels[i][0], want, atol=1e-6), (p, i)
+        if np.isnan(ref["readout"][k]).all():
+            assert rbox is None, p
+        else:
+            assert np.allclose(rbox, ref["readout"][k], atol=1e-6), p
+
+
 def test_placement_option_pairs_are_checked():
     with pytest.raises(ValueError, match="needs cut"):
         OverlayConfig.model_validate({"placement": {"correction": "shortest", "cut": "hold"}})

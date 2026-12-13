@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A block fading at a camera cut no longer leaves a rectangular hole in
+  the trails and the line of sight under it: they show through as much as
+  the block is gone.
+- The cached drawn path of the data blocks is keyed on the aircraft as the
+  path samples them (every 1/30 s of video) and on the whole overlay
+  configuration, not only on the plan's coarser steps.
+- docs/SCENE.md: `max_speed`, `dwell` and keeping clear are aims of the
+  drawn path, not guarantees (0.5.0 said "never"); where they give way is
+  described.
+
+### Changed
+
+- `scripts/measure_blocks.py` counts only what is seen (a block faded out
+  at a cut is not drawn; a step counts when the block is at least half
+  opaque at both ends), never joins moves across a cut, and reports the
+  share of the time a block spends moving.
+- A test holds the placement of 0.4 (`correction = "shortest"` and the
+  other 0.4 options) to the boxes release 0.4.1 drew for the same synthetic
+  duel, frozen in `tests/reference/overlay/placement-0.4.1.npz`.
+
 ## 0.5.0
 
 ### Duel overlay
