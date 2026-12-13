@@ -1,18 +1,6 @@
 # Changelog
 
-## Unreleased
-
-### Fixed
-
-- A block fading at a camera cut no longer leaves a rectangular hole in
-  the trails and the line of sight under it: they show through as much as
-  the block is gone.
-- The cached drawn path of the data blocks is keyed on the aircraft as the
-  path samples them (every 1/30 s of video) and on the whole overlay
-  configuration, not only on the plan's coarser steps.
-- docs/SCENE.md: `max_speed`, `dwell` and keeping clear are aims of the
-  drawn path, not guarantees (0.5.0 said "never"); where they give way is
-  described.
+## 0.6.0
 
 ### Added
 
@@ -55,6 +43,20 @@
 - The GitHub release notes join the changelog's wrapped lines: release
   notes keep every line break, so 0.4.0 to 0.5.0 stood in a narrow column
   (`scripts/release_notes.py`).
+- README: the duel's pictures show the tags and the strip (new files,
+  `docs/images/duel-tags*`; the 0.5.0 pictures stay for its PyPI page).
+
+### Fixed
+
+- A block fading at a camera cut no longer leaves a rectangular hole in
+  the trails and the line of sight under it: they show through as much as
+  the block is gone.
+- The cached drawn path of the data blocks is keyed on the aircraft as the
+  path samples them (every 1/30 s of video) and on the whole overlay
+  configuration, not only on the plan's coarser steps.
+- docs/SCENE.md: `max_speed`, `dwell` and keeping clear are aims of the
+  drawn path, not guarantees (0.5.0 said "never"); where they give way is
+  described.
 
 ## 0.5.0
 
