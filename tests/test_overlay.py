@@ -906,7 +906,7 @@ def test_what_a_fading_block_hides_fades_back_in():
         frame = np.zeros((h, w, 4), np.uint8)
         canvas = skia.Surface(frame).getCanvas()
         ov._trails(canvas, ov.tempo.flight(pace), marks, None, plates)
-        x0, y0, x1, y1 = (int(round(v)) for v in r)
+        x0, y0, x1, y1 = (round(float(v)) for v in r)
         return float(frame[y0:y1, x0:x1, 3].sum())
 
     free, opaque, half = inside([]), inside([(r, 1.0)]), inside([(r, 0.5)])
