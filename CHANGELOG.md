@@ -52,6 +52,9 @@
 - A test holds the placement of 0.4 (`correction = "shortest"` and the
   other 0.4 options) to the boxes release 0.4.1 drew for the same synthetic
   duel, frozen in `tests/reference/overlay/placement-0.4.1.npz`.
+- The GitHub release notes join the changelog's wrapped lines: release
+  notes keep every line break, so 0.4.0 to 0.5.0 stood in a narrow column
+  (`scripts/release_notes.py`).
 
 ## 0.5.0
 
