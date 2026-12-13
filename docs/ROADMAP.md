@@ -104,4 +104,7 @@ Until then a model is one rigid body.
   `debug_vect`, `my_angle_data`), needed for a user profile for that log
 - Where the airspeed, altitude and vertical speed commands are in the
   development log (it has no `tecs_status`)
-- Default units (m/s and m proposed)
+- The win mark (raised 2026-12-13, after 0.6.0): the winner's tag shows its
+  AIM boxed in white from the win on; a held win keeps it on screen. Is the
+  box clear enough as the mark of the win, or should it say so (WIN, or
+  another mark)?
