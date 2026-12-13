@@ -528,8 +528,10 @@ one system, as a fighter's HUD keeps one (kt and ft by default;
 small under it (`[overlay.strip] second`: m/s and m under aviation units,
 kt and ft under metric, or none; a unit the same in both is shown once),
 worked out from the measurement, not from the rounded first value. Each
-tab is as wide as the longer callsign and each value as wide as its widest
-in the flight (or `--`), so nothing moves. The strip is smaller than the tags: it is read,
+value is set like a small table: it and its second value end on one line,
+digits under digits, and their units start on one line after it. Each tab
+is as wide as the longer callsign and each column as wide as its widest in
+the flight (or `--`), so a third digit grows to the left and nothing moves. The strip is smaller than the tags: it is read,
 not watched. The tags keep off it, and the tempo captions and tape sit
 above it. Where the frame is too narrow, the strip's middle is left out
 first (range and closure go back on the line of sight), then the whole

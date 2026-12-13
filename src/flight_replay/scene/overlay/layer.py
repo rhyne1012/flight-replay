@@ -335,22 +335,20 @@ class Overlay:
 
     def _draw_strip(self, pen: Pen, pace: float) -> None:
         ro, second = self.readouts, self.second
-        text = Strip._second_text
         panels = []
         for i in self.pair:
             mb = self.members[i]
             values = {f: ro.field(f, i, pace) for f in self.strip.fields}
-            seconds = {f: text(unit, second.field(f, i, pace))
-                       for f, (unit, _) in self.strip.seconds.items()}  # fmt: skip
+            seconds = {f: second.field(f, i, pace) for f in self.strip.seconds}
             panels.append(Panel(mb.callsign, rgba(mb.color), values, seconds))
         centre = None
         c = self.strip.centre
         if c is not None:
             centre = {"range": ro.range_text(pace), "closure": ro.closure_text(pace)}
             if c["range_second"] is not None:
-                centre["range_second"] = text(c["range_second"][0], second.range_text(pace))
+                centre["range_second"] = second.range_text(pace)
             if c["closure_second"] is not None:
-                centre["closure_second"] = text(c["closure_second"][0], second.closure_text(pace))
+                centre["closure_second"] = second.closure_text(pace)
         self.strip.draw(pen, self.u, self.safe, (panels[0], panels[1]), centre)
 
     def _role(self, mb: Member) -> str:

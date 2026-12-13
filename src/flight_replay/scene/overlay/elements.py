@@ -372,25 +372,24 @@ class Strip:
                              + 2 * lk.centre_pad)  # fmt: skip
 
     def _cell(self, name: str, template: str, unit: str, second) -> tuple[float, ...]:
-        """(name width, value width, unit width, cell width), ref px: the name
-        and value right-aligned before the unit; the second value right-aligned
-        with the unit's end, under it."""
+        """(name width, number width, unit width, cell width), ref px. A cell
+        is a small table: the value and the second value under it end on one
+        line (digits under digits; the font's digits are all one width), and
+        their units start on one line after it. Each column is as wide as the
+        widest it holds in the flight, so a third digit grows to the left and
+        nothing else moves."""
         lk = self.look
         nw = self.unit.width(name) + lk.unit_gap if name else 0.0
-        vw = max(self.value.width(template), self.value.width("--"))
+        numw = max(self.value.width(template), self.value.width("--"))
         if unit.startswith("°"):
-            vw += self.value.width("°")
-        uw = lk.unit_gap + self.unit.width(unit.lstrip("°").strip())
-        sw = 0.0
+            numw += self.value.width("°")
+        unitw = self.unit.width(unit.lstrip("°").strip())
         if second is not None:
             sunit, widest = second
-            sw = max(self.second.width(self._second_text(sunit, widest)),
-                     self.second.width(self._second_text(sunit, "--")))  # fmt: skip
-        return nw, vw, uw, max(nw + vw + uw, sw)
-
-    @staticmethod
-    def _second_text(unit: str, value: str) -> str:
-        return f"{value} {unit}"
+            numw = max(numw, self.second.width(widest), self.second.width("--"))
+            unitw = max(unitw, self.second.width(sunit))
+        unitw += lk.unit_gap
+        return nw, numw, unitw, nw + numw + unitw
 
     def boxes(self, safe: Rect) -> tuple[Rect, Rect | None, Rect]:
         """Left panel, centre (None without one) and right panel, ref px."""
@@ -426,34 +425,39 @@ class Strip:
             for k, (name, cell) in enumerate(zip(("range", "closure"), self.centre_cells,
                                                  strict=True)):  # fmt: skip
                 unit = self.centre["range_unit" if k == 0 else "speed_unit"]
+                sc = self.centre[name + "_second"]  # (unit, widest) or None
+                sv = centre.get(name + "_second")
+                sec = None if sv is None or sc is None else (sv, sc[0])
                 self._cell_draw(pen, u, x, y0, cell, "R" if k == 0 else "VC", centre[name],
-                                unit, centre.get(name + "_second"))  # fmt: skip
+                                unit, sec)  # fmt: skip
                 x += (cell[3] + lk.group_gap) * u
 
     def _faces(self, u: float):
         return (f.with_cap(f.cap * u) for f in (self.tab, self.value, self.unit, self.second))
 
     def _cell_draw(self, pen: Pen, u: float, x: float, y0: float, cell, name: str, text: str,
-                   unit: str, second: str | None) -> None:  # fmt: skip
-        """One value at ``x`` (frame px) in a plate whose top is ``y0``."""
+                   unit: str, second: tuple[str, str] | None) -> None:  # fmt: skip
+        """One value at ``x`` (frame px) in a plate whose top is ``y0``;
+        ``second``: (value, unit) in the other system, or None."""
         lk = self.look
         _, value, unit_face, second_face = self._faces(u)
-        nw, vw, uw, cw = cell
+        nw, numw, _, _ = cell
         bl = y0 + lk.value_top * u
-        right = x + (cw - uw) * u  # the value's right edge (with its degree sign)
+        edge = x + (nw + numw) * u  # where the numbers end and the units begin
         if name:
-            pen.write(right - vw * u - nw * u, bl, name, unit_face, lk.dim, outline=0.0)
+            pen.write(x, bl, name, unit_face, lk.dim, outline=0.0)
         if unit.startswith("°"):
             deg = value.width("°")
-            pen.write(right - deg, bl, text, value, lk.ink, "right", outline=0.0)
-            pen.write(right - deg, bl, "°", value, lk.ink, outline=0.0)
+            pen.write(edge - deg, bl, text, value, lk.ink, "right", outline=0.0)
+            pen.write(edge - deg, bl, "°", value, lk.ink, outline=0.0)
         else:
-            pen.write(right, bl, text, value, lk.ink, "right", outline=0.0)
-        pen.write(right + lk.unit_gap * u, bl, unit.lstrip("°").strip(), unit_face, lk.dim,
-                  outline=0.0)  # fmt: skip
+            pen.write(edge, bl, text, value, lk.ink, "right", outline=0.0)
+        ux = edge + lk.unit_gap * u
+        pen.write(ux, bl, unit.lstrip("°").strip(), unit_face, lk.dim, outline=0.0)
         if second:
-            pen.write(x + cw * u, bl + lk.second_drop * u, second, second_face, lk.faint, "right",
-                      outline=0.0)  # fmt: skip
+            sbl = bl + lk.second_drop * u
+            pen.write(edge, sbl, second[0], second_face, lk.faint, "right", outline=0.0)
+            pen.write(ux, sbl, second[1], second_face, lk.faint, outline=0.0)
 
     def _panel(self, pen: Pen, u: float, box: Rect, p: Panel, left: bool) -> None:
         lk = self.look
@@ -467,8 +471,10 @@ class Strip:
                   outline=0.0)  # fmt: skip
         x = (x0 + tw if left else x0) + lk.pad_x * u
         for f, cell in zip(self.fields, self.cells, strict=True):
+            sv = p.seconds.get(f)
+            sec = None if sv is None or f not in self.seconds else (sv, self.seconds[f][0])
             self._cell_draw(pen, u, x, y0, cell, "", p.values.get(f, "--"), self.units[f],
-                            p.seconds.get(f))  # fmt: skip
+                            sec)  # fmt: skip
             x += (cell[3] + lk.cell_gap) * u
 
 
