@@ -87,6 +87,70 @@ BLOCK_LOOKS = {"block": BLOCK, "outline": OUTLINED}
 
 
 @dataclass(frozen=True)
+class TagLook:
+    """The tag (chosen from sample frames on 2026-12-13): the callsign in a tab
+    of the aircraft's colour on the leader side, then only the aircraft's own
+    time on target (AIM) in bold with a thin rule to the winning time. Being
+    scored on is read from the opponent's tag and the designator square, so
+    nothing is said twice; the values are in the bottom strip."""
+
+    plate: RGBA = PLATE
+    tab_font: str = "B612-Bold.ttf"
+    tab_cap: float = 30.0
+    tab_pad: float = 11.0  # each side of the callsign in its tab
+    name_font: str = "B612-Bold.ttf"  # "AIM" and "s"
+    name_cap: float = 20.0
+    value_font: str = "B612-Bold.ttf"
+    value_cap: float = 34.0
+    pad_x: float = 14.0
+    pad_top: float = 14.0
+    pad_bottom: float = 15.0
+    gap: float = 8.0  # between AIM, its value and "s"
+    rule: float = 2.5
+    rule_gap: float = 11.0  # value baseline to the rule
+    track: RGBA = (255, 255, 255, 45)  # the rule's empty part
+    named: RGBA = (255, 255, 255, 200)  # AIM and s above zero, not scoring
+    quiet: RGBA = (255, 255, 255, 75)  # AIM at zero: there, but quiet
+    leader: float = 2.2
+    leader_outline: float = 1.6
+
+
+TAG = TagLook()
+
+
+@dataclass(frozen=True)
+class StripLook:
+    """The head-to-head strip: a panel per aircraft (identity tab on the outer
+    side, values in a row, each with its value in the other system small
+    under it) and range and closure between them, on plates level with the
+    bottom of the safe area. Smaller than the tags: it is read, not watched."""
+
+    plate: RGBA = PLATE
+    height: float = 60.0
+    tab_w: float = 36.0
+    tab_font: str = "B612-Bold.ttf"
+    tab_cap: float = 24.0
+    value_font: str = "B612-Regular.ttf"
+    value_cap: float = 21.6
+    unit_font: str = "B612-Regular.ttf"
+    unit_cap: float = 13.0
+    second_cap: float = 15.0
+    pad_x: float = 10.0
+    value_top: float = 31.7  # plate top to the values' baseline
+    second_drop: float = 18.7  # value baseline to the second value's baseline
+    cell_gap: float = 21.6  # between the values of a panel
+    unit_gap: float = 5.0  # between a value and its unit
+    centre_pad: float = 14.0  # each side inside the centre plate
+    group_gap: float = 28.0  # between range and closure
+    dim: RGBA = (205, 212, 220, 200)  # units and names
+    faint: RGBA = (205, 212, 220, 160)  # the second system
+    ink: RGBA = (235, 238, 242, 255)  # values
+
+
+STRIP = StripLook()
+
+
+@dataclass(frozen=True)
 class ChipLook:
     """C: the callsign in a square of the identity colour, on a soft shadow."""
 

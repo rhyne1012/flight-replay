@@ -24,6 +24,8 @@ from flight_replay.scene.overlay.look import (
     BlockLook,
     ChipLook,
     ReadoutLook,
+    StripLook,
+    TagLook,
     TextLook,
 )
 from flight_replay.scene.overlay.placement import LabelSpec
@@ -231,6 +233,250 @@ class BlockLabel:
 
     def _rule_outline(self, u: float) -> float:
         return 1.0 * u if self.look.plate is None else 0.0
+
+
+class TagLabel:
+    """The tag: the callsign in a tab of the aircraft's colour on the leader
+    side and the aircraft's own time on target (AIM) with a thin rule to the
+    winning time; green while it scores, boxed in white on a win, quiet at
+    zero. Without a duel, the tab alone."""
+
+    def __init__(self, look: TagLook, win_s: float, score: bool = True) -> None:
+        self.look = look
+        self.win_s = win_s
+        self.score = score
+        lk = look
+        self.tab = Face(lk.tab_font, lk.tab_cap)
+        self.name = Face(lk.name_font, lk.name_cap)
+        self.value = Face(lk.value_font, lk.value_cap)
+        template = "0" * len(f"{int(win_s):d}") + ".0"
+        self.aim_w = (self.name.width("AIM") + lk.gap + self.value.width(template)
+                      + lk.gap * 0.6 + self.name.width("s"))  # fmt: skip
+
+    def tab_width(self, c: Content) -> float:
+        lk = self.look
+        return max(self.tab.width(c.callsign) + 2 * lk.tab_pad, lk.tab_cap + 2 * lk.tab_pad - 4)
+
+    def _aim(self, c: Content) -> bool:
+        return self.score and c.state is not None
+
+    def spec(self, c: Content) -> LabelSpec:
+        lk = self.look
+        if self._aim(c):
+            h = lk.pad_top + lk.value_cap + lk.rule_gap + lk.rule + lk.pad_bottom
+            w = self.tab_width(c) + 2 * lk.pad_x + self.aim_w
+        else:
+            h = lk.tab_cap + 2 * lk.pad_top
+            w = self.tab_width(c)
+        return LabelSpec(w, h, h / 2)
+
+    def draw(self, pen: Pen, u: float, box: Rect, bar_left: bool, start, end, c: Content) -> None:
+        lk = self.look
+        x0, y0, x1, y1 = (v * u for v in box)
+        pen.line(tuple(np.asarray(start) * u), tuple(np.asarray(end) * u), WHITE, lk.leader * u,
+                 outline=lk.leader_outline * u, cap="butt")  # fmt: skip
+        aim = self._aim(c)
+        tw = self.tab_width(c) * u
+        if aim:
+            pen.plate((x0, y0, x1, y1), lk.plate)
+        tx = x0 if bar_left else x1 - tw
+        pen.fill_rect((tx, y0, tx + tw, y1), c.identity)
+        tab = self.tab.with_cap(lk.tab_cap * u)
+        # the callsign sits on the AIM value's baseline, or in the middle of the tab alone
+        bl = y0 + (lk.pad_top + lk.value_cap) * u if aim else (y0 + y1) / 2 + tab.cap / 2
+        pen.write(tx + tw / 2, bl, c.callsign, tab, WHITE, "center", outline=0.0)
+        if not aim:
+            return
+        s = c.state
+        name = self.name.with_cap(lk.name_cap * u)
+        value = self.value.with_cap(lk.value_cap * u)
+        x = (x0 + tw if bar_left else x0) + lk.pad_x * u
+        w = self.aim_w * u
+        on = s.aim > 0
+        if s.scoring:
+            ink, named = GREEN_TEXT, GREEN_TEXT
+        else:
+            ink, named = (WHITE, lk.named) if on else (lk.quiet, lk.quiet)
+        g = lk.gap * u
+        nx = x + pen.write(x, bl, "AIM", name, named, outline=0.0) + g
+        nx += pen.write(nx, bl, f"{s.aim:.1f}", value, ink, outline=0.0) + g * 0.6
+        nx += pen.write(nx, bl, "s", name, named, outline=0.0)
+        ry = bl + lk.rule_gap * u
+        rh = lk.rule * u
+        pen.fill_rect((x, ry, x + w, ry + rh), lk.track)
+        if on:
+            fill = GREEN if s.scoring else lk.named
+            pen.fill_rect((x, ry, x + w * min(1.0, s.aim / self.win_s), ry + rh), fill)
+        if s.won:
+            pen.rect((x - 6 * u, bl - lk.value_cap * u - 8 * u, nx + 6 * u, bl + 8 * u), WHITE,
+                     1.5 * u)  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Panel:
+    """What one panel of the strip shows at one time."""
+
+    callsign: str
+    identity: RGBA
+    values: dict[str, str]  # field -> text
+    seconds: dict[str, str]  # field -> the value in the other system (some fields)
+
+
+class Strip:
+    """The head-to-head strip along the bottom of a duel: a panel per
+    aircraft (the identity tab on the outer side, values in a row, each value
+    in the other system small under it) and range and closure between them.
+    Every width comes from the widest value of the flight, so nothing moves
+    as values change."""
+
+    def __init__(
+        self, look: StripLook, fields: list[str], units: dict[str, str],
+        templates: dict[str, str], seconds: dict[str, tuple[str, str]],
+        centre: dict | None = None,
+    ) -> None:  # fmt: skip
+        """``seconds``: field -> (second unit, widest second value); ``centre``:
+        range and closure units and widest values, ``range_second`` and
+        ``closure_second`` as (unit, widest) or None; None: no centre."""
+        self.look = look
+        lk = look
+        self.fields = fields
+        self.units = units
+        self.seconds = seconds
+        self.centre = centre
+        self.tab = Face(lk.tab_font, lk.tab_cap)
+        self.value = Face(lk.value_font, lk.value_cap)
+        self.unit = Face(lk.unit_font, lk.unit_cap)
+        self.second = Face(lk.unit_font, lk.second_cap)
+        self.cells = []  # (value width, unit width, cell width) per field, ref px
+        for f in fields:
+            unit = units[f]
+            vw = self.value.width(templates[f]) + (self.value.width("°") if unit.startswith("°")
+                                                   else 0.0)  # fmt: skip
+            uw = lk.unit_gap + self.unit.width(unit.lstrip("°").strip())
+            sw = self.second.width(self._second_text(*seconds[f])) if f in seconds else 0.0
+            self.cells.append((vw, uw, max(vw + uw, sw)))
+        self.panel_w = (lk.tab_w + 2 * lk.pad_x + sum(c[2] for c in self.cells)
+                        + lk.cell_gap * max(0, len(fields) - 1))  # fmt: skip
+        self.centre_w = 0.0
+        if centre is not None:
+            self.centre_parts = self._centre_parts()
+            self.centre_w = sum(w for *_, w in self.centre_parts) + 2 * lk.centre_pad
+
+    @staticmethod
+    def _second_text(unit: str, value: str) -> str:
+        return f"{value} {unit}"
+
+    def _centre_parts(self) -> list[tuple[str, str, float]]:
+        """(role, key, width) of each piece of the centre, in order; widths
+        from the widest values."""
+        lk = self.look
+        c = self.centre
+        g = lk.unit_gap
+        parts = [("name", "R", self.unit.width("R") + g),
+                 ("value", "range", self.value.width(c["range_template"]) + g),
+                 ("unit", c["range_unit"], self.unit.width(c["range_unit"]))]  # fmt: skip
+        if c.get("range_second"):
+            unit, widest = c["range_second"]
+            parts.append(
+                ("second", "range", g + self.second.width(self._second_text(unit, widest)))
+            )
+        parts[-1] = (*parts[-1][:2], parts[-1][2] + lk.group_gap)
+        parts += [("name", "VC", self.unit.width("VC") + g),
+                  ("value", "closure", self.value.width(c["closure_template"]) + g),
+                  ("unit", c["speed_unit"], self.unit.width(c["speed_unit"]))]  # fmt: skip
+        if c.get("closure_second"):
+            unit, widest = c["closure_second"]
+            parts.append(("second", "closure",
+                          g + self.second.width(self._second_text(unit, widest))))  # fmt: skip
+        return parts
+
+    def boxes(self, safe: Rect) -> tuple[Rect, Rect | None, Rect]:
+        """Left panel, centre (None without one) and right panel, ref px."""
+        sx0, _, sx1, sy1 = safe
+        h = self.look.height
+        left = (sx0, sy1 - h, sx0 + self.panel_w, sy1)
+        right = (sx1 - self.panel_w, sy1 - h, sx1, sy1)
+        centre = None
+        if self.centre is not None:
+            cx = (sx0 + sx1) / 2
+            centre = (cx - self.centre_w / 2, sy1 - h, cx + self.centre_w / 2, sy1)
+        return left, centre, right
+
+    def fits(self, safe: Rect, gap: float) -> tuple[bool, bool]:
+        """Whether the panels fit side by side in the safe area, and whether
+        the centre fits between them, ``gap`` apart."""
+        width = safe[2] - safe[0]
+        panels = 2 * self.panel_w + gap <= width
+        centre = self.centre is not None and 2 * self.panel_w + self.centre_w + 2 * gap <= width
+        return panels, centre
+
+    def draw(self, pen: Pen, u: float, safe: Rect, panels: tuple[Panel, Panel],
+             centre: dict[str, str] | None) -> None:  # fmt: skip
+        """``centre``: range, closure and their seconds as text, or None."""
+        left, cbox, right = self.boxes(safe)
+        self._panel(pen, u, left, panels[0], True)
+        self._panel(pen, u, right, panels[1], False)
+        if cbox is not None and centre is not None:
+            self._centre(pen, u, cbox, centre)
+
+    def _faces(self, u: float):
+        return (f.with_cap(f.cap * u) for f in (self.tab, self.value, self.unit, self.second))
+
+    def _panel(self, pen: Pen, u: float, box: Rect, p: Panel, left: bool) -> None:
+        lk = self.look
+        tab, value, unit, second = self._faces(u)
+        x0, y0, x1, y1 = (v * u for v in box)
+        pen.plate((x0, y0, x1, y1), lk.plate)
+        tw = lk.tab_w * u
+        tx = x0 if left else x1 - tw
+        pen.fill_rect((tx, y0, tx + tw, y1), p.identity)
+        bl = y0 + lk.value_top * u
+        pen.write(
+            tx + tw / 2, (y0 + y1) / 2 + tab.cap / 2, p.callsign, tab, WHITE, "center", outline=0.0
+        )
+        x = (x0 + tw if left else x0) + lk.pad_x * u
+        for f, (_, uw, cw) in zip(self.fields, self.cells, strict=True):
+            text = self.units[f]
+            right = x + (cw - uw) * u
+            if text.startswith("°"):
+                pen.write(right - value.width("°"), bl, p.values.get(f, "--"), value, lk.ink,
+                          "right", outline=0.0)  # fmt: skip
+                pen.write(right - value.width("°"), bl, "°", value, lk.ink, outline=0.0)
+            else:
+                pen.write(right, bl, p.values.get(f, "--"), value, lk.ink, "right", outline=0.0)
+            pen.write(
+                right + lk.unit_gap * u, bl, text.lstrip("°").strip(), unit, lk.dim, outline=0.0
+            )
+            if f in p.seconds:
+                pen.write(x + cw * u, bl + lk.second_drop * u, p.seconds[f], second, lk.faint,
+                          "right", outline=0.0)  # fmt: skip
+            x += (cw + lk.cell_gap) * u
+
+    def _centre(self, pen: Pen, u: float, box: Rect, c: dict[str, str]) -> None:
+        lk = self.look
+        _, value, unit, second = self._faces(u)
+        x0, y0, x1, y1 = (v * u for v in box)
+        pen.plate((x0, y0, x1, y1), lk.plate)
+        bl = (y0 + y1) / 2 + value.cap / 2  # one line: centred
+        x = x0 + lk.centre_pad * u
+        for role, key, w in self.centre_parts:
+            if role == "name":
+                pen.write(x, bl, key, unit, lk.dim, outline=0.0)
+            elif role == "value":
+                right = x + (w - lk.unit_gap) * u
+                pen.write(right, bl, c[key], value, lk.ink, "right", outline=0.0)
+            elif role == "unit":
+                pen.write(x, bl, key, unit, lk.dim, outline=0.0)
+            else:
+                pen.write(
+                    x + lk.unit_gap * u,
+                    bl,
+                    c.get(key + "_second", ""),
+                    second,
+                    lk.faint,
+                    outline=0.0,
+                )
+            x += w * u
 
 
 class ChipLabel:

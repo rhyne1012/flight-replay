@@ -45,15 +45,15 @@ them for the moments that matter.
 
 The overlay is laid out in zones instead of each element finding its own
 place: title top left; clock and tempo rate top right; a strip along the
-bottom (A's panel, range and closure in the middle, B's panel; the
-head-to-head strip `[overlay.strip]` keeps a place for this); above the
+bottom (A's panel, range and closure in the middle, B's panel: the
+head-to-head strip `[overlay.strip]`, built); above the
 strip the inset picture on either side and the tempo captions and tape in
 the middle. The moving data blocks keep off every zone (as they keep off
-the title and clock now). With the strip, the blocks carry only the
-callsign tab and AIM and HIT; speed, height, G and ATA go to the panels,
-each in aviation units (kt, ft) with the metric value small under it
-(m/s, m), as are range and closure. A fleet scene, with more aircraft than
-two panels hold, keeps the values in the blocks.
+the title, clock, strip and tempo captions now). Built: the tags (callsign
+tab and AIM), the strip with each value in aviation units and its metric
+value small under it, the captions and tape lifted above it. To come: the
+inset's zone, and swapping main and inset. A fleet scene, with more
+aircraft than two panels hold, keeps the values in the blocks.
 
 ### Environment options (S5)
 
@@ -69,7 +69,7 @@ can be chosen in the scene file.
   flight; labels for every flight.
 - Camera work for fleet scenes: several shots, blends and holds as in the
   duel, plus ways to travel with the group.
-- In the duel overlay: user channels in labels and the head-to-head strip.
+- In the duel overlay: user channels in labels and in the strip.
 - The data blocks' drawn path (from a review of 0.5.0): a last check after
   smoothing and keeping inside the safe area, with a local repair, so that
   `max_speed`, `dwell` and keeping clear hold where they can and the rest

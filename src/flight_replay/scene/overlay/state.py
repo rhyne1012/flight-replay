@@ -76,6 +76,20 @@ def units(system: str, range_unit: str) -> Units:
     return Units(speed, height, rng, s_step, h_step, r_step)
 
 
+def second_units(system: str, first: str) -> Units | None:
+    """Units of the values shown small under each value of the strip: auto is
+    the other system than the first (metric in m/s and m under aviation, kt
+    and ft under metric), in lower case as secondary text; none: no second
+    value."""
+    if system == "auto":
+        system = "aviation" if first == "metric" else "metric"
+    if system == "none":
+        return None
+    if system == "metric":
+        return Units((1.0, "m/s"), (1.0, "m"), (1.0, "m"), 1.0, 1.0, 1.0)
+    return Units((KT_MS, "kt"), (FT_M, "ft"), (FT_M, "ft"), 1.0, 5.0, 5.0)
+
+
 def signed(v: float) -> str:
     """+3, 0, or 3 after a true minus sign (U+2212)."""
     if not math.isfinite(v):

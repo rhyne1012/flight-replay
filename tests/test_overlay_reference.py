@@ -29,10 +29,17 @@ SIZE = (640, 360)
 SCORING = {"max_range": 150.0, "half_angle": 12.0}
 TITLE = {"text": "Synthetic duel 合成", "subtitle": "two circles · seed 0"}
 
+# The look of 0.5 without the strip: data blocks with their rows, range on the line in metres.
+AS_IN_0_5 = {"label": {"style": "block"}, "strip": {"show": False}, "range_unit": "m"}
+
 SHOTS = {
-    # The chosen look: data blocks, plate readout, history dots, shadow title and clock.
-    "block-scoring": (7.2, {"title": TITLE, "scoring": SCORING}),
-    "block-apart": (3.0, {"title": TITLE, "scoring": SCORING}),
+    # The chosen look (2026-12-13): tags with AIM, the bottom strip in kt and ft with m/s and m
+    # under them, history dots, shadow title and clock.
+    "tag-scoring": (7.2, {"title": TITLE, "scoring": SCORING}),
+    "tag-apart": (3.0, {"title": TITLE, "scoring": SCORING}),
+    # The look of 0.5: data blocks, plate readout.
+    "block-scoring": (7.2, {"title": TITLE, "scoring": SCORING, **AS_IN_0_5}),
+    "block-apart": (3.0, {"title": TITLE, "scoring": SCORING, **AS_IN_0_5}),
     # The variants kept: outlined labels and readout, plate title and clock, outlined line trail.
     "outline-variants": (
         7.2,
@@ -43,6 +50,8 @@ SHOTS = {
             "line_of_sight": {"style": "outline"},
             "trail": {"style": "line"},
             "scoring": SCORING,
+            "strip": {"show": False},
+            "range_unit": "m",
         },
     ),
     "chip-ribbon": (
@@ -53,6 +62,8 @@ SHOTS = {
             "label": {"style": "chip"},
             "trail": {"style": "ribbon"},
             "scoring": SCORING,
+            "strip": {"show": False},
+            "range_unit": "m",
         },
     ),
 }

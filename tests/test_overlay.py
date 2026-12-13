@@ -247,7 +247,9 @@ def test_hit_row_follows_the_opponent_scoring():
 # --- the synthetic duel for placement and drawing ----------------------------------------
 
 
-def duel_scene(config: OverlayConfig | None = None, size=(960, 540), seconds=10.0, shots=None):
+def duel_scene(
+    config: OverlayConfig | None = None, size=(960, 540), seconds=10.0, shots=None, tempo=None
+):
     """Two aircraft on crossing circles under a fit camera (or ``shots``:
     ``Shot``s; a shot without blend is a cut), and their overlay (no
     renderer: the projector works from the tracks alone)."""
@@ -282,7 +284,7 @@ def duel_scene(config: OverlayConfig | None = None, size=(960, 540), seconds=10.
     config = config or OverlayConfig.model_validate(
         {"title": {"text": "Synthetic duel", "subtitle": "two circles"}}
     )
-    return aircraft, Overlay(config, members, projector, flights, seconds, cuts)
+    return aircraft, Overlay(config, members, projector, flights, seconds, cuts, tempo)
 
 
 def directed_shots():
@@ -338,7 +340,8 @@ def placement_faults(ov, times) -> list[tuple[float, object, str]]:
             if any(rect_overlap_area(box, q) > 0 for q in squares):
                 out.append((t, k, "over a designator square"))
             at_rest = k != "readout" and not _moving(plan.labels[k], t)
-            if seg is not None and at_rest and segment_in_boxes(seg[0], seg[1], box) > 0:
+            if (seg is not None and at_rest and segment_in_boxes(seg[0], seg[1], box) > 0
+                    and not _sliding(ov, k, t)):  # fmt: skip
                 out.append((t, k, "on the line of sight at rest"))
     return out
 
@@ -359,6 +362,15 @@ def _boxes_at(ov, t):
 def _moving(track, t: float) -> bool:
     """Whether a planned element is on its way between two places at ``t``."""
     return bool(track.evaluate([t])[1][0])
+
+
+def _sliding(ov, k, t: float, step: float = 1 / 240) -> bool:
+    """Whether label ``k`` moves on the screen at ``t`` though its plan holds
+    its place: one held at the frame's edge slides along it with its
+    aircraft coming in from outside (it is carried, not at rest)."""
+    a = _boxes_at(ov, max(t - step, 0.0))[1].get(k)
+    b = _boxes_at(ov, min(t + step, ov.duration))[1].get(k)
+    return a is not None and b is not None and np.abs(np.subtract(a[0], b[0])).max() > 1.0
 
 
 def test_placement_keeps_clear(duel):
@@ -548,6 +560,7 @@ def test_overlay_options_switch_elements_off():
             "line_of_sight": {"show": False},
             "designator": {"show": False},
             "trail": {"style": "none"},
+            "strip": {"show": False},
         }
     )
     _, ov = duel_scene(config)
@@ -557,17 +570,17 @@ def test_overlay_options_switch_elements_off():
 
 
 def test_label_rows_and_hit_option():
-    """The state row (AIM, HIT) adds height only while there is something to show,
-    and ``hit = false`` drops HIT."""
+    """The block's state row (AIM, HIT) adds height only while there is
+    something to show, and ``hit = false`` drops HIT."""
     from flight_replay.scene.overlay.elements import Content
 
-    _, ov = duel_scene()
+    _, ov = duel_scene(OverlayConfig.model_validate({"label": {"style": "block"}}))
     lab = ov.label
     plain = Content("A", "", BLUE, {}, craft_state(False, False, False, False, 0.0, 0.0))
     victim = Content("A", "", BLUE, {}, craft_state(False, False, True, False, 0.0, 0.3))
     assert lab.spec(victim).height > lab.spec(plain).height
     assert lab.spec(victim).anchor_y == lab.spec(plain).anchor_y  # it grows downwards
-    cfg = OverlayConfig.model_validate({"label": {"hit": False}})
+    cfg = OverlayConfig.model_validate({"label": {"style": "block", "hit": False}})
     _, ov2 = duel_scene(cfg)
     assert ov2.label.spec(victim).height == ov2.label.spec(plain).height
 
@@ -586,7 +599,8 @@ def test_bar_keeps_the_identity_colour_unless_asked_for_the_state():
     )
 
     def bar_pixel(option):
-        cfg = OverlayConfig.model_validate({"label": {"bar": option}} if option else {})
+        label = {"style": "block", **({"bar": option} if option else {})}
+        cfg = OverlayConfig.model_validate({"label": label})
         ov = duel_scene(cfg)[1]
         lab = ov.label
         frame = np.zeros((300, 400, 4), np.uint8)
@@ -614,8 +628,8 @@ def test_label_role_and_leader_options_do_what_they_say():
     cfg = {"label": {"style": "chip", "leaders": [90, 30]}}
     assert duel_scene(OverlayConfig.model_validate(cfg))[1].lengths == (30.0, 90.0)
     assert duel_scene()[1].lengths == (70.0, 110.0, 150.0)
-    with pytest.raises(ValidationError, match="not built yet"):
-        OverlayConfig.model_validate({"strip": {"show": True}})
+    with pytest.raises(ValidationError, match=r"strip\.second"):
+        OverlayConfig.model_validate({"strip": {"second": "imperial"}})
 
 
 def test_clock_text():
@@ -815,16 +829,18 @@ def test_drawn_offset_and_fade_at_a_cut():
     assert 0.0 < d.alpha(0, 0.15) < 1.0 and 0.0 < d.alpha(0, 0.25) < 1.0
 
 
-def _directed(placement: dict | None = None):
+def _directed(placement: dict | None = None, look: dict | None = None):
     config = OverlayConfig.model_validate(
         {"title": {"text": "Synthetic duel", "subtitle": "cuts and blends"},
-         "scoring": SCORING_ZONE, "placement": {"cache": False, **(placement or {})}}
+         "scoring": SCORING_ZONE, "placement": {"cache": False, **(placement or {})},
+         **(look or {})}
     )  # fmt: skip
     return duel_scene(config, shots=directed_shots())[1]
 
 
 AS_IN_0_4 = {"correction": "shortest", "cut": "jump", "max_speed": 0, "switch_cost": 150,
              "dwell": 0.2}  # fmt: skip
+LOOK_0_4 = {"label": {"style": "block"}, "strip": {"show": False}, "range_unit": "m"}
 
 
 def test_drawn_path_keeps_to_max_speed_between_cuts():
@@ -897,7 +913,7 @@ def test_options_as_in_0_4_place_the_blocks_where_0_4_1_did(monkeypatch):
 
     monkeypatch.setitem(look.BLOCK_LOOKS, "block", dataclasses.replace(look.BLOCK, head_cap=24.0))
     ref = np.load(Path(__file__).parent / "reference" / "overlay" / "placement-0.4.1.npz")
-    ov = _directed(AS_IN_0_4)
+    ov = _directed(AS_IN_0_4, LOOK_0_4)
     for k, p in enumerate(ref["paces"]):
         on = [scaled(o, 1 / ov.u) for o in ov.projector.at(float(p))]
         labels, rbox = ov.placed(float(p), on)
@@ -982,3 +998,116 @@ def test_plan_key_reads_the_aircraft_between_the_plan_steps():
     xy[0, 1] += 0.5  # between two steps of the plan, one aircraft a little elsewhere
     ov._fine_cache = (times, after_cut, flight, xy, pts, radius)
     assert ov.plan_key(g) != key
+
+
+# --- the tag and the bottom strip (chosen 2026-12-13) ----------------------------------
+
+
+def test_a_duel_has_tags_and_the_strip_by_default():
+    """A duel: tags with AIM only, the values in the strip, range and closure
+    in its middle (so not on the line), and the blocks keep off the strip."""
+    from flight_replay.scene.overlay.elements import BlockLabel, TagLabel
+
+    _, ov = duel_scene()
+    assert isinstance(ov.label, TagLabel)
+    assert ov.strip is not None and ov.strip.centre is not None
+    assert not ov._has_readout()
+    left, centre, right = ov.strip.boxes(ov.safe)
+    assert left[0] == ov.safe[0] and right[2] == ov.safe[2] and left[3] == ov.safe[3]
+    assert left[2] < centre[0] < centre[2] < right[0]
+    for box in (left, centre, right):
+        assert any(k[0] <= box[0] and k[1] <= box[1] and k[2] >= box[2] and k[3] >= box[3]
+                   for k in ov.keepouts)  # fmt: skip
+    off = duel_scene(OverlayConfig.model_validate({"strip": {"show": False}}))[1]
+    assert off.strip is None and isinstance(off.label, BlockLabel) and off._has_readout()
+    no_range = duel_scene(OverlayConfig.model_validate({"strip": {"range": False}}))[1]
+    assert no_range.strip.centre is None and no_range._has_readout()
+    both = {"strip": {"range": True}, "line_of_sight": {"readout": True}}
+    assert duel_scene(OverlayConfig.model_validate(both))[1]._has_readout()
+
+
+def test_strip_values_in_both_systems():
+    """Aviation first, metric small under it (m/s, m), from the measured
+    value, not from the rounded first one; metric first puts kt and ft under
+    it; none shows one system. The range follows the first system."""
+    _, ov = duel_scene()
+    assert ov.units.range[1] == "FT" and ov.second.u.speed[1] == "m/s"
+    assert set(ov.strip.seconds) == {"speed", "height"}
+    for t in (2.0, 5.0, 8.0):
+        kt = float(ov.readouts.field("speed", 0, t))
+        ms = float(ov.second.field("speed", 0, t))
+        assert abs(ms - kt * KT_MS) <= 1.0
+        ft = float(ov.readouts.field("height", 0, t))
+        m = float(ov.second.field("height", 0, t))
+        assert abs(m - ft * 0.3048) <= 2.0
+    metric = duel_scene(OverlayConfig.model_validate({"units": "metric"}))[1]
+    assert metric.units.range[1] == "M" and metric.second.u.speed[1] == "kt"
+    one = duel_scene(OverlayConfig.model_validate({"strip": {"second": "none"}}))[1]
+    assert one.second is None and one.strip.seconds == {}
+    metres = duel_scene(OverlayConfig.model_validate({"range_unit": "m"}))[1]
+    assert metres.units.range[1] == "M"
+
+
+def test_strip_leaves_out_what_does_not_fit():
+    """A narrow frame: the strip's middle goes first (range and closure go
+    back on the line), then the whole strip (and the tags give way to
+    blocks)."""
+    from flight_replay.scene.overlay.elements import BlockLabel
+
+    _, ov = duel_scene(size=(720, 540))
+    assert ov.strip is not None and ov.strip.centre is None and ov._has_readout()
+    _, ov = duel_scene(size=(400, 540))
+    assert ov.strip is None and isinstance(ov.label, BlockLabel)
+
+
+def test_tag_shows_aim_only_and_quietly():
+    """The tag: the callsign in its colour tab on the leader side, AIM and a
+    rule; green only while scoring; nothing about being scored on (that is
+    the opponent's AIM)."""
+    import skia
+
+    from flight_replay.hud.draw import Pen
+    from flight_replay.scene.overlay.elements import Content, TagLabel
+    from flight_replay.scene.overlay.look import TAG
+    from flight_replay.scene.overlay.state import GREEN
+
+    lab = TagLabel(TAG, 1.0)
+    quiet = Content("A", "", BLUE, {}, craft_state(False, False, True, False, 0.0, 0.6))
+    scoring = Content("A", "", BLUE, {}, craft_state(True, False, False, False, 0.5, 0.0))
+    alone = Content("A", "", BLUE, {}, None)
+    assert lab.spec(quiet) == lab.spec(scoring)  # being scored on changes nothing
+    assert lab.spec(alone).width == lab.tab_width(alone) < lab.spec(quiet).width
+    ov = duel_scene()[1]
+
+    def pixels(c, bar_left):
+        spec = lab.spec(c)
+        box = (100.0, 100.0, 100.0 + spec.width, 100.0 + spec.height)
+        frame = np.zeros((300, 600, 4), np.uint8)
+        pen = Pen(skia.Surface(frame).getCanvas(), ov.style)
+        lab.draw(pen, 1.0, box, bar_left, (60, 150), (100, 150), c)
+        pen.flush()
+        return frame, box
+
+    frame, box = pixels(scoring, True)
+    assert tuple(int(v) for v in frame[int(box[1]) + 4, int(box[0]) + 4, :3]) == BLUE[:3]
+    rule_y = round(box[1] + TAG.pad_top + TAG.value_cap + TAG.rule_gap + TAG.rule / 2)
+    rule_x = round(box[0] + lab.tab_width(scoring) + TAG.pad_x + 3)
+    assert tuple(int(v) for v in frame[rule_y, rule_x, :3]) == GREEN[:3]
+    frame, box = pixels(quiet, False)  # tab on the right
+    assert tuple(int(v) for v in frame[int(box[1]) + 4, int(box[2]) - 4, :3]) == BLUE[:3]
+    rgb = frame[..., :3].astype(int)
+    green = (rgb[..., 1] > rgb[..., 0] + 60) & (rgb[..., 1] > rgb[..., 2] + 30)
+    assert not green.any()  # no green while not scoring
+
+
+def test_tempo_captions_and_tape_sit_above_the_strip():
+    from flight_replay.scene.tempo import Tempo, TimeMap
+
+    tempo = TimeMap([Tempo(3.0, 4.0, 0.25, 0.5, caption="a quarter speed")])
+    for style in ("tape", "readout"):
+        cfg = OverlayConfig.model_validate({"tempo": {"style": style}})
+        _, ov = duel_scene(cfg, tempo=tempo)
+        top = min(b[1] for b in ov.strip.boxes(ov.safe) if b)
+        boxes = ov.cue.boxes(ov.safe, ov.frame, ov.safe[1], True)
+        low = [b for b in boxes if b[3] > ov.safe[3] / 2]  # the tape and the captions
+        assert low and all(b[3] <= top for b in low)
