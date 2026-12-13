@@ -26,8 +26,34 @@ already built, with their acceptance results, are in [HISTORY.md](HISTORY.md).
 
 ### Picture in picture (S4)
 
-A cockpit view of a chosen aircraft in a corner: the same 3D scene from the
-pilot's eye, with the existing HUD layout over it.
+Two pictures in one frame, either of which can be the main one (the owner's
+decision, 2026-12-13):
+
+- the 3D scene as main, with a smaller picture above one aircraft's panel
+  of the bottom strip, the same width, framed in its colour: a cockpit view
+  from the 3D scene or the aircraft's onboard video, with a HUD layout that
+  draws only shapes (horizon, a few pitch bars, flight path marker,
+  reticle). The numbers are in the panel under it, not repeated small;
+- the onboard video with the full HUD as main, with the 3D scene small as a
+  tactical view (aircraft, line of sight and cones still read when small);
+- side by side, half each.
+
+Swapping main and inset is an option of the scene file; a shot may swap
+them for the moments that matter.
+
+### Screen zones (with S4)
+
+The overlay is laid out in zones instead of each element finding its own
+place: title top left; clock and tempo rate top right; a strip along the
+bottom (A's panel, range and closure in the middle, B's panel; the
+head-to-head strip `[overlay.strip]` keeps a place for this); above the
+strip the inset picture on either side and the tempo captions and tape in
+the middle. The moving data blocks keep off every zone (as they keep off
+the title and clock now). With the strip, the blocks carry only the
+callsign tab and AIM and HIT; speed, height, G and ATA go to the panels,
+each in aviation units (kt, ft) with the metric value small under it
+(m/s, m), as are range and closure. A fleet scene, with more aircraft than
+two panels hold, keeps the values in the blocks.
 
 ### Environment options (S5)
 
