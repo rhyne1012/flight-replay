@@ -44,6 +44,14 @@ can be chosen in the scene file.
 - Camera work for fleet scenes: several shots, blends and holds as in the
   duel, plus ways to travel with the group.
 - In the duel overlay: user channels in labels and the head-to-head strip.
+- The data blocks' drawn path (from a review of 0.5.0): a last check after
+  smoothing and keeping inside the safe area, with a local repair, so that
+  `max_speed`, `dwell` and keeping clear hold where they can and the rest
+  is reported; a bound on the search grid (a small `max_speed` makes it
+  large); scenes unlike the two duels it was tuned on (reversed aircraft
+  order, fast pans, close passes, narrow frames, 60 fps, more aircraft).
+  Blocks are gliding most of the time (about three quarters of the time on
+  the duels): fewer small corrections may be calmer still.
 
 ### Moving control surfaces
 
