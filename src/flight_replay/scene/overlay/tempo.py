@@ -67,6 +67,7 @@ class TempoCue:
         self.tempo = tempo
         self.clock = clock
         self.style = style
+        self.lift = 0.0  # captions and tape this far above the bottom of the safe area, ref px
         look = clock.look
         self.look = look
         self.face = Face(look.font, options.cap, tabular=True)
@@ -102,7 +103,7 @@ class TempoCue:
         """Centre x, half width and the line's y of the tape."""
         cx = (frame[0] + frame[2]) / 2
         half = (frame[2] - frame[0]) * TAPE_WIDTH / 2
-        return cx, half, safe[3] - TAPE_FROM_BOTTOM
+        return cx, half, safe[3] - self.lift - TAPE_FROM_BOTTOM
 
     def _tape_plate(self, safe: Rect, frame: Rect) -> Rect:
         cx, half, y = self._tape(safe, frame)
@@ -112,7 +113,7 @@ class TempoCue:
     def _caption_baseline(self, safe: Rect, frame: Rect) -> float:
         if self.o.style == "tape":
             return self._tape(safe, frame)[2] + TAPE_PLATE[1] - CAPTION_GAP
-        return safe[3]
+        return safe[3] - self.lift
 
     def boxes(self, safe: Rect, frame: Rect, y0: float, clock_shown: bool) -> list[Rect]:
         """What labels must keep off: the readout, the tape, the captions."""

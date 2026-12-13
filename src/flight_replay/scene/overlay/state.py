@@ -76,6 +76,20 @@ def units(system: str, range_unit: str) -> Units:
     return Units(speed, height, rng, s_step, h_step, r_step)
 
 
+def second_units(system: str, first: str) -> Units | None:
+    """Units of the values shown small under each value of the strip: auto is
+    the other system than the first (metric in m/s and m under aviation, kt
+    and ft under metric), in lower case as secondary text; none: no second
+    value."""
+    if system == "auto":
+        system = "aviation" if first == "metric" else "metric"
+    if system == "none":
+        return None
+    if system == "metric":
+        return Units((1.0, "m/s"), (1.0, "m"), (1.0, "m"), 1.0, 1.0, 1.0)
+    return Units((KT_MS, "kt"), (FT_M, "ft"), (FT_M, "ft"), 1.0, 5.0, 5.0)
+
+
 def signed(v: float) -> str:
     """+3, 0, or 3 after a true minus sign (U+2212)."""
     if not math.isfinite(v):
@@ -148,6 +162,15 @@ class Readouts:
         and its digits stay in their columns."""
         held = {"speed": self.speed, "height": self.height, "g": self.g, "off_angle": self.off}
         return _widest([h.shown for h in held[name]], 1 if name == "g" else 0)
+
+    def aim_template(self) -> str:
+        """Widest time on target shown anywhere in the flight (it keeps
+        counting after a win), as zeros with one decimal."""
+        m = self.m
+        if m.pair is None:
+            return "0.0"
+        big = max(float(np.nanmax(m.score[i])) if len(m.score[i]) else 0.0 for i in m.pair)
+        return "0" * max(1, len(f"{int(big):d}")) + ".0"
 
     def range_template(self) -> str:
         return _widest([self.range.shown], 0)

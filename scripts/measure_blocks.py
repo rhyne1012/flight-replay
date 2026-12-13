@@ -9,14 +9,18 @@ block, in reference pixels of a frame 1080 lines high:
   added, so that corner stays put) at every frame (``--csv``);
 - the largest change of that offset and of the box's screen position from
   one frame to the next, outside cuts and, separately, at cuts;
-- moves per minute of video and the shortest dwell between two moves (a
-  move: a stretch of frames in which the offset changes faster than
-  ``MOVE_SPEED``, joined across gaps shorter than ``MOVE_JOIN_S``);
+- moves per minute of video, the share of the time spent moving and the
+  shortest dwell between two moves (a move: a stretch of frames in which
+  the offset changes faster than ``MOVE_SPEED``, joined across gaps shorter
+  than ``MOVE_JOIN_S`` but never across a cut);
 - the frames in which the block overlaps an aircraft, the other block, the
   range readout, the title or clock, or leaves the safe area;
 - flips: the offset changing by at least ``FLIP_PX`` in one frame and by at
   least as much the opposite way within 3 frames (a block thrown to one side
   and back).
+
+Only what is seen counts: a block faded out at a cut is not drawn, and a
+step counts when the block is at least ``SEEN_ALPHA`` opaque at both ends.
 
 No GPU is needed: the aircraft are projected from their tracks as the
 renderer's camera sees them. Run from the repository root:
@@ -39,6 +43,7 @@ MOVE_SPEED = 45.0  # ref px per video second: faster than this, a block is movin
 MOVE_JOIN_S = 0.2  # video seconds: two moves closer than this are one
 FLIP_PX = 4.0  # ref px per frame at 30 fps (scaled with the frame rate)
 FLIP_FRAMES = 3
+SEEN_ALPHA = 0.5  # a block fading at a cut counts while at least this opaque
 
 
 @dataclass
@@ -52,6 +57,7 @@ class Frames:
     boxes: dict = field(default_factory=dict)  # block -> (F, 4)
     anchors: dict = field(default_factory=dict)  # block -> (F, 2)
     faults: dict = field(default_factory=dict)  # block -> {kind: (F,) bool}
+    alpha: dict = field(default_factory=dict)  # block -> (F,) opacity (fading at a cut)
 
 
 def collect(ov, paces: np.ndarray, speed: float = 1.0) -> Frames:
@@ -72,13 +78,18 @@ def collect(ov, paces: np.ndarray, speed: float = 1.0) -> Frames:
         fr.boxes[i] = np.full((n, 4), np.nan)
         fr.anchors[i] = np.full((n, 2), np.nan)
         fr.faults[i] = {kind: np.zeros(n, bool) for kind in kinds}
+        fr.alpha[i] = np.ones(n)
     ov.plan()
     for k, p in enumerate(paces):
         t = float(ov.tempo.flight(float(p)))
         view = ov.projector.view(float(p))
         on = [scaled(o, 1.0 / ov.u) for o in ov.projector.at(t, view)]
         labels, rbox = ov.placed(t, on, float(p))
+        alphas = ov.alphas(float(p), list(labels))
         for i, (box, *_rest) in labels.items():
+            fr.alpha[i][k] = alphas.get(i, 1.0)
+            if fr.alpha[i][k] <= 0:
+                continue  # faded out: not drawn
             b = np.array(box, float)
             fr.boxes[i][k] = b
             fr.anchors[i][k] = ov._anchor(on[i].xy)
@@ -95,7 +106,9 @@ def collect(ov, paces: np.ndarray, speed: float = 1.0) -> Frames:
 
 def _moves(speed: np.ndarray, video: np.ndarray, cut: np.ndarray) -> list[tuple[float, float]]:
     """Stretches (start, end video seconds) in which the offset moves faster
-    than ``MOVE_SPEED`` (``speed``: per frame, NaN at a cut or with no block)."""
+    than ``MOVE_SPEED`` (``speed``: per frame, NaN at a cut or with no block).
+    Stretches less than ``MOVE_JOIN_S`` apart are one move, but never across
+    a cut: the next shot's moves are its own."""
     fast = np.nan_to_num(speed) > MOVE_SPEED
     runs = []
     k = 0
@@ -107,14 +120,15 @@ def _moves(speed: np.ndarray, video: np.ndarray, cut: np.ndarray) -> list[tuple[
         s = k
         while k < n and fast[k]:
             k += 1
-        runs.append([video[s - 1] if s > 0 else video[s], video[k - 1]])
-    joined: list[list[float]] = []
+        runs.append([max(s - 1, 0), k - 1])
+    joined: list[list[int]] = []
     for r in runs:
-        if joined and r[0] - joined[-1][1] < MOVE_JOIN_S:
+        if (joined and video[r[0]] - video[joined[-1][1]] < MOVE_JOIN_S
+                and not cut[joined[-1][1] + 1 : r[0] + 1].any()):  # fmt: skip
             joined[-1][1] = r[1]
         else:
             joined.append(r)
-    return [(a, b) for a, b in joined]
+    return [(float(video[a]), float(video[b])) for a, b in joined]
 
 
 def report(fr: Frames, fps: float) -> dict:
@@ -128,6 +142,12 @@ def report(fr: Frames, fps: float) -> dict:
         d_pos = np.full(len(offset), np.nan)
         d_off[1:] = np.hypot(*(offset[1:] - offset[:-1]).T)
         d_pos[1:] = np.hypot(*(corner[1:] - corner[:-1]).T)
+        alpha = fr.alpha.get(i, np.ones(len(offset)))
+        seen = alpha >= SEEN_ALPHA
+        both = np.zeros(len(offset), bool)
+        both[1:] = seen[1:] & seen[:-1]  # a step counts when it is seen at both ends
+        d_off[~both] = np.nan
+        d_pos[~both] = np.nan
         steady = ~fr.cut
         cut = fr.cut
 
@@ -170,6 +190,7 @@ def report(fr: Frames, fps: float) -> dict:
             "max_position_step_at_cut": worst(d_pos, cut),
             "moves": len(moves),
             "moves_per_minute": len(moves) / minutes,
+            "moving_share": sum(b - a for a, b in moves) / (minutes * 60.0),
             "shortest_dwell": min(dwells) if dwells else None,
             "move_times": [(round(a, 2), round(b, 2)) for a, b in moves],
             "overlap": {k: int(v.sum()) for k, v in fr.faults[i].items()},
@@ -200,7 +221,8 @@ def text(rep: dict, names: list[str]) -> str:
             f"(at {r['max_offset_step_at']} s), position {r['max_position_step']:.1f} px",
             f"  largest step at cuts:      offset {r['max_offset_step_at_cut']:.1f} px, "
             f"position {r['max_position_step_at_cut']:.1f} px",
-            f"  moves {r['moves']} ({r['moves_per_minute']:.1f} a minute), shortest dwell {dwell}",
+            f"  moves {r['moves']} ({r['moves_per_minute']:.1f} a minute, moving "
+            f"{100 * r['moving_share']:.0f}% of the time), shortest dwell {dwell}",
             f"  overlap frames: {ov}",
             f"  flips {len(r['flips'])}: {r['flips']}",
         ]
