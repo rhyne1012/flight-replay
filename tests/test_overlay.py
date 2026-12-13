@@ -885,3 +885,44 @@ def test_a_fading_block_is_drawn_as_one_translucent_group():
     full, half, none = drawn(1.0), drawn(0.5), drawn(0.0)
     assert full[10, 10, 3] == 255 and abs(int(half[10, 10, 3]) - 128) <= 1
     assert not none.any()
+
+
+def test_what_a_fading_block_hides_fades_back_in():
+    """Trails are cut round a block's plate; while the block fades at a cut
+    they show through as much as the block is gone, not as a hole."""
+    import skia
+
+    ov = _directed({"cut": "fade"})
+    pace = next(float(t) for t in np.arange(0.5, ov.pace_duration, 0.1)
+                if ov.prepare(float(t)).trails)  # fmt: skip
+    marks = ov.prepare(pace).trails
+    w, h = ov.size
+    pts = np.concatenate([m[2] for m in marks])
+    pts = pts[np.isfinite(pts).all(axis=1)]
+    x, y = pts[len(pts) // 2]
+    r = (x - 40, y - 40, x + 40, y + 40)  # a plate over the middle of a trail
+
+    def inside(plates):
+        frame = np.zeros((h, w, 4), np.uint8)
+        canvas = skia.Surface(frame).getCanvas()
+        ov._trails(canvas, ov.tempo.flight(pace), marks, None, plates)
+        x0, y0, x1, y1 = (int(round(v)) for v in r)
+        return float(frame[y0:y1, x0:x1, 3].sum())
+
+    free, opaque, half = inside([]), inside([(r, 1.0)]), inside([(r, 0.5)])
+    assert free > 0 and opaque < 0.05 * free
+    assert 0.3 * free < half < 0.7 * free
+
+
+def test_plan_key_reads_the_aircraft_between_the_plan_steps():
+    """The drawn path samples the aircraft every 1/30 s of video, finer than
+    the plan; a change there alone must give another key."""
+    ov = _directed()
+    g = ov.geometry()
+    key = ov.plan_key(g)
+    assert ov.plan_key(g) == key
+    times, after_cut, flight, xy, pts, radius = ov._fine()
+    xy = xy.copy()
+    xy[0, 1] += 0.5  # between two steps of the plan, one aircraft a little elsewhere
+    ov._fine_cache = (times, after_cut, flight, xy, pts, radius)
+    assert ov.plan_key(g) != key

@@ -229,6 +229,7 @@ class Overlay:
         self._plan: Plan | None = None
         self.plan_seconds = 0.0
         self.plan_cached = False
+        self._fine_cache = None
         self._views: dict = {}
         self._layer: Layer | None = None
         # Planning works in reference pixels on a frame 1080 lines high.
@@ -422,7 +423,13 @@ class Overlay:
         h.update(repr((sorted((k, v) for k, v in opts.items() if k != "cuts"), tuple(self.cuts),
                        self.config.placement.model_dump_json(), self.tempo.speed,
                        self.pace_duration)).encode())  # fmt: skip
-        for a in g.arrays():  # exactly: any difference may change the plan
+        arrays = list(g.arrays())
+        if self.config.placement.correction == "steady":
+            # the drawn path reads the aircraft between the plan's steps as well
+            arrays += [np.asarray(a, np.float64) for a in self._fine()]
+            h.update(self.config.model_dump_json().encode())
+            h.update(repr(self.members).encode())
+        for a in arrays:  # exactly: any difference may change the plan
             a = np.ascontiguousarray(a, np.float64)
             h.update(repr(a.shape).encode())
             h.update(a.tobytes())
@@ -458,6 +465,7 @@ class Overlay:
                     with contextlib.suppress(OSError):
                         write_atomic(path, pickle.dumps(self._plan))
             self.plan_seconds = time.perf_counter() - t0
+            self._fine_cache = None  # no longer needed: the plan holds the drawn path
         return self._plan
 
     # --- where blocks are drawn ---------------------------------------------------------
@@ -488,6 +496,29 @@ class Overlay:
                     out["readout"] = (np.array(rbox), (line[0] + line[1]) / 2, False)
         return out
 
+    def _fine(self):
+        """The drawn path's grid (pace, every 1/30 s of video, plus the moment
+        before each cut) and the aircraft on it: times, a cut before each
+        step, flight times, and the reference projector's points (worked out
+        once: the plan's key reads them too)."""
+        if self._fine_cache is None:
+            step = DRAWN_STEP_S * self.tempo.speed
+            end = self.pace_duration
+            cuts = [c for c in self.cuts if 0 < c < end]
+            grid_t = np.arange(0.0, end, step)
+            for c in cuts:  # a cut replaces the grid's steps beside it
+                grid_t = grid_t[np.abs(grid_t - c) >= 0.5 * step]
+            times = np.unique(np.concatenate([grid_t, [end], cuts, [c - CUT_EPS for c in cuts]]))
+            times = times[(times >= 0) & (times <= end)]
+            after_cut = np.zeros(len(times), bool)
+            for c in cuts:
+                after_cut[np.searchsorted(times, c)] = True
+            flight = np.asarray(self.tempo.flight(times), float)
+            views = [self.projector.view(float(t)) for t in times]
+            xy, pts, radius = self.plan_projector.arrays(flight, views)
+            self._fine_cache = (times, after_cut, flight, xy, pts, radius)
+        return self._fine_cache
+
     def drawn(self, pl: Plan) -> Drawn:
         """Where every block is drawn over the whole file, worked out once
         before drawing on a grid of 1/30 s of video (plus the moment before
@@ -511,22 +542,8 @@ class Overlay:
         uses the reference projector, as the plan does."""
         cfg = self.config.placement
         speed_out = self.tempo.speed
-        step = DRAWN_STEP_S * speed_out
-        end = self.pace_duration
-        cuts = [c for c in self.cuts if 0 < c < end]
-        grid_t = np.arange(0.0, end, step)
-        for c in cuts:  # a cut replaces the grid's steps beside it
-            grid_t = grid_t[np.abs(grid_t - c) >= 0.5 * step]
-        times = np.unique(np.concatenate([grid_t, [end], cuts, [c - CUT_EPS for c in cuts]]))
-        times = times[(times >= 0) & (times <= end)]
+        times, after_cut, flight, xy, pts, radius = self._fine()
         n = len(times)
-        after_cut = np.zeros(n, bool)
-        for c in cuts:
-            after_cut[np.searchsorted(times, c)] = True
-        p = self.plan_projector
-        flight = np.asarray(self.tempo.flight(times), float)
-        views = [self.projector.view(float(t)) for t in times]
-        xy, pts, radius = p.arrays(flight, views)
         keys = [*sorted(pl.labels), *(["readout"] if pl.readout is not None else [])]
         target = {k: np.full((n, 2), np.nan) for k in keys}
         refs = {k: np.full((n, 2), np.nan) for k in keys}
@@ -710,18 +727,34 @@ class Overlay:
         cfg = self.config
         surface = skia.Surface(frame)
         canvas = surface.getCanvas()
-        plates = [scale_rect(b, u) for b, *_ in p.labels.values()]
-        if p.rbox is not None and self.readout.look.plate is not None:
-            plates.append(scale_rect(p.rbox, u))
+        alphas = p.alphas or {}
+        # what a block hides under it fades with the block: (frame rect, opacity)
+        plates = [(scale_rect(b, u), alphas.get(i, 1.0)) for i, (b, *_) in p.labels.items()
+                  if alphas.get(i, 1.0) > 0]  # fmt: skip
+        r_alpha = alphas.get("readout", 1.0)
+        if p.rbox is not None and self.readout.look.plate is not None and r_alpha > 0:
+            plates.append((scale_rect(p.rbox, u), r_alpha))
         if p.trails:
             self._trails(canvas, p.t, p.trails, coverage, plates)
         pen = Pen(canvas, self.style)
         if p.seg is not None:
-            draw_line_of_sight(pen, u, p.seg, p.rbox, self.readout.look)
+            if p.rbox is None or r_alpha >= 1.0:
+                draw_line_of_sight(pen, u, p.seg, p.rbox, self.readout.look)
+            else:  # the readout fades: the line shows through it as much
+                draw_line_of_sight(pen, u, p.seg, None if r_alpha <= 0 else p.rbox,
+                                   self.readout.look)  # fmt: skip
+                pen.flush()
+                if r_alpha > 0:
+                    pad = 0.0 if self.readout.look.plate is not None else 12 * u
+                    canvas.save()
+                    canvas.clipRect(skia.Rect.MakeLTRB(*_grow(scale_rect(p.rbox, u), pad)))
+                    with pen.opacity(1.0 - r_alpha):
+                        draw_line_of_sight(pen, u, p.seg, None, self.readout.look)
+                        pen.flush()
+                    canvas.restore()
         for target in p.targets:
             draw_designator(pen, u, target.xy, target.radius, cfg.designator.pad)
         pen.flush()
-        alphas = p.alphas or {}
         if p.rbox is not None and alphas.get("readout", 1.0) > 0:
             with pen.opacity(alphas.get("readout", 1.0)):
                 self.readout.draw(pen, u, p.rbox, *p.readout)
@@ -782,7 +815,8 @@ class Overlay:
         if box[2] <= box[0] or box[3] <= box[1]:
             return
         fixed = [scale_rect(_grow(r, -SAFE_GAP + 6), u) for r in self.keepouts]
-        cuts = [_grow(r, 6 * u) for r in plates] + fixed
+        cuts = [_grow(r, 6 * u) for r, _ in plates] + fixed
+        fading = [(_grow(r, 6 * u), a) for r, a in plates if a < 1.0]
 
         def draw_marks(pen: Pen) -> None:
             for mb, length, line, dots, dot_t in marks:
@@ -808,6 +842,19 @@ class Overlay:
             canvas.clipRect(skia.Rect.MakeLTRB(*r), skia.ClipOp.kDifference, True)
         draw_marks(Pen(canvas, self.style))
         canvas.restore()
+        # under a block that fades the trails show through as much as it is gone
+        for r, a in fading:
+            canvas.save()
+            canvas.clipRect(skia.Rect.MakeLTRB(*box))
+            canvas.clipRect(skia.Rect.MakeLTRB(*r))
+            if not under.isEmpty():  # never over an aircraft
+                canvas.clipRegion(under, skia.ClipOp.kDifference)
+            for f in fixed:
+                canvas.clipRect(skia.Rect.MakeLTRB(*f), skia.ClipOp.kDifference, True)
+            pen = Pen(canvas, self.style)
+            with pen.opacity(1.0 - a):
+                draw_marks(pen)
+            canvas.restore()
         if under.isEmpty():
             return
         if self._layer is None:  # made once: a frame's worth of pixels is costly to make
