@@ -521,18 +521,23 @@ Being scored on is not said again: it is the opponent's AIM, and the
 designator square shows it on the aircraft. The values are in the
 head-to-head *strip* along the bottom of the safe area: a panel per aircraft
 (the first of the pair on the left, its tab on the outer side) with speed,
-height, load factor and ATA, and range and closure in the middle. Every
-value is in one system, as a fighter's HUD keeps one (kt and ft by default;
+height, load factor and ATA (speed as `[overlay.label] speed` chooses), and
+range and closure in the middle, laid out the same way. Every value is in
+one system, as a fighter's HUD keeps one (kt and ft by default;
 `range_unit = "auto"` follows `units`), with its value in the other system
 small under it (`[overlay.strip] second`: m/s and m under aviation units,
-kt and ft under metric, or none), worked out from the measurement, not from
-the rounded first value. The strip is smaller than the tags: it is read,
+kt and ft under metric, or none; a unit the same in both is shown once),
+worked out from the measurement, not from the rounded first value. Each
+tab is as wide as the longer callsign and each value as wide as its widest
+in the flight (or `--`), so nothing moves. The strip is smaller than the tags: it is read,
 not watched. The tags keep off it, and the tempo captions and tape sit
 above it. Where the frame is too narrow, the strip's middle is left out
 first (range and closure go back on the line of sight), then the whole
 strip (and the labels are blocks). `[overlay.label] style = "block"` with
-`[overlay.strip] show = false` and `range_unit = "m"` is the look of 0.5.
-Without a duel there is no strip, and labels are blocks.
+`[overlay.strip] show = false` and `range_unit = "m"` puts the values back
+in the blocks; `bar = "state"` as well colours their bars as in 0.5 (the
+callsign is larger and the leader firmer since). Without a duel of exactly
+two aircraft there is no strip, and labels are blocks.
 
 **Data block.** Callsign and role; speed and height, load factor and
 off-nose angle ("ATA": antenna train angle, 0 = dead ahead); then a state
@@ -552,8 +557,9 @@ the only cue. Each readout has a fixed
 width (its widest value in the file), so blocks keep their size.
 
 **Digits.** Values are rounded to their step (1 kt, 5 ft, 0.1 G, 1 deg, 1
-m), changed at most 4 times a second on ticks fixed to the file's clock, each
-tick reading the value half a tick ahead; a value only moves when it is 0.6
+m), changed at most 4 times a second on ticks of the video's pace (in slow
+motion they keep their pace, each reading the flight at it), each tick
+reading the value half a tick ahead; a value only moves when it is 0.6
 step away from what is shown, and in steps twice as coarse while it moves
 faster than 4 steps a second. Time on target counts in tenths, rounded down.
 Load factor is measured from the track (local quadratic fit over 0.8 s) and
@@ -671,8 +677,8 @@ moves a box in a few frames by a few pixels; in the synthetic tests
 point is outside the frame keeps its label with `offscreen = "edge"` (the
 default): the leader starts at the nearest point of the frame's edge,
 pointing to where the aircraft left, and the label is placed inside the
-safe area like any other. This keeps the opponent's numbers (and its HIT
-time) on screen through a chase shot without a label popping in and out at
+safe area like any other. This keeps the opponent's label (its AIM time in
+a tag, its numbers and HIT time in a block) on screen through a chase shot without a label popping in and out at
 the frame's edge. `offscreen = "hide"` leaves the label out instead. An
 aircraft behind the camera never has a label.
 

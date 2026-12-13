@@ -127,7 +127,8 @@ class StripLook:
 
     plate: RGBA = PLATE
     height: float = 60.0
-    tab_w: float = 36.0
+    tab_w: float = 36.0  # at least: wider for a longer callsign
+    tab_pad: float = 9.0  # each side of the callsign in its tab
     tab_font: str = "B612-Bold.ttf"
     tab_cap: float = 24.0
     value_font: str = "B612-Regular.ttf"
@@ -136,14 +137,14 @@ class StripLook:
     unit_cap: float = 13.0
     second_cap: float = 15.0
     pad_x: float = 10.0
-    value_top: float = 31.7  # plate top to the values' baseline
-    second_drop: float = 18.7  # value baseline to the second value's baseline
+    value_top: float = 30.0  # plate top to the values' baseline
+    second_drop: float = 20.5  # value baseline to the second value's baseline
     cell_gap: float = 21.6  # between the values of a panel
     unit_gap: float = 5.0  # between a value and its unit
     centre_pad: float = 14.0  # each side inside the centre plate
-    group_gap: float = 28.0  # between range and closure
+    group_gap: float = 28.0  # between range and closure (each laid out as a panel's value)
     dim: RGBA = (205, 212, 220, 200)  # units and names
-    faint: RGBA = (205, 212, 220, 160)  # the second system
+    faint: RGBA = (205, 212, 220, 190)  # the second system
     ink: RGBA = (235, 238, 242, 255)  # values
 
 

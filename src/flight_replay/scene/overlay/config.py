@@ -230,20 +230,21 @@ class TrailOptions(_Opts):
 class StripOptions(_Opts):
     """A head-to-head strip along the bottom of a duel: each aircraft's values
     in a panel at its side (the first of the pair on the left) and range and
-    closure between them; the data blocks keep off it."""
+    closure between them; the labels keep off it."""
 
-    show: bool = True  # draw it (only in a duel: two aircraft with a scoring pair)
+    show: bool = True  # draw it (only in a duel of exactly two aircraft with a scoring pair)
     rows: list[Literal["speed", "height", "g", "off_angle"]] = Field(
         default_factory=lambda: list(LABEL_ROWS),
-        description="values in each panel, in this order",
+        description="values in each panel, in this order (speed as [overlay.label] speed chooses)",
     )
     range: bool = True  # range and closure rate between the panels
     second: Literal["auto", "metric", "aviation", "none"] = Field(
         "auto",
         description=(
-            "each speed, height, range and closure also in the other system, small under it "
-            "(beside it for range and closure): auto is metric (m/s, m) under aviation units "
-            "and aviation (kt, ft) under metric; none shows one system only"
+            "each speed, height, range and closure also in the other system, small under it: "
+            "auto is metric (m/s, m) under aviation units and aviation (kt, ft) under metric; "
+            "a unit the same in both (range in m with aviation units) is shown once; none "
+            "shows one system only"
         ),
     )
 

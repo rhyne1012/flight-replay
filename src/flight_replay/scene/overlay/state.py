@@ -163,6 +163,15 @@ class Readouts:
         held = {"speed": self.speed, "height": self.height, "g": self.g, "off_angle": self.off}
         return _widest([h.shown for h in held[name]], 1 if name == "g" else 0)
 
+    def aim_template(self) -> str:
+        """Widest time on target shown anywhere in the flight (it keeps
+        counting after a win), as zeros with one decimal."""
+        m = self.m
+        if m.pair is None:
+            return "0.0"
+        big = max(float(np.nanmax(m.score[i])) if len(m.score[i]) else 0.0 for i in m.pair)
+        return "0" * max(1, len(f"{int(big):d}")) + ".0"
+
     def range_template(self) -> str:
         return _widest([self.range.shown], 0)
 

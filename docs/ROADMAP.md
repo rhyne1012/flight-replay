@@ -52,7 +52,10 @@ the middle. The moving data blocks keep off every zone (as they keep off
 the title, clock, strip and tempo captions now). Built: the tags (callsign
 tab and AIM), the strip with each value in aviation units and its metric
 value small under it, the captions and tape lifted above it. To come: the
-inset's zone, and swapping main and inset. A fleet scene, with more
+inset's zone, and swapping main and inset. The inset's whole rectangle (16:9
+over a panel's width, about 430 by 240 px at 1080 lines) is kept out of
+both the camera's framing and the label placement, or it covers an aircraft
+and its tag. A fleet scene, with more
 aircraft than two panels hold, keeps the values in the blocks.
 
 ### Environment options (S5)

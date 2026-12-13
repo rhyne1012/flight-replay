@@ -20,19 +20,22 @@
   panel per aircraft along the bottom of the safe area with speed, height,
   load factor and ATA, and range and closure between them. Each value is
   in one system with its value in the other small under it (`second`: m/s
-  and m under kt and ft by default), from the measurement. Labels keep off
-  it; tempo captions and tape sit above it; on a narrow frame its middle,
-  then all of it, is left out.
+  and m under kt and ft by default; a unit the same in both shown once),
+  from the measurement. Its plates cut the trails; labels keep off it;
+  tempo captions and tape sit above it; on a narrow frame its middle, then
+  all of it, is left out. Only with exactly two aircraft.
 - The tag (`[overlay.label] style = "tag"`): the callsign in a tab of the
   aircraft's colour and its AIM time with a thin rule; green while it
-  scores, faint at zero.
+  scores, boxed on a win, faint at zero; as wide as the longest AIM time
+  of the flight (it counts on after a win).
 
 ### Changed
 
 - A duel's labels are tags and its values are in the strip
   (`style = "auto"`); HIT is no longer shown there, being the opponent's
   AIM. `style = "block"`, `[overlay.strip] show = false` and
-  `range_unit = "m"` give the look of 0.5.
+  `range_unit = "m"` put the values back in the blocks (with
+  `bar = "state"`, coloured as in 0.5).
 - The range is in feet with aviation units (`range_unit = "auto"`, was
   metres), so a frame keeps one system; range and closure leave the line
   of sight when the strip shows them (`[overlay.line_of_sight] readout =

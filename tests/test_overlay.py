@@ -248,7 +248,12 @@ def test_hit_row_follows_the_opponent_scoring():
 
 
 def duel_scene(
-    config: OverlayConfig | None = None, size=(960, 540), seconds=10.0, shots=None, tempo=None
+    config: OverlayConfig | None = None,
+    size=(960, 540),
+    seconds=10.0,
+    shots=None,
+    tempo=None,
+    third: bool = False,
 ):
     """Two aircraft on crossing circles under a fit camera (or ``shots``:
     ``Shot``s; a shot without blend is a cut), and their overlay (no
@@ -267,9 +272,14 @@ def duel_scene(
         circling_flight(radius=60.0, climb=0.0, alt=104.0, heading0=180.0, turn=-1,
                         centre_ne=(0.0, 70.0), duration=seconds + 1),
     ]  # fmt: skip
+    names, keys, colors = "AB", ["101", "102"], ["#0072B2", "#D55E00"]
+    if third:  # a third aircraft, wide of the two
+        flights.append(circling_flight(radius=40.0, climb=0.0, alt=120.0, centre_ne=(-90.0, 0.0),
+                                       duration=seconds + 1))  # fmt: skip
+        names, keys, colors = "ABC", [*keys, "103"], [*colors, "#009E73"]
     aircraft = [
         Aircraft(f, model, name=n, key=k, color=c, scale=4.0, trail_s=4.0)
-        for f, n, k, c in zip(flights, "AB", ("101", "102"), ("#0072B2", "#D55E00"), strict=True)
+        for f, n, k, c in zip(flights, names, keys, colors, strict=True)
     ]
     origin = (0.0, 0.0, 0.0)
     tracks = Tracks([ac.subject(origin, str(i)) for i, ac in enumerate(aircraft)],
@@ -341,7 +351,7 @@ def placement_faults(ov, times) -> list[tuple[float, object, str]]:
                 out.append((t, k, "over a designator square"))
             at_rest = k != "readout" and not _moving(plan.labels[k], t)
             if (seg is not None and at_rest and segment_in_boxes(seg[0], seg[1], box) > 0
-                    and not _sliding(ov, k, t)):  # fmt: skip
+                    and not (_at_edge(ov, on[k]) and _sliding(ov, k, t))):  # fmt: skip
                 out.append((t, k, "on the line of sight at rest"))
     return out
 
@@ -364,10 +374,19 @@ def _moving(track, t: float) -> bool:
     return bool(track.evaluate([t])[1][0])
 
 
+def _at_edge(ov, aircraft) -> bool:
+    """Whether the aircraft's reference point is outside the frame, so its
+    label is held at the frame's edge (``offscreen = "edge"``)."""
+    x, y = aircraft.xy
+    x0, y0, x1, y1 = ov.frame
+    return not (x0 <= x <= x1 and y0 <= y <= y1)
+
+
 def _sliding(ov, k, t: float, step: float = 1 / 240) -> bool:
     """Whether label ``k`` moves on the screen at ``t`` though its plan holds
-    its place: one held at the frame's edge slides along it with its
-    aircraft coming in from outside (it is carried, not at rest)."""
+    its place. Only asked of a label held at the frame's edge: it slides
+    along the edge with its aircraft coming in from outside (carried, not at
+    rest), which the plan does not see as a move."""
     a = _boxes_at(ov, max(t - step, 0.0))[1].get(k)
     b = _boxes_at(ov, min(t + step, ov.duration))[1].get(k)
     return a is not None and b is not None and np.abs(np.subtract(a[0], b[0])).max() > 1.0
@@ -1042,6 +1061,13 @@ def test_strip_values_in_both_systems():
         assert abs(m - ft * 0.3048) <= 2.0
     metric = duel_scene(OverlayConfig.model_validate({"units": "metric"}))[1]
     assert metric.units.range[1] == "M" and metric.second.u.speed[1] == "kt"
+    # The metres under feet are the metres a metric overlay shows first, not
+    # feet rounded to 5 and converted (which would land between them).
+    ts = np.arange(1.0, 9.0, 0.25)
+    assert all(ov.second.field("height", 0, t) == metric.readouts.field("height", 0, t)
+               for t in ts)  # fmt: skip
+    converted = [str(round(float(ov.readouts.field("height", 0, t)) * 0.3048)) for t in ts]
+    assert converted != [ov.second.field("height", 0, t) for t in ts]
     one = duel_scene(OverlayConfig.model_validate({"strip": {"second": "none"}}))[1]
     assert one.second is None and one.strip.seconds == {}
     metres = duel_scene(OverlayConfig.model_validate({"range_unit": "m"}))[1]
@@ -1054,7 +1080,7 @@ def test_strip_leaves_out_what_does_not_fit():
     blocks)."""
     from flight_replay.scene.overlay.elements import BlockLabel
 
-    _, ov = duel_scene(size=(720, 540))
+    _, ov = duel_scene(size=(640, 540))
     assert ov.strip is not None and ov.strip.centre is None and ov._has_readout()
     _, ov = duel_scene(size=(400, 540))
     assert ov.strip is None and isinstance(ov.label, BlockLabel)
@@ -1098,6 +1124,10 @@ def test_tag_shows_aim_only_and_quietly():
     rgb = frame[..., :3].astype(int)
     green = (rgb[..., 1] > rgb[..., 0] + 60) & (rgb[..., 1] > rgb[..., 2] + 30)
     assert not green.any()  # no green while not scoring
+    body = rgb[int(box[1]) : int(box[3]), int(box[0]) : int(box[2] - lab.tab_width(quiet))]
+    assert body.max() < 140  # AIM at zero is faint (white at 75/255 over the plate)
+    plain = Content("A", "", BLUE, {}, craft_state(False, False, False, False, 0.0, 0.0))
+    assert np.array_equal(pixels(plain, False)[0], frame)  # being scored on draws nothing
 
 
 def test_tempo_captions_and_tape_sit_above_the_strip():
@@ -1111,3 +1141,50 @@ def test_tempo_captions_and_tape_sit_above_the_strip():
         boxes = ov.cue.boxes(ov.safe, ov.frame, ov.safe[1], True)
         low = [b for b in boxes if b[3] > ov.safe[3] / 2]  # the tape and the captions
         assert low and all(b[3] <= top for b in low)
+
+
+def test_strip_only_with_exactly_two_aircraft():
+    """A third aircraft would have no panel: no strip, and the labels are
+    blocks with their values."""
+    from flight_replay.scene.overlay.elements import BlockLabel
+
+    _, ov = duel_scene(third=True)
+    assert ov.pair is not None and ov.strip is None and isinstance(ov.label, BlockLabel)
+
+
+def test_strip_widths_hold_what_the_flight_shows():
+    """A tab as wide as the longer callsign; a value cell as wide as ``--``
+    and as the widest value; the tag as wide as the longest AIM time of the
+    flight (it keeps counting after a win)."""
+    from flight_replay.hud.typeset import Face
+    from flight_replay.scene.overlay.elements import Strip, TagLabel
+    from flight_replay.scene.overlay.look import STRIP, TAG
+
+    def strip(callsigns, template="0"):
+        return Strip(STRIP, ["speed"], {"speed": "KT"}, {"speed": template},
+                     {"speed": ("m/s", "0")}, callsigns)  # fmt: skip
+
+    tab = Face(STRIP.tab_font, STRIP.tab_cap)
+    short, long = strip(["A", "B"]), strip(["Blue", "101"])
+    widest = max(tab.width(c) for c in "AB") + 2 * STRIP.tab_pad
+    assert short.tab_w == pytest.approx(max(STRIP.tab_w, widest))
+    assert long.tab_w >= tab.width("Blue") + 2 * STRIP.tab_pad
+    assert long.panel_w - short.panel_w == pytest.approx(long.tab_w - short.tab_w)
+    value = Face(STRIP.value_font, STRIP.value_cap)
+    assert short.cells[0][1] >= value.width("--") > value.width("0")
+    assert strip(["A", "B"], "000").cells[0][1] == pytest.approx(value.width("000"))
+    assert TagLabel(TAG, 1.0, template="00.0").aim_w > TagLabel(TAG, 1.0).aim_w
+    zone = {**SCORING_ZONE, "win_time": 0.3}
+    _, ov = duel_scene(OverlayConfig.model_validate({"scoring": zone}))
+    most = max(float(np.nanmax(ov.measures.score[i])) for i in ov.pair)
+    assert most > 0.3  # counted on after the win
+    assert ov.readouts.aim_template() == "0" * len(f"{int(most)}") + ".0"
+
+
+def test_strip_never_says_the_same_unit_twice():
+    _, ov = duel_scene(OverlayConfig.model_validate({"range_unit": "m"}))
+    c = ov.strip.centre
+    assert c["range_second"] is None and c["closure_second"] is not None  # m under m: once
+    _, ov = duel_scene(OverlayConfig.model_validate({"strip": {"second": "aviation"}}))
+    c = ov.strip.centre
+    assert ov.strip.seconds == {} and c["range_second"] is None and c["closure_second"] is None

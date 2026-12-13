@@ -196,7 +196,8 @@ class Overlay:
         if style == "auto":
             style = "tag" if self.strip is not None else "block"
         if style == "tag":
-            self.label = TagLabel(TAG, self.measures.rule.win_s, lab.score)
+            self.label = TagLabel(TAG, self.measures.rule.win_s, lab.score,
+                                  self.readouts.aim_template())  # fmt: skip
             self.lengths = tuple(lab.leaders or BLOCK_LEADERS)
         elif style == "chip":
             self.label = ChipLabel(CHIP)
@@ -281,21 +282,35 @@ class Overlay:
 
     def _strip(self) -> tuple[Strip | None, Readouts | None]:
         """The bottom strip of a duel and the readouts of its second system,
-        or None where there is no duel, the strip is off or its panels do not
-        fit side by side (its centre is left out where it does not fit)."""
+        or None where there is no duel of exactly two aircraft (a third would
+        have no panel), the strip is off or its panels do not fit side by
+        side (its centre is left out where it does not fit). A quantity whose
+        unit is the same in both systems (range in metres under metric
+        seconds, say) is not shown twice."""
         st = self.config.strip
-        if not st.show or self.pair is None:
+        if not st.show or self.pair is None or len(self.members) != 2:
             return None, None
         ro = self.readouts
         su = second_units(st.second, self.config.units)
         second = None
         if su is not None:
             second = Readouts(self.measures, su, self.config.digit_rate, self.tempo)
+
+        def differs(a: str, b: str) -> bool:
+            return a.strip().lower() != b.strip().lower()
+
         fields = list(st.rows)
         seconds = {}
         if second is not None:
-            seconds = {f: (second.unit(f), second.template(f)) for f in fields
-                       if f in ("speed", "height")}  # fmt: skip
+            both = [f for f in fields if f in ("speed", "height")]
+            seconds = {f: (second.unit(f), second.template(f)) for f in both
+                       if differs(second.unit(f), ro.unit(f))}  # fmt: skip
+        range_second = closure_second = None
+        if second is not None and differs(su.range[1], self.units.range[1]):
+            range_second = (su.range[1], second.range_template())
+        if second is not None and differs(su.speed[1], self.units.speed[1]):
+            closure_second = (su.speed[1], second.closure_template())
+        callsigns = [self.members[i].callsign for i in self.pair]
 
         def make(with_centre: bool) -> Strip:
             centre = None
@@ -304,13 +319,11 @@ class Overlay:
                     "range_unit": self.units.range[1], "speed_unit": self.units.speed[1],
                     "range_template": ro.range_template(),
                     "closure_template": ro.closure_template(),
-                    "range_second": None if second is None
-                    else (su.range[1], second.range_template()),
-                    "closure_second": None if second is None
-                    else (su.speed[1], second.closure_template()),
+                    "range_second": range_second, "closure_second": closure_second,
                 }  # fmt: skip
             return Strip(STRIP, fields, {f: ro.unit(f) for f in fields},
-                         {f: ro.template(f) for f in fields}, seconds, centre)  # fmt: skip
+                         {f: ro.template(f) for f in fields}, seconds, callsigns,
+                         centre)  # fmt: skip
 
         strip = make(st.range)
         panels, centre = strip.fits(self.safe, SAFE_GAP)
@@ -322,23 +335,22 @@ class Overlay:
 
     def _draw_strip(self, pen: Pen, pace: float) -> None:
         ro, second = self.readouts, self.second
+        text = Strip._second_text
         panels = []
         for i in self.pair:
             mb = self.members[i]
             values = {f: ro.field(f, i, pace) for f in self.strip.fields}
-            seconds = {}
-            if second is not None:
-                seconds = {f: Strip._second_text(second.unit(f), second.field(f, i, pace))
-                           for f in self.strip.seconds}  # fmt: skip
+            seconds = {f: text(unit, second.field(f, i, pace))
+                       for f, (unit, _) in self.strip.seconds.items()}  # fmt: skip
             panels.append(Panel(mb.callsign, rgba(mb.color), values, seconds))
         centre = None
-        if self.strip.centre is not None:
+        c = self.strip.centre
+        if c is not None:
             centre = {"range": ro.range_text(pace), "closure": ro.closure_text(pace)}
-            if second is not None:
-                su = second.u
-                text = Strip._second_text
-                centre["range_second"] = text(su.range[1], second.range_text(pace))
-                centre["closure_second"] = text(su.speed[1], second.closure_text(pace))
+            if c["range_second"] is not None:
+                centre["range_second"] = text(c["range_second"][0], second.range_text(pace))
+            if c["closure_second"] is not None:
+                centre["closure_second"] = text(c["closure_second"][0], second.closure_text(pace))
         self.strip.draw(pen, self.u, self.safe, (panels[0], panels[1]), centre)
 
     def _role(self, mb: Member) -> str:
@@ -817,6 +829,8 @@ class Overlay:
         # what a block hides under it fades with the block: (frame rect, opacity)
         plates = [(scale_rect(b, u), alphas.get(i, 1.0)) for i, (b, *_) in p.labels.items()
                   if alphas.get(i, 1.0) > 0]  # fmt: skip
+        if self.strip is not None:  # the strip's plates cut the trails as the blocks' do
+            plates += [(scale_rect(b, u), 1.0) for b in self.strip.boxes(self.safe) if b]
         r_alpha = alphas.get("readout", 1.0)
         if p.rbox is not None and self.readout.look.plate is not None and r_alpha > 0:
             plates.append((scale_rect(p.rbox, u), r_alpha))
