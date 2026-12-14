@@ -1544,6 +1544,89 @@ def scene_events(
         typer.echo(events_text(ev))
 
 
+@scene_app.command(name="direct")
+def scene_direct(
+    scene: Annotated[Path, typer.Argument(help="Scene file (TOML) of a duel.")],
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Scene file to write (default: print the shots)."),
+    ] = None,
+    pace: Annotated[
+        str,
+        typer.Option(
+            help="calm (few changes, never for the attacker's view alone), normal, or lively "
+            "(shorter shots, the attacker's view weighed most)."
+        ),
+    ] = "normal",
+    closeness: Annotated[
+        str, typer.Option(help="Wanted drawn size of the aircraft: far, medium or close.")
+    ] = "medium",
+    plan: Annotated[
+        str,
+        typer.Option(
+            help="auto (the cheapest series of shots), fit (the best single fit) or greedy "
+            "(fixed rules: a fit, the attacker's chase while it is behind or scores)."
+        ),
+    ] = "auto",
+) -> None:
+    """Choose the shots of a duel clip from the fight (cuts only). Needs no GPU.
+
+    Every candidate camera (fits from eight sides at two heights, two tops,
+    chases of either aircraft) is judged at every tenth of a second by the
+    picture it gives: an aircraft out of the frame, cut by its edge, under a
+    cockpit picture, too small or too large, the two overlapping, the view
+    turning or zooming fast. The cheapest series of shots wins, with a cost
+    per change, more for a change that swaps the aircraft's sides on screen
+    or barely changes the picture; no change inside a scoring interval, near
+    the win or at a pass. Prints the shots and what they show; with
+    --output writes the scene file with these shots in place of its own.
+    """
+    import re
+
+    from flight_replay.scene.config import load_scene
+    from flight_replay.scene.direct import plan as planner
+    from flight_replay.scene.direct.measure import measure
+    from flight_replay.scene.direct.write import replace_shots, shot_tables
+
+    with _errors():
+        if pace not in planner.PACES:
+            raise ValueError(f"--pace must be one of {', '.join(planner.PACES)}")
+        if closeness not in planner.CLOSENESS:
+            raise ValueError(f"--closeness must be one of {', '.join(planner.CLOSENESS)}")
+        if plan not in ("auto", "fit", "greedy"):
+            raise ValueError("--plan must be auto, fit or greedy")
+        s = load_scene(scene)
+        if len(s.aircraft) != 2:
+            raise ValueError("scene direct plans a duel: the scene must show two aircraft")
+        tracks = s.tracks()
+        fight = planner.fight_of(s, tracks)
+        cams = planner.candidates(fight, closeness)
+        looked = planner.look(fight, cams, closeness)
+        if plan == "auto":
+            p = planner.auto(fight, cams, looked, pace)
+        elif plan == "fit":
+            p = planner.single_fit(fight, cams, looked)
+        else:
+            p = planner.greedy(fight, cams, looked, pace)
+        r = measure(planner.director_of(p, s.tempo), tracks, s.size, s.frame_times(), s.fps,
+                    [(a, b) for _, a, b in fight.scoring])  # fmt: skip
+        notes = [f"{sh.start:.1f} s: {n}" for sh, n in zip(p.shots, p.names, strict=True)]
+        tables = shot_tables(p.shots, notes)
+        if output is None:
+            typer.echo(tables.rstrip())
+        else:
+            head = (f"# Shots chosen by `flight-replay scene direct` (plan {plan}, pace {pace}, "
+                    f"closeness {closeness}); edit freely.")  # fmt: skip
+            text = replace_shots(scene.read_text(), tables, head)
+            if output.resolve().parent != scene.resolve().parent:  # input is relative to it
+                text = re.sub(r'(?m)^input\s*=.*$', f'input = "{s.file.path.resolve()}"', text,
+                              count=1)  # fmt: skip
+            output.write_text(text)
+            typer.echo(f"wrote {output}")
+    typer.echo(f"plan      {' | '.join(notes)}", err=True)
+    typer.echo(f"measured  {r.line()}", err=True)
+
+
 @scene_app.command(name="cameras")
 def scene_cameras(
     as_json: Annotated[bool, typer.Option("--json", help="Print the list as JSON.")] = False,
