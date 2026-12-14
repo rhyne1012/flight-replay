@@ -211,6 +211,8 @@ class Overlay:
                 "duel of two aircraft with [overlay.strip] shown"
             )
         self.main_symbols = Symbols(ins.main_symbols, ins.fov) if self.layout.cockpit else None
+        # the line of sight is drawn between the pair: not from inside one's cockpit
+        self.los_shown = config.line_of_sight.show and not self.layout.cockpit
         lab = config.label
         style = lab.style
         if style == "auto":
@@ -505,7 +507,7 @@ class Overlay:
             for k in range(t_n):
                 if not (np.isfinite(xy[a, k]).all() and np.isfinite(xy[b, k]).all()):
                     continue
-                if self.config.line_of_sight.show:
+                if self.los_shown:
                     seg = los_segment(_on(xy[a, k], pts[a, k]), _on(xy[b, k], pts[b, k]), gap)
                     if seg is not None:
                         los[k] = seg
@@ -722,7 +724,7 @@ class Overlay:
                 sizes[key][k] = box[2:] - box[:2]
             points.append([o.points for o in on if o.visible])
             seg = None
-            if self.pair is not None and self.config.line_of_sight.show:
+            if self.pair is not None and self.los_shown:
                 seg = los_segment(on[self.pair[0]], on[self.pair[1]], self.config.label.gap)
             if seg is not None:
                 m = max(2, math.ceil(float(np.linalg.norm(seg[1] - seg[0])) / GLIDE_LINE_STEP) + 1)
@@ -804,7 +806,7 @@ class Overlay:
         else:  # correction = "shortest": each frame on its own
             boxes = {key: v[0] for key, v in raw.items()}
             seg = None
-            if self.pair is not None and self.config.line_of_sight.show:
+            if self.pair is not None and self.los_shown:
                 seg = los_segment(on[self.pair[0]], on[self.pair[1]], self.config.label.gap)
             resting = [i for i in labels if not pl.labels[i].evaluate([pace])[1][0]]
             settled = settle(boxes, self.safe, self.keepouts, squares=squares,
@@ -862,7 +864,7 @@ class Overlay:
         labels, rbox = self.placed(t, on, p)
         states = self.readouts.states(t)
         seg = None
-        if self.pair is not None and cfg.line_of_sight.show:
+        if self.pair is not None and self.los_shown:
             seg = los_segment(on[self.pair[0]], on[self.pair[1]], cfg.label.gap)
         targets = []
         if self.pair is not None and cfg.designator.show:
