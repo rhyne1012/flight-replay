@@ -46,9 +46,12 @@ cockpit view from the 3D scene above each aircraft's panel (both, or one),
 80 degrees wide, the HUD's lean symbols over it and the own scoring cone as
 a ring round the nose, glass edge and a callsign tab. The labels keep off
 the pictures, and since 2026-12-14 the framing cameras and blends do too
-(`[overlay.inset] camera`: above, the default, or corners). To come: the
-onboard video as the inset's picture, the other two layouts, and
-swapping. Camera work: `scene direct` (2026-12-14) proposes shots by
+(`[overlay.inset] camera`: above, the default, or corners). Built
+2026-12-15: the other two layouts with the cockpit from the 3D scene
+(`main = "cockpit"`: the cockpit large with the onboard HUD trimmed, the
+outside view small with the line of sight; `split`: half each) and a
+shot's own `main`, which swaps the pictures with a cut. To come: the
+onboard video as a picture, large or small. Camera work: `scene direct` (2026-12-14) proposes shots by
 measurable rules with a pace (calm, normal, lively), all kept as options;
 which pace suits which clip the user decides on the real recordings and
 data. Since 2026-12-15 it plans in video time, keeps the aircraft clear
@@ -67,7 +70,7 @@ the title, clock, strip and tempo captions now). Built: the tags (callsign
 tab and AIM), the strip with each value in aviation units and its metric
 value small under it, the captions and tape lifted above it, the inset
 pictures over the panels, which both the labels and the camera's framing
-keep off. To come: swapping main and inset. A fleet scene, with more
+keep off, and the layouts that swap main and inset (2026-12-15). A fleet scene, with more
 aircraft than two panels hold, keeps the values in the blocks.
 
 ### Environment options (S5)

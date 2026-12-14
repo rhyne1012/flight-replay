@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Layouts (`[overlay.inset]`): `main = "cockpit"` shows one aircraft's
+  cockpit (`whose`) across the frame and the outside view in its small
+  picture, tab "3D", with the line of sight; `split = true` puts the
+  outside view in the left half and the cockpit in the right half, strip
+  across both. `main_symbols` chooses the HUD over the large cockpit:
+  `hud` (the onboard HUD trimmed: attitude, heading, speed and height
+  tapes; the default), `full`, `lean`, `minimal` or `none`.
+- `[[shot]] main`: a shot's own large picture (scene or cockpit), so a clip
+  can swap the pictures and back; a swap is a cut, checked by
+  `scene check`.
+- `scene/layout.py`: the `Layout` shared by the renderer, the projector and
+  the overlay; `cockpit.ViewPass`, a view rendered into its own target.
+
+### Changed
+
+- `scene check` checks the outside view at its displayed size (half the
+  frame when split) and leaves out shots with the cockpit large.
+- `scene direct` refuses scenes with these layouts: it plans the outside
+  view.
+
 ## 0.8.0
 
 ### Added
