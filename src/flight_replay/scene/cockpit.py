@@ -34,6 +34,10 @@ class CockpitPicture:
     rotation: np.ndarray  # body to NED (3, 3)
     velocity: np.ndarray  # NED, m/s (3,)
     symbols: str = "hud"  # what is drawn over it: hud | viewfinder | none (the mount's)
+    hfov: float = 80.0  # the picture's horizontal field of view, degrees
+    # the other aircraft ahead of the camera: (index, x, y, half size), x and half size as
+    # shares of the picture's width, y of its height (may lie outside 0..1)
+    seen: tuple[tuple[int, float, float, float], ...] = ()
 
 
 def vertical_fov(hfov_deg: float, aspect: float) -> float:
@@ -88,6 +92,8 @@ class CockpitPass:
         mount = ac.model.mount
         eye = ned[0] + rot[0] @ ac.model.eye(ac.scale)
         looking = rot[0] if mount is None else rot[0] @ mount.rotation()
+        if mount is not None and mount.fov is not None:
+            hfov_deg = mount.fov
         view = cockpit_view(eye, looking, hfov_deg, w / h)
         main_eye = np.asarray(r.camera.local.position, dtype=np.float64)
         point_camera(self.camera, view, w / h)
@@ -116,4 +122,18 @@ class CockpitPass:
         if not np.isfinite(velocity).all():
             velocity = np.zeros(3)
         symbols = "hud" if mount is None else mount.symbols
-        return CockpitPicture(image, np.array(looking), velocity, symbols)
+        seen = []
+        tan_h = math.tan(math.radians(hfov_deg) / 2)
+        for j, other in enumerate(r.aircraft):
+            if j == i:
+                continue
+            where, _ = other.poses(np.array([t]), r.origin)
+            ahead_m, right_m, down_m = looking.T @ (where[0] - eye)
+            if not np.isfinite(ahead_m) or ahead_m <= 0.0:
+                continue
+            x = 0.5 + right_m / ahead_m / (2 * tan_h)
+            y = 0.5 + down_m / ahead_m / (2 * tan_h) * (w / h)
+            seen.append(
+                (j, float(x), float(y), other.model.radius * other.scale / ahead_m / (2 * tan_h))
+            )
+        return CockpitPicture(image, np.array(looking), velocity, symbols, hfov_deg, tuple(seen))

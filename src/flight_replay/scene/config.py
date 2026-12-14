@@ -320,8 +320,11 @@ class ViewMount(_Table):
     symbols: Literal["hud", "viewfinder", "none"] = Field(
         "hud",
         description="over the picture: hud is what [overlay.inset] symbols chooses; viewfinder is "
-        "corner marks and a centre cross, for a camera that looks at the ground; none",
+        "corner marks, a centre cross and a box round each other aircraft in view; none",
     )
+    fov: float | None = Field(
+        None, ge=20, le=150
+    )  # this camera's own horizontal field of view, degrees
 
 
 class ModelConfig(_Table):
@@ -345,7 +348,7 @@ class ModelConfig(_Table):
             return None
         v = self.view
         position = None if v.position is None else np.array(v.position)
-        return Mount(position, v.pitch, v.yaw, v.own_model, v.symbols)
+        return Mount(position, v.pitch, v.yaw, v.own_model, v.symbols, v.fov)
 
     def joints(self):
         """The moving parts as the model loader takes them (pivots in metres)."""

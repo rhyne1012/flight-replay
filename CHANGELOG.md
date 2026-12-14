@@ -16,7 +16,8 @@
   (`[models.NAME.view]`: `position`, `pitch`, `yaw`, `own_model`): under a
   wing or on a tail boom looking down and ahead, with the aircraft itself in
   the picture if asked; `symbols = "viewfinder"` draws a camera's marks
-  over that picture instead of the HUD symbols, `"none"` nothing.
+  over that picture instead of the HUD symbols, with a box round each other
+  aircraft in view, `"none"` nothing; `fov` is that camera's own field of view.
 - `[overlay.inset] place = "corners"` (with `width`): the pictures in the
   bottom corners of the safe area, in any scene, without the strip. The
   default `panels` is as before.

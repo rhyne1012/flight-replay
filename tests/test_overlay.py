@@ -1393,10 +1393,10 @@ def test_viewfinder_marks_stay_inside_the_picture():
         def __init__(self):
             self.lines = []
 
-        def polyline(self, points, **_):
+        def polyline(self, points, *_, **__):
             self.lines.append(list(points))
 
-        def line(self, p0, p1, **_):
+        def line(self, p0, p1, *_, **__):
             self.lines.append([p0, p1])
 
     pen = Recorder()
@@ -1404,3 +1404,9 @@ def test_viewfinder_marks_stay_inside_the_picture():
     assert len(pen.lines) == 8
     for x, y in (p for line in pen.lines for p in line):
         assert 100.0 < x < 580.0 and 50.0 < y < 320.0
+    # an aircraft in view gets a box, never smaller than a mark; one off the picture gets none
+    seen = ((1, 0.5, 0.5, 0.001), (2, 1.2, 0.5, 0.05))
+    viewfinder(pen, (100.0, 50.0, 580.0, 320.0), 2.0, seen, {1: (1, 0, 0, 1)})
+    assert len(pen.lines) == 17
+    box = pen.lines[-1]
+    assert len(box) == 4 and box[1][0] - box[0][0] == pytest.approx(2 * 0.05 * 270.0)

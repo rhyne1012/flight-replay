@@ -70,13 +70,16 @@ class Mount:
     then ``pitch`` up, degrees. ``own_model`` keeps the aircraft's own model
     in the picture, for a camera outside it (under a wing, on a tail boom).
     ``symbols`` is what is drawn over the picture: the HUD symbols the
-    overlay chose, a camera's viewfinder marks, or nothing."""
+    overlay chose, a camera's viewfinder marks (with a box round each other
+    aircraft in view), or nothing. ``fov`` is this camera's own horizontal
+    field of view, degrees (None: the overlay's)."""
 
     position: np.ndarray | None = None
     pitch: float = 0.0
     yaw: float = 0.0
     own_model: bool = False
     symbols: str = "hud"  # hud | viewfinder | none
+    fov: float | None = None
 
     def rotation(self) -> np.ndarray:
         """Camera axes (forward, right, down) to body FRD."""
