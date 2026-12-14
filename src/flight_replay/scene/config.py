@@ -370,6 +370,11 @@ class ShotConfig(BaseModel):
         description="what blend counts: flight seconds (a blend in slow motion lasts longer) or "
         "video seconds (it lasts as long whatever the tempo, and runs on through a hold)",
     )
+    main: Literal["scene", "cockpit"] | None = Field(
+        None,
+        description="the large picture during this shot ([overlay.inset] main for this shot "
+        "only; omitted: the scene's): a change of it is a cut",
+    )
 
     _mode: CameraMode = PrivateAttr()
 
@@ -389,7 +394,8 @@ class ShotConfig(BaseModel):
         try:
             self._mode = cls.model_validate(self.model_extra or {})
         except ValidationError as err:
-            allowed = ["from", "camera", "blend", "blend_keep", "blend_clock", *_keys(cls)]
+            allowed = ["from", "camera", "blend", "blend_keep", "blend_clock", "main",
+                       *_keys(cls)]  # fmt: skip
             lines = [_explain_error(e, allowed) for e in err.errors()]
             raise ValueError(f"camera {self.camera!r}: " + "; ".join(lines)) from None
         return self
@@ -397,6 +403,29 @@ class ShotConfig(BaseModel):
     @property
     def mode(self) -> CameraMode:
         return self._mode
+
+
+def _main_problems(config) -> list[str]:
+    """Shots that set ``main`` where they cannot: without the cockpit
+    pictures, with ``split``, or a blend across a change of the large
+    picture (a swap is a cut)."""
+    if not any(s.main is not None for s in config.shot):
+        return []
+    ov = config.overlay
+    ins = ov.inset if ov is not None and ov.show else None
+    if ins is None or not ins.show:
+        return ["shot.main: needs [overlay.inset] show = true (the cockpit pictures)"]
+    if ins.split:
+        return ["shot.main: not with [overlay.inset] split, which shows both all the time"]
+    out = []
+    mains = [s.main or ins.main for s in config.shot]
+    for i in range(1, len(mains)):
+        if mains[i] != mains[i - 1] and config.shot[i].blend > 0:
+            out.append(
+                f"shot {i + 1} (shot[{i}].blend): the large picture changes from "
+                f"{mains[i - 1]} to {mains[i]} here, which is a cut: set blend = 0"
+            )
+    return out
 
 
 class TempoConfig(_Table):
@@ -980,9 +1009,13 @@ class Scene:
         from flight_replay.scene.layout import Layout, layout_of
 
         ov = self.overlay_config
-        if ov is None or not ov.inset.show or (ov.inset.main == "scene" and not ov.inset.split):
+        if ov is None or not ov.inset.show:
             return Layout()
-        return layout_of(ov.inset, self.scoring().pair)
+        mains = tuple(s.main for s in self.config.shot)
+        if ov.inset.main == "scene" and not ov.inset.split and not any(mains):
+            return Layout()
+        starts = tuple(s.start for s in self.shots)
+        return layout_of(ov.inset, self.scoring().pair, starts, mains, self.tempo)
 
     def renderer(self, supersample: float = 2.0) -> SceneRenderer:
         """The 3D renderer. With an overlay that draws its own 2D trails, the
@@ -1010,7 +1043,7 @@ class Scene:
             scoring = self.scoring()
             attach_cones(renderer, cone.look, ConeGeometry.from_rule(scoring.rule),
                          state=cone.state, scoring=scoring)  # fmt: skip
-        if layout.cockpit or layout.split:
+        if layout.any_cockpit or layout.split:
             renderer.set_layout(layout, self.size)
         return renderer
 
@@ -1050,7 +1083,8 @@ class Scene:
         cuts = [s.start for s in self.shots[1:] if s.blend <= 0]
         try:
             overlay = Overlay(ov, members, projector, flights, self.file.duration, cuts,
-                              self.tempo, self.scoring(), frame_size=self.size)  # fmt: skip
+                              self.tempo, self.scoring(), frame_size=self.size,
+                              layout=self.layout())  # fmt: skip
         except ValueError as e:
             raise SceneError(str(e)) from None
         if projector.tracks is not None:  # the cameras keep off the cockpit pictures
@@ -1085,6 +1119,8 @@ class Scene:
             blend += " of video"
         if shot.blend > 0 and not shot.keep:
             blend += " (blend_keep off)"
+        if i < len(self.config.shot) and self.config.shot[i].main is not None:
+            blend += f", main {self.config.shot[i].main}"
         return (
             f"{i + 1}  {shot.start:6.2f} - {self.shot_end(i):6.2f} s  {mode.name:<6} {text}{blend}"
         )
@@ -1295,6 +1331,7 @@ def resolve(config: SceneConfig, file: AcmiFile | None = None) -> Scene:
                     f"shot {i + 1} ({s.camera.name}; shot[{i}]): no aircraft {key!r}{hint}; "
                     f"aircraft: {', '.join(shown_keys)}"
                 )
+    problems += _main_problems(config)
     pair = config.scoring.pair
     if pair is not None:
         where = "scoring.pair"

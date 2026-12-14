@@ -156,9 +156,12 @@ class Overlay:
         tempo=None,
         scoring: ScoringTimeline | None = None,
         frame_size: tuple[int, int] | None = None,
+        layout=None,
     ) -> None:
         """``frame_size``: the frame's, when the outside view (``projector``'s
-        size) fills only part of it (the left half of a split layout)."""
+        size) fills only part of it (the left half of a split layout);
+        ``layout``: which picture is large when (``scene/layout.py``; None:
+        from ``[overlay.inset]`` alone)."""
         from flight_replay.scene.tempo import TimeMap
 
         self.config = config
@@ -213,7 +216,11 @@ class Overlay:
         from flight_replay.scene.layout import layout_of
         from flight_replay.scene.overlay.inset import Symbols
 
-        self.layout = layout_of(ins, self.pair if self.insets is not None or ins.split else None)
+        if layout is None:
+            layout = layout_of(ins, self.pair if self.insets is not None or ins.split else None)
+        elif self.insets is None and not ins.split:  # no pictures: the outside view only
+            layout = layout_of(None, None)
+        self.layout = layout
         if ins.show and ins.main == "cockpit" and self.insets is None:
             raise ValueError(
                 "[overlay.inset] main = cockpit needs the cockpit pictures over the strip: a "
@@ -223,13 +230,12 @@ class Overlay:
             raise ValueError("[overlay.inset] split needs a duel: two aircraft scored as a pair")
         if self.layout.split:  # the cockpit has half the frame: no small pictures
             self.insets = None
-        shown = self.layout.cockpit or self.layout.split
+        shown = self.layout.any_cockpit or self.layout.split
         self.main_symbols = None
         if shown:
             system = "metric" if config.units == "metric" else "aviation"
             self.main_symbols = Symbols(ins.main_symbols, ins.fov, units=system)
-        # the line of sight is drawn between the pair: not from inside one's cockpit
-        self.los_shown = config.line_of_sight.show and not self.layout.cockpit
+
         lab = config.label
         style = lab.style
         if style == "auto":
@@ -353,7 +359,7 @@ class Overlay:
         pictures."""
         from flight_replay.scene.camera import Keepout
 
-        if self.insets is None or self.layout.cockpit:  # the main picture is not framed
+        if self.insets is None:
             return None
         w, h = self.size[0] / self.u, self.size[1] / self.u
         boxes = []
@@ -524,7 +530,7 @@ class Overlay:
             for k in range(t_n):
                 if not (np.isfinite(xy[a, k]).all() and np.isfinite(xy[b, k]).all()):
                     continue
-                if self.los_shown:
+                if self._los(float(times[k])):
                     seg = los_segment(_on(xy[a, k], pts[a, k]), _on(xy[b, k], pts[b, k]), gap)
                     if seg is not None:
                         los[k] = seg
@@ -741,7 +747,7 @@ class Overlay:
                 sizes[key][k] = box[2:] - box[:2]
             points.append([o.points for o in on if o.visible])
             seg = None
-            if self.pair is not None and self.los_shown:
+            if self.pair is not None and self._los(float(times[k])):
                 seg = los_segment(on[self.pair[0]], on[self.pair[1]], self.config.label.gap)
             if seg is not None:
                 m = max(2, math.ceil(float(np.linalg.norm(seg[1] - seg[0])) / GLIDE_LINE_STEP) + 1)
@@ -823,7 +829,7 @@ class Overlay:
         else:  # correction = "shortest": each frame on its own
             boxes = {key: v[0] for key, v in raw.items()}
             seg = None
-            if self.pair is not None and self.los_shown:
+            if self.pair is not None and self._los(pace):
                 seg = los_segment(on[self.pair[0]], on[self.pair[1]], self.config.label.gap)
             resting = [i for i in labels if not pl.labels[i].evaluate([pace])[1][0]]
             settled = settle(boxes, self.label_safe, self.keepouts, squares=squares,
@@ -869,6 +875,11 @@ class Overlay:
         ``CockpitPicture``), made by the renderer."""
         return self.paint(frame, self.prepare(p), coverage, pictures)
 
+    def _los(self, pace: float) -> bool:
+        """Whether the line of sight is drawn at ``pace``: between the pair,
+        not from inside one's cockpit."""
+        return self.config.line_of_sight.show and not self.layout.cockpit_at(pace)
+
     def _main_symbols(self, canvas, t: float, at: tuple[float, float],
                       size: tuple[int, int]) -> None:  # fmt: skip
         """The HUD over the large cockpit picture: its place ``at`` (frame px)
@@ -900,7 +911,7 @@ class Overlay:
         labels, rbox = self.placed(t, on, p)
         states = self.readouts.states(t)
         seg = None
-        if self.pair is not None and self.los_shown:
+        if self.pair is not None and self._los(p):
             seg = los_segment(on[self.pair[0]], on[self.pair[1]], cfg.label.gap)
         targets = []
         if self.pair is not None and cfg.designator.show:
@@ -945,7 +956,7 @@ class Overlay:
         if p.trails:
             self._trails(canvas, p.t, p.trails, coverage, plates)
         pen = Pen(canvas, self.style)
-        if self.main_symbols is not None and not split:  # the HUD over the cockpit's frame
+        if self.main_symbols is not None and self.layout.cockpit_at(p.pace):  # the HUD
             self._main_symbols(canvas, p.t, (0, 0), self.size)
         if p.seg is not None:
             if p.rbox is None or r_alpha >= 1.0:
@@ -988,7 +999,7 @@ class Overlay:
             names = {i: mb.callsign for i, mb in enumerate(self.members)}
             colors = {i: rgba(mb.color) for i, mb in enumerate(self.members)}
             positions = None
-            if self.layout.cockpit and self.projector.tracks is not None:
+            if self.layout.cockpit_at(p.pace) and self.projector.tracks is not None:
                 positions = self.projector.tracks.positions(list(self.pair), np.array([p.t]))[:, 0]
             self.insets.draw(pen, u, pictures, names, colors, positions)
         x0, y0, x1, _ = self.safe
