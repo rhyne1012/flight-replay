@@ -181,14 +181,14 @@ def lost_aircraft(
                 continue
             if depth[j] <= 0 or abs(xy[j, 0]) > 1 or abs(xy[j, 1]) > 1:
                 out_f[k, a] = True
-            elif tracks.radius[a] * h / (depth[j] * tan) < min_px:
+                continue
+            if tracks.radius[a] * h / (depth[j] * tan) < min_px:
                 small[k, a] = True
-            else:
-                ry = tracks.radius[a] / (depth[j] * tan)  # device units up the frame
-                rx = ry * h / w
-                x, y = xy[j]
-                under[k, a] = any(x + rx > b[0] and x - rx < b[2] and y + ry > b[1]
-                                  and y - ry < b[3] for b in boxes)  # fmt: skip
+            ry = tracks.radius[a] / (depth[j] * tan)  # device units up the frame
+            rx = ry * h / w
+            x, y = xy[j]
+            under[k, a] = any(x + rx > b[0] and x - rx < b[2] and y + ry > b[1]
+                              and y - ry < b[3] for b in boxes)  # fmt: skip
     found = []
     for i in range(len(director.shots)):
         mine = shot_at == i

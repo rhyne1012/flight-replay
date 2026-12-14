@@ -558,8 +558,12 @@ overlay):
   band between that line and the top of the frame (less `margin`) and
   move the camera down the picture, without turning it, so the group shows
   in the middle of the band; bearing and height angle stay those of the
-  shot, so blends turn as before. `fixed` with `zoom` cannot move, so it
-  turns to look below the group instead. The picture is in two parts:
+  shot, so blends turn as before. The move down the picture shifts a near
+  aircraft more than a far one, so the distance is worked out for each
+  aircraft's own depth. Where the ground stops a low `fit`, the eye slides
+  along it from the same view, without a jump. `fixed` with `zoom` cannot
+  move, so it turns to look below the group instead and widens its field
+  of view as far as the turned view needs. The picture is in two parts:
   aircraft above, pictures, strip and captions below. Where the pictures
   reach above the middle of the frame (a tall frame), `corners` is used.
 - `corners`: the aircraft stay out of the two pictures only and may pass
