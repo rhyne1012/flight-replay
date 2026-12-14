@@ -48,8 +48,11 @@ a ring round the nose, glass edge and a callsign tab. The labels keep off
 the pictures, and since 2026-12-14 the framing cameras and blends do too
 (`[overlay.inset] camera`: above, the default, or corners). To come: the
 onboard video as the inset's picture, the other two layouts, and
-swapping. Camera work with the pictures on (which shots suit the band
-above them) is to be discussed with the user.
+swapping. Camera work: `scene direct` (2026-12-14) proposes shots by
+measurable rules with a pace (calm, normal, lively), all kept as options;
+which pace suits which clip the user decides on the real recordings and
+data. Not yet: blends and slow motion in automatic plans, the title zone
+in the measures, fleet scenes.
 
 ### Screen zones (with S4)
 

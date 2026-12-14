@@ -225,6 +225,7 @@ pictures to judge, not taste:
 ```bash
 flight-replay scene events fight.acmi            # duration, scoring, winner, merges, who is behind whom
 flight-replay scene check duel.toml              # what will be rendered, with warnings; no GPU
+flight-replay scene direct duel.toml -o d.toml   # shots chosen by measurable rules (cuts), to start from
 flight-replay scene preview --scene duel.toml -o sheet.png --at 7.2,12.9   # a contact sheet to look at
 flight-replay scene cameras                      # every camera and its options
 flight-replay scene overlay                      # every overlay table and option

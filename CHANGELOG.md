@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `scene direct`: chooses the shots of a duel from the fight by measurable
+  rules (what a viewer sees of both aircraft, who attacks whom, the cost of
+  each change) and writes them into a scene file; `--pace` calm, normal or
+  lively, `--closeness`, `--plan auto|fit|greedy`. See DIRECTING.md,
+  "Automatic direction".
+- `scene/direct/`: `measure` (screen measures of a camera plan, whatever
+  each camera frames), `plan` (candidates and the planner), `write`.
+- `scripts/make_fights.py`: synthetic duels of ten kinds and their turned,
+  mirrored and resampled variants.
+
 ## 0.7.1
 
 ### Added
