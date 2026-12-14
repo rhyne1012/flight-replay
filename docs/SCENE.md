@@ -4,7 +4,7 @@ The scene renders recorded flights as a video seen from an outside camera:
 a fight between a few aircraft from an ACMI file, or many simulated flights
 from track files (a fleet). Built: the scene file, camera shots, several
 models, ground shadows, the 2D layer, the scoring cone in 3D, and the fleet
-and comparison views. Not built yet: a cockpit view in a corner, map tiles
+and comparison views. Not built yet: map tiles
 and terrain on the ground, moving control surfaces (see
 [ROADMAP.md](ROADMAP.md)). Read together with
 [ARCHITECTURE.md](ARCHITECTURE.md); how the scene was built, and the
@@ -34,9 +34,10 @@ What it must do:
    nothing in the picture; a clip is not required to render faster than
    real time, and timings are reported as measured (section "Speed of a
    clip").
-5. **Picture in picture.** A corner of the frame can show one aircraft's
-   cockpit view with the HUD, drawn by the existing renderer. Not built
-   yet.
+5. **Picture in picture.** Each aircraft's cockpit view with HUD symbols
+   over its panel of the strip; the cockpit can also fill the frame or
+   half of it, with the outside view small or beside it ("Layouts"
+   below). An onboard video as the picture is not built yet.
 
 ## 2. How it fits the existing design
 
@@ -203,6 +204,7 @@ range = 60
 bearing = 200
 elevation = 20
 turn_rate = 5
+# main = "cockpit"             # this shot only: the large picture (scene | cockpit); a change is a cut
 blend = 1.0                    # seconds of smooth change from the previous shot (0 = cut)
 # blend_keep = true            # during the blend keep both shots' aircraft in view
 ```
@@ -495,6 +497,10 @@ symbols = "lean"               # lean | full | minimal | none (the onboard video
 cone = true                    # the aircraft's own scoring cone: a ring round the nose
 frame = "glass"                # glass (the plates' rim) | line (the aircraft's colour)
 camera = "above"               # framing keeps the aircraft above the pictures | corners | none
+main = "scene"                 # the large picture: scene (outside view) | cockpit
+whose = "first"                # first | second (of the pair): whose cockpit is shown large or split
+split = false                  # true: outside view left half, cockpit right half, no small pictures
+main_symbols = "hud"           # over the large cockpit: hud (onboard HUD, trimmed) | full | lean | minimal | none
 
 [overlay.line_of_sight]
 style = "plate"                # the line between the two; R and VC on it where the strip has not
@@ -578,6 +584,45 @@ keeping them above the line, the point looked at unchanged). `orbit`,
 change; an opponent they do not frame may pass under a picture, as it may
 leave their frame. `scene check` warns when an aircraft a shot frames
 reaches under a picture, whatever `camera` says.
+
+**Layouts: the cockpit large, side by side.** Added on 2026-12-15, with
+the HUD for the large cockpit chosen from sample frames that day. Three
+layouts are offered with the cockpit pictures shown:
+
+- `main = "scene"` (the default): the outside view fills the frame, as
+  above.
+- `main = "cockpit"`: the cockpit of `whose` fills the frame. Its own model,
+  shadow and trail (3D and 2D) are left out; its scoring cone stays a ring
+  round the nose. Before and after its data the cockpit holds its first or
+  last pose; in a gap in its data the shot's camera shows. The outside view moves into that aircraft's small picture, with the
+  tab "3D" and a white line from the aircraft to its opponent where both
+  are in it; the shots frame that small picture as they would the frame.
+  The opponent's small picture is its cockpit, as before. No line of sight
+  is drawn over the large picture.
+- `split = true`: the outside view fills the left half, the cockpit of
+  `whose` the right half, and the strip, title and clock run across both.
+  The small pictures are left out; labels and marks stay in the left half,
+  and the shots frame that half (scene check too). It cannot be combined
+  with `main = "cockpit"`.
+
+Over the large cockpit, `main_symbols = "hud"` draws the onboard video's
+HUD trimmed: pitch ladder, flight path marker, nose symbol, roll scale,
+heading tape, and the speed and height tapes, from the values the strip
+shows (speed and height as the strip reads them, heading from the nose).
+No readouts (the strip has them) and no commands, which the replay file
+does not carry. `full`, `lean`, `minimal` and `none` are the sets of the
+small pictures.
+
+A shot may set `main` for itself ("scene" or "cockpit"; omitted: the
+scene's), so the large picture can swap and swap back. Swapping is a cut:
+a shot that changes the large picture must have `blend = 0`, and
+`scene check` refuses it otherwise. It needs the cockpit pictures shown and
+not `split`, and the small picture of the aircraft whose cockpit goes
+large (`aircraft = "both"` or `whose`); with the overlay off (`[overlay]
+show = false`, `--no-overlay`) the shots' `main` is left aside and the
+outside view shows throughout. `scene check` does not report lost aircraft during a shot with
+the cockpit large: its camera then frames the small picture. `scene direct`
+plans the outside view only and refuses these layouts.
 
 **Glass and the designator.** Chosen from sample frames on 2026-12-14.
 The plates of the tags, the strip, blocks and the range readout are frosted

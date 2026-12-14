@@ -155,7 +155,13 @@ class Overlay:
         cuts: list[float] = (),
         tempo=None,
         scoring: ScoringTimeline | None = None,
+        frame_size: tuple[int, int] | None = None,
+        layout=None,
     ) -> None:
+        """``frame_size``: the frame's, when the outside view (``projector``'s
+        size) fills only part of it (the left half of a split layout);
+        ``layout``: which picture is large when (``scene/layout.py``; None:
+        from ``[overlay.inset]`` alone)."""
         from flight_replay.scene.tempo import TimeMap
 
         self.config = config
@@ -166,11 +172,17 @@ class Overlay:
         # planning runs on pace: its span and the cuts (camera cuts at flight times) by pace
         self.pace_duration = self.tempo.pace(self.duration, "right")
         self.cuts = [self.tempo.pace(c, "left") for c in cuts if 0 < c < duration]
-        w, h = projector.size
+        w, h = projector.size if frame_size is None else frame_size
         self.size = (w, h)
         self.u = h / REFERENCE_HEIGHT
         m = config.placement.safe_area
         self.safe = (w * m / self.u, h * m / self.u, w * (1 - m) / self.u, h * (1 - m) / self.u)
+        # the outside view: the whole frame, or its left half; the aircraft's
+        # labels, leaders, trails and marks stay in it
+        pw = projector.size[0]
+        self.picture = (0.0, 0.0, pw / self.u, h / self.u)
+        self.label_safe = (self.safe[0], self.safe[1], min(self.safe[2], (pw - w * m) / self.u),
+                           self.safe[3])  # fmt: skip
         self.style = Style.resolve(StyleConfig(outline_alpha=200), h)
         crafts = [
             Craft(mb.key, fl, lambda times, i=i: projector.poses(i, times))
@@ -201,6 +213,29 @@ class Overlay:
             left, _, right = self.strip.boxes(self.safe)
             self.insets = CockpitInsets(self._plate(INSET), (left, right), tuple(self.pair),
                                         ins.aircraft, ins.symbols, ins.fov, ins.frame)  # fmt: skip
+        from flight_replay.scene.layout import layout_of
+        from flight_replay.scene.overlay.inset import Symbols
+
+        if layout is None:
+            layout = layout_of(ins, self.pair if self.insets is not None or ins.split else None)
+        cockpit = ins.show and (ins.main == "cockpit" or layout.any_cockpit)
+        if cockpit and self.insets is None and not ins.split:
+            raise ValueError(
+                "the cockpit as the large picture ([overlay.inset] main or a shot's main) needs "
+                "the cockpit pictures over the strip: a duel of two aircraft with "
+                "[overlay.strip] shown"
+            )
+        self.layout = layout
+        if ins.show and ins.split and not self.layout.split:
+            raise ValueError("[overlay.inset] split needs a duel: two aircraft scored as a pair")
+        if self.layout.split:  # the cockpit has half the frame: no small pictures
+            self.insets = None
+        shown = self.layout.any_cockpit or self.layout.split
+        self.main_symbols = None
+        if shown:
+            system = "metric" if config.units == "metric" else "aviation"
+            self.main_symbols = Symbols(ins.main_symbols, ins.fov, units=system)
+
         lab = config.label
         style = lab.style
         if style == "auto":
@@ -266,8 +301,8 @@ class Overlay:
         self._views: dict = {}
         self._layer: Layer | None = None
         # Planning works in reference pixels on a frame 1080 lines high.
-        self.frame = (0.0, 0.0, w / self.u, h / self.u)
-        ref = (round(REFERENCE_HEIGHT * w / h), round(REFERENCE_HEIGHT))
+        self.frame = self.picture
+        ref = (round(REFERENCE_HEIGHT * pw / h), round(REFERENCE_HEIGHT))
         self.plan_projector = Projector(projector.aircraft, projector.origin, ref,
                                         projector.view, projector.keys)  # fmt: skip
         self.plan_projector._points = projector._points
@@ -495,12 +530,12 @@ class Overlay:
             for k in range(t_n):
                 if not (np.isfinite(xy[a, k]).all() and np.isfinite(xy[b, k]).all()):
                     continue
-                if self.config.line_of_sight.show:
+                if self._los(float(times[k])):
                     seg = los_segment(_on(xy[a, k], pts[a, k]), _on(xy[b, k], pts[b, k]), gap)
                     if seg is not None:
                         los[k] = seg
                 if self._has_readout():
-                    part = clip_line(xy[a, k], xy[b, k], self.safe)
+                    part = clip_line(xy[a, k], xy[b, k], self.label_safe)
                     if part is not None:
                         line[k] = part
             if self.config.designator.show:
@@ -518,7 +553,7 @@ class Overlay:
         return Geometry(
             times, free_steps(times, self.cuts), xy, pts, size, velocity, anchors, specs, los,
             line, self.readout.size if self._has_readout() else None, self.pair,
-            np.array(self.keepouts, float).reshape(-1, 4), self.safe, designators, avoid,
+            np.array(self.keepouts, float).reshape(-1, 4), self.label_safe, designators, avoid,
             self.lengths, gap,
         )  # fmt: skip
 
@@ -638,7 +673,7 @@ class Overlay:
         if pl.readout is not None and self._has_readout():
             a, b = on[self.pair[0]], on[self.pair[1]]
             if a.visible and b.visible:
-                line = clip_line(a.xy, b.xy, self.safe)
+                line = clip_line(a.xy, b.xy, self.label_safe)
                 if line is not None:
                     along, level = pl.readout.at(pace)
                     rbox = readout_box(line[0], line[1], along, level, self.readout.size)
@@ -712,7 +747,7 @@ class Overlay:
                 sizes[key][k] = box[2:] - box[:2]
             points.append([o.points for o in on if o.visible])
             seg = None
-            if self.pair is not None and self.config.line_of_sight.show:
+            if self.pair is not None and self._los(float(times[k])):
                 seg = los_segment(on[self.pair[0]], on[self.pair[1]], self.config.label.gap)
             if seg is not None:
                 m = max(2, math.ceil(float(np.linalg.norm(seg[1] - seg[0])) / GLIDE_LINE_STEP) + 1)
@@ -752,10 +787,10 @@ class Overlay:
                     rects = keepouts + [q for j in near for q in squares[j]]
                     for o, sz in zip(others, other_sizes, strict=True):
                         if np.isfinite(o[k]).all():  # where the other box is drawn
-                            b = _inside(np.concatenate([o[k], o[k] + sz[k]]), self.safe)
+                            b = _inside(np.concatenate([o[k], o[k] + sz[k]]), self.label_safe)
                             rects.append(_grow(tuple(b), SETTLE_GAP))
                     return glide_costs(grid, refs[key][k], sizes[key][k], target[key][k],
-                                       points[k], rects, self.safe,
+                                       points[k], rects, self.label_safe,
                                        None if key == "readout" else lines[k])  # fmt: skip
 
                 found, fresh[key] = glide(grid, costs, n, after_cut, hold)
@@ -790,14 +825,14 @@ class Overlay:
                 off = pl.drawn.offset(key, pace)
                 if off is not None:
                     box = np.concatenate([ref + off, ref + off + (box[2:] - box[:2])])
-                settled[key] = _inside(box, self.safe)
+                settled[key] = _inside(box, self.label_safe)
         else:  # correction = "shortest": each frame on its own
             boxes = {key: v[0] for key, v in raw.items()}
             seg = None
-            if self.pair is not None and self.config.line_of_sight.show:
+            if self.pair is not None and self._los(pace):
                 seg = los_segment(on[self.pair[0]], on[self.pair[1]], self.config.label.gap)
             resting = [i for i in labels if not pl.labels[i].evaluate([pace])[1][0]]
-            settled = settle(boxes, self.safe, self.keepouts, squares=squares,
+            settled = settle(boxes, self.label_safe, self.keepouts, squares=squares,
                              aircraft=[o.points for o in on if o.visible], line=seg,
                              off_line=resting)  # fmt: skip
         # the leader is drawn to the box where it is drawn, settled
@@ -840,6 +875,35 @@ class Overlay:
         ``CockpitPicture``), made by the renderer."""
         return self.paint(frame, self.prepare(p), coverage, pictures)
 
+    def _los(self, pace: float) -> bool:
+        """Whether the line of sight is drawn at ``pace``: between the pair,
+        not from inside one's cockpit."""
+        return self.config.line_of_sight.show and not self.layout.cockpit_at(pace)
+
+    def _main_symbols(self, canvas, t: float, at: tuple[float, float],
+                      size: tuple[int, int]) -> None:  # fmt: skip
+        """The HUD over the large cockpit picture: its place ``at`` (frame px)
+        and ``size``, for the aircraft ``layout.whose`` at flight time ``t``."""
+        from flight_replay.scene.layout import pose_at
+
+        tracks = self.projector.tracks
+        if self.layout.split:  # the right half is blank outside its data: no HUD there either
+            here, _ = tracks.subjects[self.layout.whose].pose(np.array([t]))
+            if not np.isfinite(here).all():
+                return
+        ned, rot, vel = pose_at(tracks, self.layout.whose, t)
+        if not (np.isfinite(ned).all() and np.isfinite(rot).all() and np.isfinite(vel).all()):
+            return  # a gap in its data: the outside view shows (main_view)
+        i, m = self.layout.whose, self.measures
+        nose = rot[:, 0]
+        values = {"airspeed.ias": m.at(m.speed[i], t), "alt.amsl": m.at(m.height[i], t),
+                  "heading": float(np.arctan2(nose[1], nose[0]))}  # fmt: skip
+        canvas.save()
+        canvas.translate(*at)
+        canvas.clipRect(skia.Rect.MakeWH(*size))
+        self.main_symbols.draw(canvas, size, self.u, rot, vel, values)
+        canvas.restore()
+
     def prepare(self, p: float) -> Prepared:
         """Everything the overlay at pace ``p`` draws, worked out without the
         frame (so while the GPU renders it): ``paint`` then draws it."""
@@ -852,7 +916,7 @@ class Overlay:
         labels, rbox = self.placed(t, on, p)
         states = self.readouts.states(t)
         seg = None
-        if self.pair is not None and cfg.line_of_sight.show:
+        if self.pair is not None and self._los(p):
             seg = los_segment(on[self.pair[0]], on[self.pair[1]], cfg.label.gap)
         targets = []
         if self.pair is not None and cfg.designator.show:
@@ -864,7 +928,9 @@ class Overlay:
         if rbox is not None:
             readout = (self.readouts.range_text(p), self.readouts.closure_text(p))
         contents = {i: self.content(i, t, p) for i in labels} if cfg.label.show else {}
-        trails = self._trail_marks(t, view) if cfg.trail.style in ("dots", "line", "ribbon") else []
+        trails = []
+        if cfg.trail.style in ("dots", "line", "ribbon"):  # not the cockpit's own, seen from it
+            trails = self._trail_marks(t, view, self.layout.hidden(p))
         keys = [*labels, *(["readout"] if rbox is not None else [])]
         alphas = self.alphas(p, keys)
         return Prepared(t, p, labels, rbox, seg, targets, readout, contents, trails, alphas)
@@ -890,9 +956,15 @@ class Overlay:
         r_alpha = alphas.get("readout", 1.0)
         if p.rbox is not None and self.readout.look.plate is not None and r_alpha > 0:
             plates.append((scale_rect(p.rbox, u), r_alpha))
+        split = self.layout.split
+        if split:  # the aircraft's marks stay in the outside view's half
+            canvas.save()
+            canvas.clipRect(skia.Rect.MakeLTRB(*scale_rect(self.picture, u)))
         if p.trails:
             self._trails(canvas, p.t, p.trails, coverage, plates)
         pen = Pen(canvas, self.style)
+        if self.main_symbols is not None and self.layout.cockpit_at(p.pace):  # the HUD
+            self._main_symbols(canvas, p.t, (0, 0), self.size)
         if p.seg is not None:
             if p.rbox is None or r_alpha >= 1.0:
                 draw_line_of_sight(pen, u, p.seg, p.rbox, self.readout.look)
@@ -921,13 +993,25 @@ class Overlay:
                 with pen.opacity(alphas.get(i, 1.0)):
                     self.label.draw(pen, u, box, bar_left, start, end, p.contents[i])
                     pen.flush()
+        if split:
+            pen.flush()
+            canvas.restore()
+            w, h = self.size
+            x = self.picture[2] * u
+            self._main_symbols(canvas, p.t, (x, 0), (w - round(x), h))
         if self.strip is not None:
             self._draw_strip(pen, p.pace)
             pen.flush()
         if self.insets is not None and pictures:
             names = {i: mb.callsign for i, mb in enumerate(self.members)}
             colors = {i: rgba(mb.color) for i, mb in enumerate(self.members)}
-            self.insets.draw(pen, u, pictures, names, colors)
+            positions = None  # the line of sight in the small outside picture
+            tracks = self.projector.tracks
+            if self.layout.cockpit_at(p.pace) and tracks is not None and cfg.line_of_sight.show:
+                # where each is drawn: NaN outside its data (no line to where it is not)
+                positions = np.stack([tracks.subjects[i].pose(np.array([p.t]))[0][0]
+                                      for i in self.pair])  # fmt: skip
+            self.insets.draw(pen, u, pictures, names, colors, positions)
         x0, y0, x1, _ = self.safe
         if cfg.title.show and not self.title.empty:
             self.title.draw(pen, u, x0, y0)
@@ -939,13 +1023,14 @@ class Overlay:
         pen.flush()
         return frame
 
-    def _trail_marks(self, t: float, view) -> list:
-        """Each trail at ``t``: (member, length, line px, dots px, dot times)."""
+    def _trail_marks(self, t: float, view, hidden=()) -> list:
+        """Each trail at ``t``: (member, length, line px, dots px, dot times);
+        none for the aircraft ``hidden``."""
         cfg = self.config.trail
         marks = []
         for i, mb in enumerate(self.members):
             length = mb.trail_s if cfg.length is None else cfg.length
-            if length <= 0:
+            if length <= 0 or i in hidden:
                 continue
             # samples at fixed flight times (not relative to t), so the line
             # does not shimmer as it is redrawn frame after frame

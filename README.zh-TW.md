@@ -72,7 +72,9 @@ A 之鎖定時間達到判勝時間時，其標籤顯示 WIN。標籤與對照�
 
 *設定 `[overlay.inset] show = true` 後，各機對照條上方顯示其座艙視角：畫面中心即機頭指向，
 疊有機上 HUD 之部分符號；自身計分錐自內部觀之為環繞機頭之圓環。圖中 B 位於 A 之圓環內。
-取景鏡頭會讓飛機保持在小畫面上方（`camera = "above"`；設為 `"corners"` 則僅避開兩個小畫面）。*
+取景鏡頭會讓飛機保持在小畫面上方（`camera = "above"`；設為 `"corners"` 則僅避開兩個小畫面）。
+設定 `main = "cockpit"` 時，一機之座艙視角佔滿畫面並疊上精簡之機上 HUD，外部視角改為小畫面；
+`split = true` 則左右各半；各鏡頭亦可自設 `main` 以切換主畫面。*
 
 場景檔（`duel.toml`，置於 ACMI 檔旁；此例使用 [`scripts/make_duel_acmi.py`](https://github.com/rhyne1012/flight-replay/blob/main/scripts/make_duel_acmi.py) 產生之虛構纏鬥）：
 

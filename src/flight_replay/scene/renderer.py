@@ -198,13 +198,41 @@ class SceneRenderer:
         self.projector.tracks = self.tracks
         self._coverage: CoveragePass | None = None
         self._cockpit = None  # CockpitPass, made at the first cockpit picture
+        self._outside = None  # ViewPass of the outside view when it is the small picture
         self._supersample = supersample
+        from flight_replay.scene.layout import Layout
+
+        self.layout = Layout()  # the outside view is the main picture
+        self._main_view = None
+        self.main_hidden: tuple[int, ...] = ()  # aircraft left out of the last main frame
+        self.frame_size = tuple(size)  # the frame's (wider than size when split)
+        self._pace = None  # the pace of the frame last submitted
+
+    def set_layout(self, layout, frame_size: tuple[int, int] | None = None) -> None:
+        """Make ``layout`` (``scene/layout.py``) the frame's: the cockpit view
+        of ``layout.whose`` instead of the shot's camera, or (split) this
+        renderer's picture as the left half of a frame of ``frame_size`` and
+        that cockpit as the right half."""
+        from flight_replay.scene.layout import main_view
+
+        self.layout = layout
+        self._main_view = main_view(layout, self.director, self.tracks, self.size)
+        self._last_view = None
+        if layout.split:
+            self.frame_size = tuple(frame_size)
 
     def coverage(self) -> np.ndarray:
         """Which pixels the aircraft cover in the frame last rendered: (H, W)
         uint8 alpha, from a second pass of the aircraft alone (no sky, ground,
-        haze, shadows or trails)."""
-        return self._coverage_pass().render()
+        haze, shadows or trails). Split, the frame's width with the outside
+        view's on the left (the cockpit half has none)."""
+        alpha = self._coverage_pass().render()
+        if not self.layout.split:
+            return alpha
+        w, h = self.frame_size
+        out = np.zeros((h, w), np.uint8)
+        out[:, : alpha.shape[1]] = alpha
+        return out
 
     def _coverage_pass(self) -> CoveragePass:
         if self._coverage is None:
@@ -273,7 +301,10 @@ class SceneRenderer:
         last = self._last_view
         if last is not None and last[0] == pace:
             return last[1]
-        v = camera_view(self.director, pace, self.tracks, self.size)
+        if self._main_view is not None:
+            v = self._main_view(pace)
+        else:
+            v = camera_view(self.director, pace, self.tracks, self.size)
         self._last_view = (pace, v)
         return v
 
@@ -294,6 +325,32 @@ class SceneRenderer:
         t = float(self.director.tempo.flight(pace))
         return self._cockpit.render(i, t, hfov_deg, cone)
 
+    def outside(self, pace: float, size: tuple[int, int]):
+        """The shot's camera as a small picture of ``size`` (the tactical view
+        when the cockpit is the main picture), made after the frame at
+        ``pace``: an ``OutsidePicture`` (the image and its view)."""
+        from flight_replay.scene.cockpit import ViewPass
+        from flight_replay.scene.layout import outside_tracks, outside_view
+        from flight_replay.scene.overlay.inset import OutsidePicture
+
+        size = (int(size[0]), int(size[1]))
+        if self._outside is None or self._outside[0].size != size:
+            self._outside = (ViewPass(self, size, self._supersample),
+                             outside_tracks(self.tracks, size))  # fmt: skip
+        vp, tracks = self._outside
+        view = outside_view(self.director, pace, tracks, size)
+        return OutsidePicture(vp.picture(view), view)
+
+    def _hidden_objects(self, pace: float) -> list:
+        """What the main picture leaves out at ``pace`` (the layout's)."""
+        out = []
+        for i in self.layout.hidden(pace):
+            ac = self.aircraft[i]
+            out += [ac._mesh, ac._shadow, ac._trail]
+            if not self.layout.cone and i < len(self.cones):
+                out.append(self.cones[i].group)
+        return [o for o in out if o is not None]
+
     def render(self, pace: float, out: np.ndarray | None = None) -> np.ndarray:
         """The frame at ``pace`` (seconds), (H, W, 4) uint8 RGBA, written into
         ``out`` when given. Frames are addressed by pace (``scene/tempo.py``),
@@ -306,11 +363,35 @@ class SceneRenderer:
         coverage pass too) and return without waiting; ``collect`` gives it.
         The caller can work meanwhile, as long as it changes nothing here."""
         self._update(float(self.director.tempo.flight(pace)), pace)
-        self._renderer.render(self.scene, self.camera)
-        self._target.request()
-        if coverage:
-            self._coverage_pass().submit()
+        self._pace = pace
+        self.main_hidden = self.layout.hidden(pace)  # the coverage pass leaves them out too
+        hidden = self._hidden_objects(pace)
+        shown = [o.visible for o in hidden]
+        try:
+            for o in hidden:
+                o.visible = False
+            self._renderer.render(self.scene, self.camera)
+            self._target.request()
+            if coverage:
+                self._coverage_pass().submit()
+        finally:
+            for o, v in zip(hidden, shown, strict=True):
+                o.visible = v
 
     def collect(self, out: np.ndarray | None = None) -> np.ndarray:
-        """The frame last submitted, as ``render`` gives it."""
-        return self._target.read(out)
+        """The frame last submitted, as ``render`` gives it: (split) this
+        renderer's picture on the left and the cockpit on the right."""
+        if not self.layout.split:
+            return self._target.read(out)
+        w, h = self.frame_size
+        if out is None:
+            out = np.empty((h, w, 4), np.uint8)
+        pw = self.size[0]
+        self._target.read(out[:, :pw])
+        lay = self.layout
+        pic = self.cockpit(lay.whose, self._pace, (w - pw, h), lay.fov, lay.cone)
+        if pic is None:  # no data: the sky's colour
+            out[:, pw:] = out[:1, pw - 1 : pw]
+        else:
+            out[:, pw:] = pic.image
+        return out
