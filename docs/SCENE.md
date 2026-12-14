@@ -5,7 +5,8 @@ a fight between a few aircraft from an ACMI file, or many simulated flights
 from track files (a fleet). Built: the scene file, camera shots, several
 models, ground shadows, the 2D layer, the scoring cone in 3D, and the fleet
 and comparison views. Not built yet: a cockpit view in a corner, map tiles
-and terrain on the ground, moving control surfaces (see
+and terrain on the ground, control surfaces cut out of a model (the
+turning itself is built: `[[models.NAME.moving]]`; see
 [ROADMAP.md](ROADMAP.md)). Read together with
 [ARCHITECTURE.md](ARCHITECTURE.md); how the scene was built, and the
 decisions taken on the way, are in [HISTORY.md](HISTORY.md).
@@ -174,6 +175,14 @@ unit = 1.0                     # metres per file unit (0.001 for millimetres)
 scale = 6.0                    # display scale: drawn this many times life size
 # origin = [x, y, z]           # model point at the aircraft position, model axes, metres
 
+# [[models.fighter.moving]]    # parts of the file that turn with the data (any number)
+# parts = ["wing"]             # the file's part names (`scene check` lists them)
+# pivot = [0.04, 0.0, 0.0]     # a point on the hinge line, model axes, metres
+# axis = [0, 0, 1]             # direction of the hinge line, model axes
+# channel = "user.WingAngle"   # what drives it (here the ACMI property WingAngle)
+# gain = 1.0                   # degrees per unit of the channel
+# offset = 0.0                 # degrees at channel value 0
+
 [aircraft_defaults]            # every object unless its [[aircraft]] entry says otherwise
 model = "fighter"              # default "placeholder": the built-in shape, 2 m span
 trail = 10.0                   # seconds; 0 = none
@@ -229,6 +238,27 @@ the data does not bridge; bridged gaps and holds are straight.
 `aircraft` both a table (`[aircraft.defaults]`) and a list (`[[aircraft]]`).
 Without shots the camera is one `orbit` shot; the first shot also covers any
 time before its `from`.
+
+**Moving parts.** A model file with several parts (a GLB's nodes) can have
+some of them turn: each `[[models.NAME.moving]]` table names the parts that
+turn together, the hinge line (a point `pivot` and a direction `axis`, in
+the model's own axes and metres, as the file has them) and the channel that
+drives it. The angle is `gain` x value + `offset`, in degrees, positive by
+the right-hand rule about `axis`; at 0 the parts are where the file has
+them. The channel is any channel of the aircraft: a custom ACMI property
+`WingAngle` is `user.WingAngle`; the standard `AileronLeft` is
+`aileron.left`, a ratio of full travel, so `gain` is the full travel in
+degrees. Where the aircraft has no value for the channel the value counts
+as 0, so one model can serve aircraft with and without it (`scene check`
+says which). A property whose values in the whole file are whole numbers
+with at most 16 different values is held, not interpolated ([ACMI.md](ACMI.md)):
+write the angles in between for a part that should be seen turning. The
+turning parts cast their own ground shadow. The cameras frame the model by
+its radius, which holds the parts at any angle, and by its points with the
+parts where the file has them. A fleet scene draws the model rigid. Parts
+come from the file: `flight-replay model convert` keeps the solids of a
+STEP file as parts; a surface that is only a cut line in the CAD model
+must be made a part of its own first ([ROADMAP.md](ROADMAP.md)).
 
 **Cameras.** `flight-replay scene cameras` lists the modes and every option
 with its help: `orbit` (fixed bearing, height angle and distance about one

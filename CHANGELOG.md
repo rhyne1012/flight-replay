@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Parts of a model that turn with the data (`[[models.NAME.moving]]`): the
+  named parts of the model file turn together about a hinge line (`pivot`,
+  `axis`, in model axes), by `gain` times a channel of the aircraft plus
+  `offset`, in degrees. A folding wing driven by a custom ACMI property
+  (`channel = "user.WingAngle"`) and a control surface driven by
+  `aileron.left` are the same table. The turning parts cast their own
+  ground shadow and count in the coverage pass. `scene check` lists a
+  model's parts and what turns them. Fleet scenes draw the model rigid.
+- `model.Joint`, `Model.joints`, `Model.split`, `model.merged_parts`.
+
 ## 0.7.1
 
 ### Added

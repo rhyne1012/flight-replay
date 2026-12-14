@@ -1,7 +1,9 @@
 """Aircraft models: a mesh file, or the built-in placeholder.
 
 A model is a list of parts, each a triangle mesh in the model's own axes and
-in metres, with an optional colour of its own. Loading needs ``trimesh``.
+in metres, with an optional colour of its own. Parts can turn about a hinge
+line, driven by a channel of the flight (``Joint``): a folding wing, a
+control surface. Loading needs ``trimesh``.
 """
 
 from __future__ import annotations
@@ -25,12 +27,49 @@ class Part:
 
 
 @dataclass(frozen=True)
+class Joint:
+    """Parts of a model that turn together about a hinge line.
+
+    The hinge line goes through ``pivot`` along ``axis`` (model axes, metres;
+    ``axis`` has length 1). The angle is ``gain`` times the channel's value
+    plus ``offset``, in degrees, positive by the right-hand rule about
+    ``axis``; at 0 the parts are where the file has them. Where the flight
+    has no value for the channel the value counts as 0.
+    """
+
+    parts: tuple[str, ...]
+    pivot: np.ndarray
+    axis: np.ndarray
+    channel: str
+    gain: float = 1.0
+    offset: float = 0.0
+
+    def angle(self, value: float) -> float:
+        """The angle in radians for a channel value (not finite: 0)."""
+        value = float(value) if np.isfinite(value) else 0.0
+        return math.radians(self.gain * value + self.offset)
+
+    def matrix(self, angle: float, origin: np.ndarray) -> np.ndarray:
+        """4x4 matrix that turns vertices given from the model's ``origin``
+        by ``angle`` radians about the hinge line (Rodrigues' formula)."""
+        k = self.axis
+        cross = np.array([[0.0, -k[2], k[1]], [k[2], 0.0, -k[0]], [-k[1], k[0], 0.0]])
+        r = np.eye(3) + math.sin(angle) * cross + (1.0 - math.cos(angle)) * (cross @ cross)
+        p = self.pivot - origin
+        m = np.eye(4)
+        m[:3, :3] = r
+        m[:3, 3] = p - r @ p
+        return m
+
+
+@dataclass(frozen=True)
 class Model:
     """Parts plus the rotation from the model's axes to body FRD.
 
     ``origin`` is the point of the model (model axes, metres) that sits at the
-    aircraft's position; ``span`` is the wing span in metres; ``radius`` is
-    the distance from the origin to the farthest vertex, metres.
+    aircraft's position; ``span`` is the wing span in metres (moving parts
+    where the file has them); ``radius`` is the distance from the origin to
+    the farthest vertex at any angle of the moving parts, metres.
     """
 
     parts: tuple[Part, ...]
@@ -38,6 +77,17 @@ class Model:
     origin: np.ndarray
     span: float
     radius: float = 0.0
+    joints: tuple[Joint, ...] = ()
+
+    def split(self) -> tuple[Part | None, list[Part]]:
+        """The parts no joint moves as one part (None when every part
+        moves), and one part for each joint, in the joints' order."""
+        moving = {name for j in self.joints for name in j.parts}
+        fixed = [p for p in self.parts if p.name not in moving]
+        rest = merged_parts(fixed) if fixed else None
+        return rest, [
+            merged_parts([p for p in self.parts if p.name in j.parts]) for j in self.joints
+        ]
 
     @property
     def triangles(self) -> int:
@@ -70,7 +120,32 @@ def _part(name: str, mesh, color=None, flat: bool = False) -> Part:
     return Part(name, positions, indices, normals, color)
 
 
-def _finish(parts: list[Part], nose: str, up: str, origin) -> Model:
+def _joints(parts: list[Part], joints) -> tuple[Joint, ...]:
+    """Check the joints against the parts' names and make the axes unit."""
+    names = [p.name for p in parts]
+    taken: dict[str, int] = {}
+    out = []
+    for i, j in enumerate(joints):
+        for name in j.parts:
+            if name not in names:
+                raise ValueError(
+                    f"moving part {name!r} is not in the file; its parts are: " + ", ".join(names)
+                )
+            if name in taken:
+                raise ValueError(f"part {name!r} is moved by two entries; one part, one hinge")
+            taken[name] = i
+        axis = np.asarray(j.axis, dtype=np.float64)
+        length = float(np.linalg.norm(axis))
+        if not length > 0:
+            raise ValueError("a moving part's axis must not be zero")
+        out.append(
+            Joint(tuple(j.parts), np.asarray(j.pivot, dtype=np.float64), axis / length,
+                  j.channel, float(j.gain), float(j.offset))
+        )  # fmt: skip
+    return tuple(out)
+
+
+def _finish(parts: list[Part], nose: str, up: str, origin, joints=()) -> Model:
     to_body = model_to_body(nose, up)
     pts = np.concatenate([p.positions for p in parts])
     lo, hi = pts.min(axis=0), pts.max(axis=0)
@@ -80,7 +155,12 @@ def _finish(parts: list[Part], nose: str, up: str, origin) -> Model:
     right = to_body[1]
     span = float(np.abs(right) @ (hi - lo))
     radius = float(np.linalg.norm(pts - origin, axis=1).max())
-    return Model(tuple(parts), to_body, origin, span, radius)
+    joints = _joints(parts, joints)
+    for j in joints:  # a turning vertex stays within its distance from the pivot
+        moved = np.concatenate([p.positions for p in parts if p.name in j.parts])
+        reach = float(np.linalg.norm(moved - j.pivot, axis=1).max())
+        radius = max(radius, float(np.linalg.norm(j.pivot - origin)) + reach)
+    return Model(tuple(parts), to_body, origin, span, radius, joints)
 
 
 def model_files(path: str | Path) -> list[Path]:
@@ -135,9 +215,12 @@ def load_model(
     up: str = "+z",
     unit_m: float = 1.0,
     origin: tuple[float, float, float] | None = None,
+    joints=(),
 ) -> Model:
     """Load a mesh file (glTF/GLB, OBJ, STL, PLY). ``unit_m`` is the length of
-    one file unit in metres. ``origin`` defaults to the centre of the bounding box."""
+    one file unit in metres. ``origin`` defaults to the centre of the bounding
+    box. ``joints`` name parts of the file that turn (``Joint``; pivots in
+    metres, any axis length)."""
     import trimesh
 
     loaded = trimesh.load(str(path), process=False)
@@ -167,7 +250,7 @@ def load_model(
         parts.append(_part(str(name), mesh, color))
     if not parts:
         raise ValueError(f"{path}: no triangle mesh in the file")
-    return _finish(parts, nose, up, origin)
+    return _finish(parts, nose, up, origin, joints)
 
 
 def placeholder_model(span: float = 2.0, origin: tuple[float, float, float] | None = None) -> Model:
@@ -197,11 +280,17 @@ def placeholder_model(span: float = 2.0, origin: tuple[float, float, float] | No
 
 
 def merged(model: Model) -> Part:
-    """All parts of a model as one part (positions in model axes, metres)."""
-    if len(model.parts) == 1:
-        return model.parts[0]
+    """All parts of a model as one part (positions in model axes, metres),
+    moving parts where the file has them."""
+    return merged_parts(model.parts)
+
+
+def merged_parts(parts) -> Part:
+    """Parts as one part (positions in model axes, metres)."""
+    if len(parts) == 1:
+        return parts[0]
     positions, indices, normals, start = [], [], [], 0
-    for p in model.parts:
+    for p in parts:
         positions.append(p.positions)
         normals.append(p.normals)
         indices.append(p.indices + start)

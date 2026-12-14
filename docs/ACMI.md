@@ -77,7 +77,7 @@ Standard ACMI properties that have a channel of their own:
 | `AOA`, `AOS` | deg | `aoa`, `aos` (rad) | kept; not shown in the scene |
 | `Throttle` | ratio, 0 to 1 (above 1: afterburner) | `throttle` | read into the measurement; not drawn yet |
 | `Flaps` | ratio | `flaps` | as throttle |
-| `AileronLeft`, `AileronRight` | ratio | `aileron.left`, `aileron.right` | as throttle (for moving control surfaces, see SCENE.md) |
+| `AileronLeft`, `AileronRight` | ratio | `aileron.left`, `aileron.right` | as throttle; can turn a part of the model (`[[models.NAME.moving]]`, see SCENE.md) |
 | `Elevator`, `Rudder` | ratio | `elevator`, `rudder` | as throttle |
 
 Other standard ratio properties (`Throttle2`, `Afterburner`, `AirBrakes`,
@@ -89,7 +89,9 @@ properties become user channels with their units. None of them is used by
 the scene.
 
 Custom properties the scene reads (any other numeric property becomes a
-`user.<Name>` channel and is not used):
+`user.<Name>` channel and is not used, unless a scene file names it to turn
+a part of the model, such as a wing angle in degrees: `[[models.NAME.moving]]`
+in SCENE.md):
 
 | Property | Unit | Used for |
 |---|---|---|

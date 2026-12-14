@@ -84,7 +84,8 @@ class CockpitPass:
         main_eye = np.asarray(r.camera.local.position, dtype=np.float64)
         point_camera(self.camera, view, w / h)
         r.environment.place(ned_to_world(view.eye))
-        hidden = [o for o in (ac._mesh, ac._shadow) if o is not None]
+        shadows = (ac._shadow, *(shadow for _, shadow, _ in ac._moving))
+        hidden = [o for o in (ac._mesh, *shadows) if o is not None]
         if not cone and i < len(r.cones):
             hidden.append(r.cones[i].group)
         shown = [o.visible for o in hidden]
