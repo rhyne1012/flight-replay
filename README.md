@@ -92,7 +92,9 @@ small under it.*
 *With `[overlay.inset] show = true`, each aircraft's cockpit view sits
 above its panel: the picture's centre is where the nose points, with a few
 of the onboard HUD's symbols over it and its own scoring cone seen from
-inside as a ring round the nose. Here B is inside A's ring.*
+inside as a ring round the nose. Here B is inside A's ring. The framing
+cameras keep the aircraft above the pictures (`camera = "above"`, or
+`"corners"` to keep them out of the two pictures only).*
 
 A scene file (`duel.toml`, next to the ACMI file; this one uses the made-up
 duel of [`scripts/make_duel_acmi.py`](https://github.com/rhyne1012/flight-replay/blob/main/scripts/make_duel_acmi.py)):
