@@ -1401,7 +1401,8 @@ def scene_check(
     shots are in order and inside the file. Then warns (without failing)
     about blends that move or turn the camera fast, with the blend length
     that would be comfortable; about aircraft a shot frames that leave the
-    picture or are drawn very small, with the time ranges; and about shot
+    picture, are drawn very small or pass under a cockpit picture, with the
+    time ranges; and about shot
     changes during a scoring interval or at the win. Needs no GPU.
     """
     from flight_replay.scene import shotcheck
@@ -1429,6 +1430,7 @@ def scene_check(
                 f"radius {m.radius:.2f} m from its origin"
             )
         tracks = s.tracks(models)
+        tracks.keepout = s.camera_keepout()  # the views the clip will have
         director = s.director()
         rates = shotcheck.blend_rates(director, tracks, s.speed, max_eye_rate, max_turn_rate)
         lost = shotcheck.lost_aircraft(director, tracks, s.size, s.start, s.end, min_pixels)

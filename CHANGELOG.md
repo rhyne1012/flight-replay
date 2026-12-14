@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The framing keeps the aircraft from under the cockpit pictures
+  (`[overlay.inset] camera`): `above` (the default) keeps them above the
+  pictures' top edge and frames them in the band above it, moving the
+  camera down the picture without turning it; `corners` keeps them out of
+  the two pictures only; `none` frames as before. `fit`, `top`, `fixed`
+  with `zoom` and the blends that keep aircraft in view all follow it.
+- `scene check` warns when an aircraft a shot frames passes under a
+  cockpit picture.
+- `camera.Keepout`, `Tracks.keepout`, `Overlay.camera_keepout` and
+  `Scene.camera_keepout`.
+
 ## 0.7.0
 
 ### Added

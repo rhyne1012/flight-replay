@@ -580,7 +580,11 @@ with a second small target that shares the scene (its own model and shadow
 hidden), right after the main frame; `scene/overlay/inset.py` draws it into
 the frame and puts the HUD's own elements (`hud/elements/`, a `Hud` with the
 picture's camera) over it through `Pen.window`, so the symbols are the
-onboard video's.
+onboard video's. The framing keeps off the pictures through the other
+direction of the meeting: the overlay, once built, gives the cameras the
+pictures' rectangles in device units (`Overlay.camera_keepout`, a
+`camera.Keepout` on the `Tracks`), before any view is asked for; the
+framing modes, `keep_in_view` and `scene check` read it there.
 
 ## 12. Later
 

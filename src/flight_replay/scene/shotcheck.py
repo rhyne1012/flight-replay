@@ -20,7 +20,9 @@ Three kinds, all warnings (the scene still renders):
 - **Lost aircraft.** In every shot each aircraft the shot frames (the one
   it looks at, or the group it keeps in frame; during a blend those the
   blend keeps in view) is checked every ``SAMPLE_S`` seconds: its position
-  outside the picture, or its drawn size under a few pixels.
+  outside the picture, its drawn size under a few pixels, or (with cockpit
+  pictures the framing keeps off, ``Tracks.keepout``) its drawn size
+  reaching under one of them.
 """
 
 from __future__ import annotations
@@ -65,7 +67,7 @@ class Lost:
 
     shot: int
     key: str
-    kind: str  # "out of frame" or "smaller than N px"
+    kind: str  # "out of frame", "smaller than N px" or "under a cockpit picture"
     start: float
     end: float
 
@@ -144,16 +146,19 @@ def lost_aircraft(
     step: float = SAMPLE_S,
 ) -> list[Lost]:
     """Every stretch of the clip ``start`` to ``end`` in which an aircraft
-    that the active shot frames is out of the picture or smaller than
-    ``min_px``. During a blend, the aircraft a keeping blend keeps fully in
-    view are checked (``Director.kept``), whether the blend keeps them or
-    not."""
+    that the active shot frames is out of the picture, smaller than
+    ``min_px`` or under a box of ``tracks.keepout`` (its bounding sphere's
+    square in the picture overlapping one). During a blend, the aircraft a
+    keeping blend keeps fully in view are checked (``Director.kept``),
+    whether the blend keeps them or not."""
     w, h = size
     times = np.arange(start, end, step)
     keys = tracks.keys
     n = len(keys)
     out_f = np.zeros((len(times), n), bool)
     small = np.zeros((len(times), n), bool)
+    under = np.zeros((len(times), n), bool)
+    boxes = tracks.keepout.boxes if tracks.keepout is not None else ()
     shot_at = np.zeros(len(times), int)
     for k, t in enumerate(times):
         t = float(t)
@@ -178,11 +183,19 @@ def lost_aircraft(
                 out_f[k, a] = True
             elif tracks.radius[a] * h / (depth[j] * tan) < min_px:
                 small[k, a] = True
+            else:
+                ry = tracks.radius[a] / (depth[j] * tan)  # device units up the frame
+                rx = ry * h / w
+                x, y = xy[j]
+                under[k, a] = any(x + rx > b[0] and x - rx < b[2] and y + ry > b[1]
+                                  and y - ry < b[3] for b in boxes)  # fmt: skip
     found = []
     for i in range(len(director.shots)):
         mine = shot_at == i
         for a in range(n):
-            for kind, flags in (("out of frame", out_f), (f"smaller than {min_px:g} px", small)):
+            kinds = (("out of frame", out_f), (f"smaller than {min_px:g} px", small),
+                     ("under a cockpit picture", under))  # fmt: skip
+            for kind, flags in kinds:
                 for t0, t1 in _runs(flags[:, a] & mine, times, step):
                     found.append(Lost(i, keys[a], kind, t0, min(t1, end)))
     return sorted(found, key=lambda x: (x.start, x.shot, x.key))

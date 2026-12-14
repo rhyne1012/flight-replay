@@ -312,8 +312,9 @@ about:
   `--max-turn-rate`) it names the blend length that would stay under both
   (the rates shrink in proportion to the length);
 - aircraft a shot frames that leave the picture or are drawn smaller than
-  4 pixels (`--min-pixels`), with the time ranges; checked every 0.05 s of
-  flight over the clip.
+  4 pixels (`--min-pixels`), or with cockpit pictures (`[overlay.inset]`)
+  reach under one, with the time ranges; checked every 0.05 s of flight
+  over the clip.
 
 - blends counted in flight seconds that run through slow motion or a hold
   (their pace changes on the way).
@@ -493,6 +494,7 @@ fov = 80.0                     # horizontal field of view, degrees (16:9: about 
 symbols = "lean"               # lean | full | minimal | none (the onboard video's HUD symbols)
 cone = true                    # the aircraft's own scoring cone: a ring round the nose
 frame = "glass"                # glass (the plates' rim) | line (the aircraft's colour)
+camera = "above"               # framing keeps the aircraft above the pictures | corners | none
 
 [overlay.line_of_sight]
 style = "plate"                # the line between the two; R and VC on it where the strip has not
@@ -540,9 +542,38 @@ cone, seen from its apex, is a ring round the nose: the opponent inside it
 is in the zone, and the ring turns to the scoring colour as the cone does.
 The picture has the glass plates' rounded corners and rim and a tab with
 the callsign in the aircraft's colour in the top corner on its side. The
-labels keep off the pictures; the camera's framing does not yet, so an
-aircraft may pass under one. Each picture costs a small render of the 3D
-scene a frame (the README's directed clip took a tenth longer with both).
+labels keep off the pictures, and so does the camera's framing
+(`camera`, chosen from sample frames and clips on 2026-12-14, below). Each
+picture costs a small render of the 3D scene a frame (the README's
+directed clip took a tenth longer with both).
+
+**The framing and the pictures.** The cameras that keep aircraft in frame
+(`fit`, `top`, `fixed` with `zoom`) and the blends that keep them in view
+also keep them from under the pictures, each picture taken with the same
+gap the labels keep (`camera.Keepout`, given to the cameras by the
+overlay):
+
+- `above` (the default): the aircraft stay above the pictures' top edge
+  across the whole width of the frame. `fit` and `top` frame them in the
+  band between that line and the top of the frame (less `margin`) and
+  move the camera down the picture, without turning it, so the group shows
+  in the middle of the band; bearing and height angle stay those of the
+  shot, so blends turn as before. `fixed` with `zoom` cannot move, so it
+  turns to look below the group instead. The picture is in two parts:
+  aircraft above, pictures, strip and captions below. Where the pictures
+  reach above the middle of the frame (a tall frame), `corners` is used.
+- `corners`: the aircraft stay out of the two pictures only and may pass
+  between them; the camera moves back (or `fixed` zooms out) just far
+  enough when one would go under a picture, so they are drawn smaller at
+  such moments.
+- `none`: the framing ignores the pictures.
+
+A blend moves the eye back as it does to keep aircraft in frame (above:
+keeping them above the line, the point looked at unchanged). `orbit`,
+`chase` and `follow` look at one aircraft or the group's middle and do not
+change; an opponent they do not frame may pass under a picture, as it may
+leave their frame. `scene check` warns when an aircraft a shot frames
+reaches under a picture, whatever `camera` says.
 
 **Glass and the designator.** Chosen from sample frames on 2026-12-14.
 The plates of the tags, the strip, blocks and the range readout are frosted

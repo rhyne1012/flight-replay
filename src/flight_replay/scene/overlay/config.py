@@ -299,6 +299,16 @@ class InsetOptions(_Opts):
         description="the picture's edge: glass is a light rim as the glass plates have (with "
         '[overlay] plate = "glass"); line is a line in the aircraft\'s colour',
     )
+    camera: Literal["above", "corners", "none"] = Field(
+        "above",
+        description=(
+            "how the framing cameras (fit, top, fixed with zoom, and blends) keep the aircraft "
+            "from under the pictures: above keeps them above the pictures' top edge across the "
+            "whole width and frames them in the middle of the band above it; corners keeps them "
+            "out of the two pictures only (they may pass between them, the camera moves back "
+            "less often but further); none leaves the framing as without the pictures"
+        ),
+    )
 
 
 class ScoringOptions(_Opts):

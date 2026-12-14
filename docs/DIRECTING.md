@@ -120,6 +120,11 @@ Options worth knowing:
   or `max_range` was too small.
 - `... smaller than 4 px`: the camera is too far for the model's size:
   come closer, or raise the model's `scale`.
+- `... under a cockpit picture T0-T1 s`: with `[overlay.inset]` on, an
+  aircraft the shot frames passes under one of the pictures over the
+  strip. The framing cameras keep off them unless `[overlay.inset] camera
+  = "none"`; for an `orbit` or `chase`, change the bearing or height
+  angle so the opponent stays higher in the picture.
 - `shot N: cut at T during the scoring of ID` / `blend ... during the
   scoring` / `at the win`: move the change before or after the interval.
   "At the win" means within half a second of video of it, counted with
