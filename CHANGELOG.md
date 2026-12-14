@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 ### Added
 
@@ -13,6 +13,8 @@
   `symbols` (lean, full, minimal, none), `cone`, `frame` (glass, line).
 - `Pen.picture`, `Pen.window` and `Pen.rim` in `hud/draw.py`;
   `dcm_to_quat` in `hud/projection.py`.
+- README pictures: `docs/images/duel-inset.jpg`, the one-on-one with the
+  cockpit pictures on.
 
 ## 0.6.1
 
