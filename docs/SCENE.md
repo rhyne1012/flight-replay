@@ -175,6 +175,14 @@ unit = 1.0                     # metres per file unit (0.001 for millimetres)
 scale = 6.0                    # display scale: drawn this many times life size
 # origin = [x, y, z]           # model point at the aircraft position, model axes, metres
 
+# [models.fighter.view]        # the camera of the aircraft's own picture ([overlay.inset])
+# position = [1.9, 0.5, 0.0]   # model axes, metres (default: the origin)
+# pitch = -30                  # degrees up from the nose axis (negative: down)
+# yaw = 0                      # degrees to the right of the nose axis
+# own_model = false            # true: the aircraft's own model stays in its picture
+# symbols = "hud"              # over the picture: hud ([overlay.inset] symbols) | viewfinder | none
+# fov = 120                    # this camera's own horizontal field of view (default: [overlay.inset] fov)
+
 # [[models.fighter.moving]]    # parts of the file that turn with the data (any number)
 # parts = ["wing"]             # the file's part names (`scene check` lists them)
 # pivot = [0.04, 0.0, 0.0]     # a point on the hinge line, model axes, metres
@@ -517,8 +525,10 @@ rows = ["speed", "height", "g", "off_angle"]
 range = true                   # range R and closure VC between the two panels
 second = "auto"                # the other system small under each value: auto | metric | aviation | none
 
-[overlay.inset]                # with the strip only: each aircraft's cockpit view over its panel
+[overlay.inset]                # each aircraft's own view in a small picture
 show = false                   # on: the 3D scene is rendered once more a frame for each picture
+place = "panels"               # panels: over the strip's panels (only with the strip) | corners: the bottom corners, any scene
+width = 480.0                  # a corner picture's width, px at 1080 lines
 aircraft = "both"              # both | first | second (of the pair)
 fov = 80.0                     # horizontal field of view, degrees (16:9: about 51 up and down)
 symbols = "lean"               # lean | full | minimal | none (the onboard video's HUD symbols)
@@ -555,6 +565,25 @@ below), shared with the cones and `scene events`. `[overlay] pair` and
 `[overlay.scoring]` (`half_angle`, `min_range`, `max_range`, `win_time`,
 `source`) are deprecated aliases of `[scoring]`'s keys: they still work, and
 must agree with `[scoring]` and `[cone]` where both are set.
+
+**Mounted views.** The picture of `[overlay.inset]` is taken from the
+aircraft's position along its nose unless its model has a `[models.NAME.view]`
+table: a camera fixed to the model at `position` (model axes), turned `yaw`
+to the right and then `pitch` up from the nose axis. A camera under a wing
+or on a tail boom, looking down and ahead, shows what leaves the aircraft;
+`own_model = true` keeps the aircraft itself in such a picture (it is hidden
+otherwise, as from a cockpit). The symbols over the picture are drawn for
+the camera's attitude, so the horizon stays true; the nose symbol then marks
+the camera's axis, not the nose. For a camera that looks at the ground,
+`symbols = "viewfinder"` in the view table draws a camera's marks instead
+(a bracket in each corner, a centre cross, and a box in its colour round
+each other aircraft in view, also when the aircraft's own model hides it) and `"none"` nothing, for
+that aircraft's picture only. `fov` in the view table gives that camera its own
+field of view, for a wide camera beside a cockpit view. With
+`place = "corners"` the pictures need no strip: they sit in the bottom
+corners of the safe area, `width` wide, for the scoring pair or, without
+one, the scene's first two aircraft (in the order of their ACMI ids), the
+first on the left.
 
 **Cockpit pictures.** Chosen from sample frames and a clip on 2026-12-14.
 With `[overlay.inset] show = true`, a small picture sits just above each

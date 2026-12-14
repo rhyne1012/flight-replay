@@ -39,3 +39,31 @@ def test_dcm_to_quat_inverts_quat_to_dcm():
         q = q if q[0] >= 0 else -q
         back = dcm_to_quat(quat_to_dcm(q))
         assert np.allclose(back, q, atol=1e-9) or np.allclose(back, -q, atol=1e-9)
+
+
+def test_mount_turns_the_camera_from_the_nose_axis():
+    """[models.NAME.view]: yaw to the right, then pitch up, in body axes."""
+    from flight_replay.scene.model import Mount
+
+    assert np.allclose(Mount().rotation(), np.eye(3))
+    down = Mount(pitch=-30.0).rotation()[:, 0]  # the camera's forward axis in body FRD
+    assert np.allclose(down, [np.cos(np.radians(30)), 0.0, np.sin(np.radians(30))])  # z is down
+    left = Mount(yaw=-90.0).rotation()
+    assert np.allclose(left[:, 0], [0.0, -1.0, 0.0]) and np.allclose(left[:, 2], [0.0, 0.0, 1.0])
+    both = Mount(pitch=-90.0, yaw=45.0).rotation()
+    assert np.allclose(both[:, 0], [0.0, 0.0, 1.0])  # straight down whatever the yaw
+
+
+def test_mount_position_is_measured_from_the_origin():
+    pytest.importorskip("trimesh")
+    import dataclasses
+
+    from flight_replay.scene.model import Mount, placeholder_model
+
+    model = placeholder_model(2.0, origin=(0.1, 0.0, 0.0))  # nose +x, up +z
+    assert np.allclose(model.eye(), 0.0)
+    aft_low = dataclasses.replace(model, mount=Mount(np.array([-0.4, 0.2, -0.3])))
+    # 0.5 m behind the origin, 0.2 m to one side, 0.3 m below (body z is down)
+    eye = aft_low.eye(scale=2.0)
+    assert eye[0] == pytest.approx(-1.0) and abs(eye[1]) == pytest.approx(0.4)
+    assert eye[2] == pytest.approx(0.6)
