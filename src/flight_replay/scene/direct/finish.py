@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from flight_replay.scene.camera import Director, Shot, Tracks
-from flight_replay.scene.direct.plan import Fight
+from flight_replay.scene.direct.plan import NEAR_PASS_S, Fight
 from flight_replay.scene.shotcheck import WIN_MARGIN_S, _video_gap, blend_rates
 
 GAP_S = 0.5  # video seconds a blend leaves before the next change and the clip's end
@@ -17,7 +17,7 @@ HOLD_EASE_S = 0.3  # video seconds of slowing to the hold and starting again
 
 def slow_spans(fight: Fight) -> list[tuple[float, float]]:
     """The scoring intervals, merged where their eases would meet."""
-    spans = sorted((a, b) for _, a, b in fight.scoring)
+    spans = sorted((a, b) for _, a, b in fight.scoring if b > a)
     out: list[list[float]] = []
     for a, b in spans:
         if out and a - out[-1][1] < 2 * EASE_S:
@@ -42,13 +42,16 @@ def moments(fight: Fight, slow: float = 1.0, hold: float = 0.0) -> tuple[list[di
 
 def _fits(director: Director, fight: Fight, i: int) -> bool:
     """Shot ``i``'s blend ends well before the next change and the clip's
-    end, and stays off the scoring and the win."""
+    end, and stays off the scoring, the passes and the win."""
     shots = director.shots
+    tm = director.tempo
     a, b = shots[i].start, director.blend_end(i)
     nxt = shots[i + 1].start if i + 1 < len(shots) else fight.end
-    if _video_gap(director, nxt, nxt, b) < GAP_S:
+    if (tm.pace(nxt, "left") - tm.pace(b, "right")) / tm.speed < GAP_S:  # signed: past it fails
         return False
     if any(sa < b and sb > a for _, sa, sb in fight.scoring):
+        return False
+    if any(a - NEAR_PASS_S < p < b + NEAR_PASS_S for p in fight.passes):
         return False
     return not (fight.win is not None and _video_gap(director, a, b, fight.win[1]) <= WIN_MARGIN_S)
 

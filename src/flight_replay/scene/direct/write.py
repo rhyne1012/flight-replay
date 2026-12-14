@@ -87,7 +87,7 @@ def replace_shots(text: str, tables: str, header: str = "") -> str:
 
 
 _TABLE = re.compile(r"^\s*\[\s*([^\[\]]+?)\s*\]\s*(#.*)?$")
-_PATH = re.compile(r'^(\s*)(input|file)(\s*=\s*)"([^"]*)"(.*)$')
+_PATH = re.compile(r"""^(\s*)(input|file)(\s*=\s*)("(?:[^"\\]|\\.)*"|'[^']*')(.*)$""")
 
 
 def rebase(text: str, base: Path) -> str:
@@ -104,12 +104,12 @@ def rebase(text: str, base: Path) -> str:
             table = "[[" + line.strip()
         p = _PATH.match(line)
         if p is not None:
-            indent, key, eq, value, rest = p.groups()
+            indent, key, eq, quoted, rest = p.groups()
+            value = tomllib.loads(f"v = {quoted}")["v"]
             top = key == "input" and table == ""
             model = key == "file" and table.startswith("models.")
             if (top or model) and value and not Path(value).is_absolute():
-                value = str((base / value).resolve())
-                line = f'{indent}{key}{eq}"{value}"{rest}'
+                line = f"{indent}{key}{eq}{_value(str((base / value).resolve()))}{rest}"
         out.append(line)
     return "\n".join(out) + ("\n" if text.endswith("\n") else "")
 

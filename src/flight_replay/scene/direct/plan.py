@@ -134,7 +134,9 @@ class Fight:
         or inside a hold (the flight stands still: a shot starts at a flight
         time)."""
         t = float(self.times[k])
-        if k > 0 and t <= self.times[k - 1]:
+        if k > 0 and t <= self.times[k - 1]:  # inside a hold
+            return True
+        if k + 1 < len(self.times) and self.times[k + 1] <= t:  # a hold's first sample
             return True
         if any(a < t < b for _, a, b in self.scoring):
             return True

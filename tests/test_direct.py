@@ -86,7 +86,8 @@ def test_the_plan_keeps_the_rules(lag):
         starts = [sh.start for sh in p.shots] + [fight.end]
         assert starts[0] == fight.start
         assert min(np.diff(starts)) >= P.PACES[pace][0] - 1e-6 or len(p.shots) == 1
-        assert not any(fight.protected(t) for t in starts[1:-1])
+        ks = [int(np.searchsorted(fight.times, t - 1e-9)) for t in starts[1:-1]]
+        assert not any(fight.protected(k) for k in ks)
         _, _, tell, dizzy = P.PACES[pace]
         alone = min(float((x.cost - tell * x.story + dizzy * x.spin).sum()) for x in looked)
         assert p.cost <= alone + 1e-9
@@ -302,11 +303,15 @@ camera = "fit"
 
 
 def test_paths_are_made_absolute_when_written_elsewhere(tmp_path):
+    import tomllib
+
     from flight_replay.scene.direct.write import check_shot_form, rebase
 
-    text = rebase(MODEL_SCENE, tmp_path)
-    assert f'input = "{tmp_path / "f.acmi"}"' in text
-    assert f'file = "{tmp_path / "plane.glb"}"' in text
+    for scene in (MODEL_SCENE, MODEL_SCENE.replace('"f.acmi"', "'f.acmi'").replace(
+            '"plane.glb"', "'plane.glb'")):  # fmt: skip
+        data = tomllib.loads(rebase(scene, tmp_path))
+        assert data["input"] == str(tmp_path / "f.acmi")
+        assert data["models"]["foo"]["file"] == str(tmp_path / "plane.glb")
     check_shot_form(MODEL_SCENE)
     with pytest.raises(ValueError, match="inline array"):
         check_shot_form('input = "f.acmi"\nshot = [{camera = "fit"}]\n')
@@ -393,3 +398,32 @@ def test_cli_adds_slow_motion_a_hold_and_blends(fights, tmp_path):
     for bad in (["--slow", "0"], ["--slow", "1.5"], ["--blend", "-1"], ["--hold", "-1"]):
         r = CliRunner().invoke(app, ["scene", "direct", str(scene), *bad])
         assert r.exit_code != 0, bad
+
+
+def test_a_blend_never_runs_past_the_next_change_or_through_a_pass(fights, tmp_path):
+    from flight_replay.scene.direct.finish import _fits, slow_spans
+
+    s = _scene(fights, tmp_path, "headon")
+    fight = P.fight_of(s)
+    fit, top = Fit(), Top()
+    long = [Shot(0.0, fit), Shot(2.0, top, blend=4.0, clock="video"), Shot(4.0, fit)]
+    assert not _fits(Director(long, fight.tempo), fight, 1)  # ends 2 s past the next change
+    assert fight.passes
+    p = fight.passes[0]
+    across = [Shot(0.0, fit), Shot(p - 0.5, top, blend=1.0, clock="video")]
+    assert not _fits(Director(across, fight.tempo), fight, 1)
+    from types import SimpleNamespace
+
+    assert slow_spans(SimpleNamespace(scoring=[("A", 8.0, 8.0)])) == []
+
+
+def test_no_shot_starts_on_a_hold_between_samples(fights, tmp_path):
+    """A hold starting between planning samples: no shot starts at it."""
+    scene = fights["write"](tmp_path, "lag", 0, fights["Variant"]())
+    scene.write_text(scene.read_text() + "\n[[hold]]\nat = 2.46\nhold = 2.0\n")
+    s = load_scene(scene, Overrides())
+    for pace in ("normal", "lively"):
+        fight, p = _plan(s, pace)
+        assert all(abs(sh.start - 2.46) > 1e-6 for sh in p.shots)
+        lengths = _video_lengths(fight, p)
+        assert len(p.shots) == 1 or min(lengths) >= P.PACES[pace][0] - 0.11
