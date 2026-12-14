@@ -29,12 +29,20 @@ SIZE = (640, 360)
 SCORING = {"max_range": 150.0, "half_angle": 12.0}
 TITLE = {"text": "Synthetic duel 合成", "subtitle": "two circles · seed 0"}
 
-# The look of 0.5 without the strip: data blocks with their rows, range on the line in metres.
-AS_IN_0_5 = {"label": {"style": "block"}, "strip": {"show": False}, "range_unit": "m"}
+# The look of 0.5 without the strip: data blocks with their rows, range on the line in metres,
+# flat plates and the plain designator square.
+AS_IN_0_5 = {
+    "label": {"style": "block"},
+    "strip": {"show": False},
+    "range_unit": "m",
+    "plate": "flat",
+    "designator": {"style": "square"},
+}
 
 SHOTS = {
-    # The chosen look (2026-12-13): tags with AIM, the bottom strip in kt and ft with m/s and m
-    # under them, history dots, shadow title and clock.
+    # The chosen look (2026-12-13, glass plates and corner brackets 2026-12-14): tags with AIM,
+    # the bottom strip in kt and ft with m/s and m under them, history dots, shadow title and
+    # clock.
     "tag-scoring": (7.2, {"title": TITLE, "scoring": SCORING}),
     "tag-apart": (3.0, {"title": TITLE, "scoring": SCORING}),
     # The look of 0.5: data blocks, plate readout.

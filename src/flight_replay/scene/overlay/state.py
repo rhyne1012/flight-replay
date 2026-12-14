@@ -19,8 +19,9 @@ from flight_replay.scene.overlay.hold import Held, counter
 from flight_replay.scene.overlay.measure import FT_M, KMH_MS, KT_MS, Measures, _interp
 
 RGBA = tuple[int, int, int, int]
-GREEN: RGBA = (40, 200, 90, 255)  # engaged: a little darker than pure green, for white text
-GREEN_TEXT: RGBA = (120, 235, 150, 255)  # green that reads on a dark plate
+# One green, two shades (2026-12-14, with the cone's): the fill and the text on a plate.
+GREEN: RGBA = (0x40, 0xC8, 0x78, 255)  # engaged: rules and fills, as the scoring cone
+GREEN_TEXT: RGBA = (0x80, 0xF0, 0xAE, 255)  # the same green, lighter, for text on a dark plate
 AMBER: RGBA = (255, 190, 0, 255)  # caution, as the HUD's; far yellower and lighter than vermillion
 WHITE: RGBA = (255, 255, 255, 255)
 MINUS = "\u2212"  # the true minus sign

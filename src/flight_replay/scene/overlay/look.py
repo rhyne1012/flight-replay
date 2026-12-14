@@ -21,11 +21,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from flight_replay.hud.draw import Shadow
+from flight_replay.hud.draw import Glass, Shadow
 
 RGBA = tuple[int, int, int, int]
 
 PLATE: RGBA = (11, 15, 20, 128)  # #0B0F14 at 50 %: white text over it keeps >= 5.9:1
+# Frosted glass for the plates (chosen from sample frames on 2026-12-14): what is
+# under a plate blurred, tinted darker than the flat plate, rounded, with a rim;
+# [overlay] plate = "flat" keeps the flat plates.
+GLASS = Glass()
 DIM: RGBA = (205, 212, 220, 255)  # units and secondary text on a plate: white at about 85 %
 SUBTITLE: RGBA = (225, 230, 236, 255)
 OUTLINE: RGBA = (0, 0, 0, 200)
@@ -64,6 +68,7 @@ class BlockLook:
     rule: float = 4.0  # height of the AIM progress rule
     hit_rule: float = 2.0  # height of the HIT progress rule (secondary)
     rule_gap: float = 14.0  # baseline of the state row to its rules
+    glass: Glass | None = GLASS  # frosted plate, where there is a plate; None: the flat plate
 
 
 BLOCK = BlockLook(
@@ -95,6 +100,7 @@ class TagLook:
     nothing is said twice; the values are in the bottom strip."""
 
     plate: RGBA = PLATE
+    glass: Glass | None = GLASS  # frosted plate; None: the flat plate
     tab_font: str = "B612-Bold.ttf"
     tab_cap: float = 30.0
     tab_pad: float = 11.0  # each side of the callsign in its tab
@@ -106,6 +112,7 @@ class TagLook:
     pad_top: float = 14.0
     pad_bottom: float = 15.0
     gap: float = 8.0  # between AIM, its value and "s"
+    win_gap: float = 11.0  # between WIN and the time after it
     rule: float = 2.5
     rule_gap: float = 11.0  # value baseline to the rule
     track: RGBA = (255, 255, 255, 45)  # the rule's empty part
@@ -126,6 +133,7 @@ class StripLook:
     bottom of the safe area. Smaller than the tags: it is read, not watched."""
 
     plate: RGBA = PLATE
+    glass: Glass | None = GLASS  # frosted plate; None: the flat plate
     height: float = 60.0
     tab_w: float = 36.0  # at least: wider for a longer callsign
     tab_pad: float = 9.0  # each side of the callsign in its tab
@@ -183,6 +191,7 @@ class ReadoutLook:
     line: float
     line_outline: float
     dash: tuple[float, float] | None
+    glass: Glass | None = GLASS  # frosted plate, where there is a plate; None: the flat plate
 
 
 READOUT_LOOKS = {
@@ -250,3 +259,6 @@ class TrailLook:
 TRAIL = TrailLook()
 DESIGNATOR_LINE = 1.6
 DESIGNATOR_OUTLINE = 1.4
+DESIGNATOR_ARM = 0.42  # each bracket's arm, a share of the half side
+DESIGNATOR_RADIUS = 6.0  # the brackets' corner radius, px at 1080 lines
+DESIGNATOR_REACH = 0.6  # how much further out (a share of the half side) the brackets start

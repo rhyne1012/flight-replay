@@ -44,7 +44,7 @@ from flight_replay.scene.scoring import in_zone as rule_in_zone
 
 SEGMENTS = 96  # sides of the enclosing shape
 RING_POINTS = 129
-GREEN = "#3fbf6a"  # scoring now: the flight-deck colour for an engaged mode
+GREEN = "#40c878"  # scoring now: the flight-deck colour for an engaged mode (overlay GREEN)
 WIN_WHITE = "#ffffff"
 
 

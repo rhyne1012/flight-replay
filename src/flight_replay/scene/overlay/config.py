@@ -146,6 +146,14 @@ class LabelOptions(_Opts):
             "on the AIM row; amber HIT value while it grows"
         ),
     )
+    win: Literal["word", "box"] = Field(
+        "word",
+        description=(
+            "how a tag shows its win: word says WIN in the AIM value's size, in the green of "
+            "scoring, with the time small after it; box keeps AIM and boxes the time in white, "
+            "as in 0.6"
+        ),
+    )
     bar: Literal["identity", "state"] = Field(
         "identity",
         description=(
@@ -207,10 +215,25 @@ class LineOfSightOptions(_Opts):
 
 
 class DesignatorOptions(_Opts):
-    """A plain square around the aircraft being scored on (the fighter's target designator)."""
+    """A mark around the aircraft being scored on (the fighter's target designator)."""
 
     show: bool = True  # draw it while an aircraft scores
-    pad: float = Field(14.0, ge=0)  # space between the aircraft and the square, px at 1080 lines
+    pad: float = Field(14.0, ge=0)  # space between the aircraft and the mark, px at 1080 lines
+    style: Literal["brackets", "square"] = Field(
+        "brackets",
+        description=(
+            "brackets: four rounded corners, the aircraft clear between them; square: a plain "
+            "square, as in 0.6"
+        ),
+    )
+    lock: float = Field(
+        0.25,
+        ge=0,
+        description=(
+            "the mark closes in on the aircraft over this many seconds of video at normal speed "
+            "when the zone takes it, then holds still (0: it appears in place)"
+        ),
+    )
 
 
 class TrailOptions(_Opts):
@@ -374,6 +397,14 @@ class OverlayConfig(_Opts):
         description="deprecated: [scoring] pair, the ACMI ids of the duel's two aircraft",
     )
     digit_rate: float = Field(4.0, gt=0, le=30)  # most changes of a readout's digits per second
+    plate: Literal["glass", "flat"] = Field(
+        "glass",
+        description=(
+            "the plates of tags, the strip, blocks and the range readout: glass is frosted (what "
+            "is under it blurred, rounded corners, a light rim; coloured tabs with a soft light "
+            "from the top); flat is translucent with square corners, as in 0.6"
+        ),
+    )
     title: TitleOptions = Field(default_factory=TitleOptions)  # [overlay.title]
     clock: ClockOptions = Field(default_factory=ClockOptions)  # [overlay.clock]
     tempo: TempoOptions = Field(default_factory=TempoOptions)  # [overlay.tempo]

@@ -45,9 +45,26 @@ def _color(c: RGBA) -> int:
     return skia.ColorSetARGB(c[3], c[0], c[1], c[2])
 
 
+@dataclass(frozen=True)
+class Glass:
+    """A plate of frosted glass: what is under it blurred, a dark tint over
+    that, a soft light from the top and a thin rim, brighter at the top, with
+    rounded corners. Lengths are px at 1080 lines (``Pen.plate`` scales
+    them); alphas are 0 to 1."""
+
+    tint: RGBA = (11, 15, 20, 140)  # #0B0F14 at 55 %: white text keeps its contrast over sky
+    radius: float = 10.0  # corner radius
+    blur: float = 10.0  # blur of what is under the plate (Gaussian sigma)
+    sheen: float = 0.10  # white at the top edge, fading to none at the bottom
+    rim: float = 1.0  # rim width
+    rim_top: float = 0.38  # rim's white at the top edge
+    rim_bottom: float = 0.10  # and at the bottom edge
+    tab_sheen: float = 0.22  # white at the top of a coloured tab, gone at 60 % of its height
+
+
 @dataclass
 class _Prim:
-    kind: str  # "stroke", "fill", "text", "backing", "image"
+    kind: str  # "stroke", "fill", "text", "backing", "image", "glass", "sheen"
     path: skia.Path | None
     color: RGBA
     width: float
@@ -63,6 +80,8 @@ class _Prim:
     edge: RGBA | None = None  # outline colour (None: the style's)
     cap: str = "round"
     shadow: Shadow | None = None
+    glass: Glass | None = None  # "glass": its look (lengths already scaled)
+    rect: tuple[float, float, float, float] | None = None  # "glass", "sheen": the box
 
 
 class Pen:
@@ -160,6 +179,19 @@ class Pen:
         if closed:
             path.close()
         self._stroke(path, color, width, dash, outline=outline, edge=edge, cap=cap)
+
+    def path(
+        self,
+        path: skia.Path,
+        color: RGBA | None = None,
+        width: float | None = None,
+        *,
+        outline: float | None = None,
+        edge: RGBA | None = None,
+        cap: str = "round",
+    ) -> None:
+        """An outlined stroke along any path (curves included)."""
+        self._stroke(path, color, width, None, outline=outline, edge=edge, cap=cap)
 
     def shape(
         self,
@@ -389,14 +421,69 @@ class Pen:
         path.addCircle(center[0], center[1], radius)
         self.solid(path, color, outline=outline, edge=edge)
 
-    def plate(self, rect: Rect, color: RGBA) -> None:
-        """A flat translucent plate behind a group of marks (square corners)."""
-        self.backing(rect, color)
+    def plate(
+        self, rect: Rect, color: RGBA, glass: Glass | None = None, scale: float = 1.0
+    ) -> None:
+        """A plate behind a group of marks: flat and translucent with square
+        corners, or frosted ``glass`` (its lengths times ``scale``)."""
+        if glass is None:
+            self.backing(rect, color)
+            return
+        k = scale
+        g = Glass(glass.tint, glass.radius * k, glass.blur * k, glass.sheen, glass.rim * k,
+                  glass.rim_top, glass.rim_bottom, glass.tab_sheen)  # fmt: skip
+        self._prims.append(
+            _Prim(
+                "glass",
+                _rounded(rect, g.radius),
+                g.tint,
+                0.0,
+                None,
+                self._clip,
+                outlined=False,
+                glass=g,
+                rect=tuple(rect),
+            )
+        )
+
+    def tab(self, rect: Rect, color: RGBA, plate: Rect, glass: Glass | None = None,
+            scale: float = 1.0) -> None:  # fmt: skip
+        """A coloured tab inside a plate: square on a flat plate; on glass,
+        cut to the plate's rounded corners, with a soft light from the top."""
+        if glass is None:
+            self.fill_rect(rect, color)
+            return
+        path = skia.Path()
+        path.addRect(skia.Rect.MakeLTRB(*rect))
+        path = skia.Op(path, _rounded(plate, glass.radius * scale), skia.PathOp.kIntersect_PathOp)
+        self.solid(path, color, outline=0.0)
+        if glass.tab_sheen > 0:
+            self._prims.append(
+                _Prim(
+                    "sheen",
+                    path,
+                    (255, 255, 255, round(255 * glass.tab_sheen)),
+                    0.0,
+                    None,
+                    self._clip,
+                    outlined=False,
+                    rect=tuple(rect),
+                )
+            )
 
     # --- output -----------------------------------------------------------
 
     def flush(self) -> None:
         prims, self._prims = self._prims, []
+        if not prims:
+            return
+        # Glass first, straight on the canvas: inside a layer its blur would
+        # see the empty layer, not the picture.
+        for p in prims:
+            if p.kind == "glass":
+                with _clipped(self.canvas, p.clip):
+                    _draw_glass(self.canvas, p, self._opacity)
+        prims = [p for p in prims if p.kind != "glass"]
         if not prims:
             return
         if self._opacity < 1.0:
@@ -457,7 +544,14 @@ class Pen:
             if p.kind in ("backing", "image"):
                 continue
             with _clipped(canvas, p.clip):
-                if p.kind == "text":
+                if p.kind == "sheen":
+                    y0, y1 = p.rect[1], p.rect[1] + (p.rect[3] - p.rect[1]) * 0.6
+                    shader = skia.GradientShader.MakeLinear(
+                        [skia.Point(0, y0), skia.Point(0, y1)],
+                        [_color(p.color), _color((*p.color[:3], 0))],
+                    )
+                    canvas.drawPath(p.path, skia.Paint(Shader=shader, AntiAlias=True))
+                elif p.kind == "text":
                     canvas.drawTextBlob(p.blob, p.pos[0], p.pos[1], _fill_paint(p.color))
                 elif p.kind == "solid":
                     canvas.drawPath(p.path, _fill_paint(p.color))
@@ -479,6 +573,50 @@ def _clipped(canvas: skia.Canvas, clip: skia.Rect | skia.Path | None) -> Iterato
         yield
     finally:
         canvas.restore()
+
+
+def _rounded(rect: Rect, radius: float) -> skia.Path:
+    path = skia.Path()
+    path.addRRect(skia.RRect.MakeRectXY(skia.Rect.MakeLTRB(*rect), radius, radius))
+    return path
+
+
+def _draw_glass(canvas: skia.Canvas, p: _Prim, opacity: float) -> None:
+    """Frosted glass in ``p.path``: the canvas under it blurred and tinted,
+    a light from the top, then the rim; all at ``opacity``."""
+    g = p.glass
+    x0, y0, x1, y1 = p.rect
+    r = skia.Rect.MakeLTRB(x0, y0, x1, y1)
+    paint = skia.Paint()
+    paint.setAlphaf(opacity)
+    blur = skia.ImageFilters.Blur(g.blur, g.blur)
+    record = skia.Canvas.SaveLayerRec(r, paint, blur, 0)  # kept alive while the layer is open
+    canvas.save()
+    canvas.clipPath(p.path, doAntiAlias=True)
+    canvas.saveLayer(record)
+    canvas.drawRect(r, _fill_paint(g.tint))
+    if g.sheen > 0:
+        shader = skia.GradientShader.MakeLinear(
+            [skia.Point(0, y0), skia.Point(0, y1)],
+            [skia.Color4f(1, 1, 1, g.sheen), skia.Color4f(1, 1, 1, 0.0)],
+        )
+        canvas.drawRect(r, skia.Paint(Shader=shader))
+    canvas.restore()
+    canvas.restore()
+    if g.rim > 0:
+        inset = r.makeInset(g.rim / 2, g.rim / 2)
+        rim = skia.RRect.MakeRectXY(
+            inset, max(0.0, g.radius - g.rim / 2), max(0.0, g.radius - g.rim / 2)
+        )
+        shader = skia.GradientShader.MakeLinear(
+            [skia.Point(0, y0), skia.Point(0, y1)],
+            [
+                skia.Color4f(1, 1, 1, g.rim_top * opacity),
+                skia.Color4f(1, 1, 1, g.rim_bottom * opacity),
+            ],
+        )
+        canvas.drawRRect(rim, skia.Paint(Shader=shader, Style=skia.Paint.kStroke_Style,
+                                         StrokeWidth=g.rim, AntiAlias=True))  # fmt: skip
 
 
 def _fill_paint(color: RGBA) -> skia.Paint:

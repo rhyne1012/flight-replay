@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The win mark (the open point after 0.6.0): a tag says WIN in the AIM
+  value's size in the green of scoring, with the time small after it, and
+  keeps its width. `[overlay.label] win = "box"` keeps AIM boxed in white.
+- Plates are frosted glass (`[overlay] plate`, default `glass`): what is
+  under them blurred and tinted, rounded corners, a light rim; the coloured
+  tabs are cut to the corners and lit from the top. `plate = "flat"` keeps
+  the flat plates.
+- The designator is four rounded corner brackets that close in on the
+  aircraft as the zone takes it (`[overlay.designator] style`, `lock`);
+  `style = "square"` keeps the square.
+- One green for scoring: #40C878 for rules, fills and the cone, #80F0AE for
+  text on a plate (were three slightly different greens).
+
 ## 0.6.0
 
 ### Added
