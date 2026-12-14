@@ -446,6 +446,41 @@ class Pen:
             )
         )
 
+    def picture(self, rect: Rect, image: np.ndarray, radius: float = 0.0) -> None:
+        """An RGBA picture ((H, W, 4) uint8) drawn into ``rect`` now, over
+        what is queued, with its corners rounded by ``radius``."""
+        self.flush()
+        c = self.canvas
+        c.save()
+        _clip_rounded(c, rect, radius)
+        img = skia.Image.fromarray(np.ascontiguousarray(image), colorType=skia.kRGBA_8888_ColorType)
+        paint = skia.Paint()
+        paint.setAlphaf(self._opacity)
+        sampling = skia.SamplingOptions(skia.FilterMode.kLinear, skia.MipmapMode.kNone)
+        c.drawImageRect(img, skia.Rect.MakeLTRB(*rect), sampling, paint)
+        c.restore()
+
+    @contextmanager
+    def window(self, rect: Rect, radius: float = 0.0) -> Iterator[skia.Canvas]:
+        """Draw inside ``rect``, clipped to it (corners rounded by ``radius``)
+        with its top left corner as the origin: for a whole HUD drawn into a
+        small picture with its own ``Pen``. Gives the canvas."""
+        self.flush()
+        c = self.canvas
+        c.save()
+        _clip_rounded(c, rect, radius)
+        c.translate(rect[0], rect[1])
+        try:
+            yield c
+        finally:
+            c.restore()
+
+    def rim(self, rect: Rect, glass: Glass, scale: float = 1.0) -> None:
+        """The rim of a glass plate alone (round a picture), now."""
+        self.flush()
+        _draw_rim(self.canvas, rect, glass.radius * scale, glass.rim * scale, glass.rim_top,
+                  glass.rim_bottom, self._opacity)  # fmt: skip
+
     def tab(self, rect: Rect, color: RGBA, plate: Rect, glass: Glass | None = None,
             scale: float = 1.0) -> None:  # fmt: skip
         """A coloured tab inside a plate: square on a flat plate; on glass,
@@ -604,19 +639,31 @@ def _draw_glass(canvas: skia.Canvas, p: _Prim, opacity: float) -> None:
     canvas.restore()
     canvas.restore()
     if g.rim > 0:
-        inset = r.makeInset(g.rim / 2, g.rim / 2)
-        rim = skia.RRect.MakeRectXY(
-            inset, max(0.0, g.radius - g.rim / 2), max(0.0, g.radius - g.rim / 2)
-        )
-        shader = skia.GradientShader.MakeLinear(
-            [skia.Point(0, y0), skia.Point(0, y1)],
-            [
-                skia.Color4f(1, 1, 1, g.rim_top * opacity),
-                skia.Color4f(1, 1, 1, g.rim_bottom * opacity),
-            ],
-        )
-        canvas.drawRRect(rim, skia.Paint(Shader=shader, Style=skia.Paint.kStroke_Style,
-                                         StrokeWidth=g.rim, AntiAlias=True))  # fmt: skip
+        _draw_rim(canvas, p.rect, g.radius, g.rim, g.rim_top, g.rim_bottom, opacity)
+
+
+def _draw_rim(canvas: skia.Canvas, rect: Rect, radius: float, width: float, top: float,
+              bottom: float, opacity: float) -> None:  # fmt: skip
+    """A rounded rim ``width`` wide just inside ``rect``, white at ``top``
+    alpha at the top edge fading to ``bottom`` at the bottom edge."""
+    x0, y0, x1, y1 = rect
+    inner = skia.Rect.MakeLTRB(x0, y0, x1, y1).makeInset(width / 2, width / 2)
+    r = max(0.0, radius - width / 2)
+    shader = skia.GradientShader.MakeLinear(
+        [skia.Point(0, y0), skia.Point(0, y1)],
+        [skia.Color4f(1, 1, 1, top * opacity), skia.Color4f(1, 1, 1, bottom * opacity)],
+    )
+    paint = skia.Paint(Shader=shader, Style=skia.Paint.kStroke_Style, StrokeWidth=width,
+                       AntiAlias=True)  # fmt: skip
+    canvas.drawRRect(skia.RRect.MakeRectXY(inner, r, r), paint)
+
+
+def _clip_rounded(canvas: skia.Canvas, rect: Rect, radius: float) -> None:
+    if radius > 0:
+        canvas.clipRRect(skia.RRect.MakeRectXY(skia.Rect.MakeLTRB(*rect), radius, radius),
+                         doAntiAlias=True)  # fmt: skip
+    else:
+        canvas.clipRect(skia.Rect.MakeLTRB(*rect), doAntiAlias=True)
 
 
 def _fill_paint(color: RGBA) -> skia.Paint:

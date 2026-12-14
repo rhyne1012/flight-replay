@@ -1234,6 +1234,75 @@ def test_designator_brackets_close_in_when_the_zone_takes_the_aircraft():
     assert ov._locked(0, 0.0, 0.0) == 1.0
 
 
+def test_insets_sit_over_the_panels_and_labels_keep_off_them():
+    """[overlay.inset]: a 16:9 picture as wide as each panel, just above it;
+    the labels keep off them; one side only with aircraft = "first"; none
+    without the strip or when not shown."""
+    from flight_replay.scene.overlay.look import INSET, SAFE_GAP
+
+    ov = duel_scene(OverlayConfig.model_validate({"inset": {"show": True}}))[1]
+    left, _, right = ov.strip.boxes(ov.safe)
+    boxes = ov.insets.boxes
+    assert [i for i, _, _ in boxes] == list(ov.pair)
+    for (_, b, _), panel in zip(boxes, (left, right), strict=True):
+        assert b[0] == panel[0] and b[2] == panel[2]
+        assert b[3] == pytest.approx(panel[1] - INSET.gap)
+        assert (b[2] - b[0]) / (b[3] - b[1]) == pytest.approx(16 / 9)
+        grown = (b[0] - SAFE_GAP, b[1] - SAFE_GAP, b[2] + SAFE_GAP, b[3] + SAFE_GAP)
+        assert any(np.allclose(k, grown) for k in ov.keepouts)
+    assert boxes[0][2] and not boxes[1][2]
+    b0 = boxes[0][1]
+    assert ov.insets.size(ov.u) == (round((b0[2] - b0[0]) * ov.u), round((b0[3] - b0[1]) * ov.u))
+    one = duel_scene(OverlayConfig.model_validate({"inset": {"show": True, "aircraft": "first"}}))[
+        1
+    ]
+    assert [i for i, _, _ in one.insets.boxes] == [one.pair[0]]
+    assert duel_scene()[1].insets is None
+    off = OverlayConfig.model_validate({"inset": {"show": True}, "strip": {"show": False}})
+    assert duel_scene(off)[1].insets is None
+
+
+def test_insets_draw_the_picture_symbols_edge_and_tab():
+    """Each picture is drawn in its box with the HUD symbols over it (the
+    nose symbol at the centre), the rim or a line in the aircraft's colour,
+    and the callsign's tab in its top corner on the aircraft's side."""
+    import skia
+
+    from flight_replay.hud.draw import Pen
+    from flight_replay.scene.cockpit import CockpitPicture
+    from flight_replay.scene.overlay.look import INSET
+
+    def frame_with(options):
+        ov = duel_scene(OverlayConfig.model_validate({"inset": {"show": True, **options}}))[1]
+        w, h = ov.insets.size(ov.u)
+        grey = np.full((h, w, 4), (90, 90, 90, 255), np.uint8)
+        pic = CockpitPicture(grey, np.eye(3), np.array([20.0, 0.0, 0.0]))
+        frame = np.zeros((ov.size[1], ov.size[0], 4), np.uint8)
+        pen = Pen(skia.Surface(frame).getCanvas(), ov.style)
+        ov.insets.draw(pen, ov.u, {i: pic for i in ov.insets.aircraft},
+                       {0: "A", 1: "B"}, {0: BLUE, 1: (213, 94, 0, 255)})  # fmt: skip
+        pen.flush()
+        return ov, frame[..., :3].astype(int)
+
+    ov, rgb = frame_with({"symbols": "none"})
+    u = ov.u
+    (_, b, _), (_, b2, _) = ov.insets.boxes
+    x0, y0, x1, y1 = (round(v * u) for v in b)
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    ty = round(0.8 * INSET.tab_height * u)  # low in the tab: under its light
+    assert tuple(rgb[cy, cx]) == (90, 90, 90)  # the picture
+    assert tuple(rgb[y0 + ty, x0 + 3]) == BLUE[:3]  # the tab, top left on the left
+    bx1 = round(b2[2] * u)
+    assert tuple(rgb[round(b2[1] * u) + ty, bx1 - 4]) == (213, 94, 0)  # top right on the right
+    assert rgb[int(b[1] * u), int(b[0] * u)].sum() == 0  # rounded corner
+    assert rgb[y0, cx].sum() > 3 * 90  # the rim, lighter than the picture
+    _, with_symbols = frame_with({})
+    near = (slice(cy - 4, cy + 5), slice(cx - 4, cx + 5))
+    assert with_symbols[near].max() - rgb[near].max() > 60  # the nose symbol at the centre
+    _, line = frame_with({"symbols": "none", "frame": "line"})
+    assert tuple(line[cy, x0]) == BLUE[:3]  # the edge in the aircraft's colour
+
+
 def test_tempo_captions_and_tape_sit_above_the_strip():
     from flight_replay.scene.tempo import Tempo, TimeMap
 

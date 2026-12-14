@@ -45,6 +45,9 @@ SHOTS = {
     # clock.
     "tag-scoring": (7.2, {"title": TITLE, "scoring": SCORING}),
     "tag-apart": (3.0, {"title": TITLE, "scoring": SCORING}),
+    # The cockpit pictures over the strip's panels (2026-12-14): 80 degrees, lean symbols, the
+    # own cone as a ring round the nose, glass edge.
+    "tag-insets": (7.2, {"title": TITLE, "scoring": SCORING, "inset": {"show": True}}),
     # The look of 0.5: data blocks, plate readout.
     "block-scoring": (7.2, {"title": TITLE, "scoring": SCORING, **AS_IN_0_5}),
     "block-apart": (3.0, {"title": TITLE, "scoring": SCORING, **AS_IN_0_5}),
@@ -127,6 +130,23 @@ def test_frame_equals_the_clip_frame(gpu):
         renderer2, overlay2 = scene(options)
         single = render_frame(renderer2, float(times[k]), overlay2)
         assert np.array_equal(single, clip[k])
+
+
+def test_cockpit_pictures_reuse_their_pass_and_hide_the_own_aircraft(gpu):
+    """The cockpit pictures are made by one pass kept for the whole clip, of
+    the inset's size; the aircraft's own model is hidden only while its
+    picture is made."""
+    from flight_replay.scene.clip import cockpit_pictures, render_frame
+
+    renderer, overlay = scene({"title": TITLE, "scoring": SCORING, "inset": {"show": True}})
+    render_frame(renderer, 7.0, overlay)
+    first = renderer._cockpit
+    pictures = cockpit_pictures(renderer, overlay, 7.1)
+    assert renderer._cockpit is first and set(pictures) == {0, 1}
+    w, h = overlay.insets.size(overlay.u)
+    for pic in pictures.values():
+        assert pic.image.shape == (h, w, 4) and pic.image[..., :3].std() > 5
+    assert all(ac._mesh.visible for ac in renderer.aircraft)
 
 
 def test_no_costly_objects_made_per_frame(gpu, monkeypatch):

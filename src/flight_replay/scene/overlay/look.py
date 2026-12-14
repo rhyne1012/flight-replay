@@ -258,6 +258,26 @@ class TrailLook:
 
 TRAIL = TrailLook()
 DESIGNATOR_LINE = 1.6
+
+
+@dataclass(frozen=True)
+class InsetLook:
+    """The cockpit pictures over the strip's panels (``[overlay.inset]``);
+    lengths in px at 1080 lines."""
+
+    gap: float = 12.0  # between a picture and the panel under it
+    aspect: float = 16 / 9  # the picture's width / height (as wide as the panel)
+    tab_height: float = 30.0  # the callsign's tab in the picture's top corner
+    tab_pad: float = 9.0  # each side of the callsign in its tab
+    tab_font: str = "B612-Bold.ttf"
+    tab_cap: float = 15.0
+    symbols: float = 0.6  # the HUD symbols' size: as the HUD's on a frame this share of 1080 lines
+    line: float = 2.5  # the edge of frame = "line"
+    glass: Glass | None = GLASS  # rounded corners and rim; None: square corners (flat plates)
+
+
+INSET = InsetLook()
+
 DESIGNATOR_OUTLINE = 1.4
 DESIGNATOR_ARM = 0.42  # each bracket's arm, a share of the half side
 DESIGNATOR_RADIUS = 6.0  # the brackets' corner radius, px at 1080 lines

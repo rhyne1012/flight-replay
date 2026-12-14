@@ -574,6 +574,14 @@ overlay's elements are options of the scene file's `[overlay]` table, each
 with a `show` switch and, where variants were studied, a `style`; the
 variants not chosen stay available (SCENE.md, "Overlay").
 
+The cockpit pictures over the strip (`[overlay.inset]`) are the two halves
+meeting: `scene/cockpit.py` renders each aircraft's view along its nose axis
+with a second small target that shares the scene (its own model and shadow
+hidden), right after the main frame; `scene/overlay/inset.py` draws it into
+the frame and puts the HUD's own elements (`hud/elements/`, a `Hud` with the
+picture's camera) over it through `Pen.window`, so the symbols are the
+onboard video's.
+
 ## 12. Later
 
 - **Transparent layer.** The HUD alone, for a video editor.

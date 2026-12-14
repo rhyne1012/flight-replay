@@ -272,6 +272,35 @@ class StripOptions(_Opts):
     )
 
 
+class InsetOptions(_Opts):
+    """A small picture above each aircraft's panel of the strip, as wide as the
+    panel (16:9): the view from its cockpit, the centre on the aircraft's nose
+    axis, with a few HUD symbols over it. Only with the strip (a duel of two)."""
+
+    show: bool = False  # draw the pictures (each renders the 3D scene once more a frame)
+    aircraft: Literal["both", "first", "second"] = Field(
+        "both",
+        description="whose cockpit: both, or only the first or the second of the pair (the "
+        "first's picture is on the left, over its panel)",
+    )
+    fov: float = Field(80.0, ge=20, le=120)  # horizontal field of view, degrees
+    symbols: Literal["lean", "full", "minimal", "none"] = Field(
+        "lean",
+        description=(
+            "the HUD over the picture, from the HUD of the onboard video: lean is the horizon, "
+            "pitch bars every 10 degrees labelled at 20, the flight path marker and the nose "
+            "symbol; full labels every bar and adds the roll scale; minimal is the horizon, "
+            "flight path marker and nose symbol; none draws no symbols"
+        ),
+    )
+    cone: bool = True  # the aircraft's own scoring cone, seen from inside as a ring round the nose
+    frame: Literal["glass", "line"] = Field(
+        "glass",
+        description="the picture's edge: glass is a light rim as the glass plates have (with "
+        '[overlay] plate = "glass"); line is a line in the aircraft\'s colour',
+    )
+
+
 class ScoringOptions(_Opts):
     """Deprecated: the scene file's top-level [scoring] table. These keys still
     work there as aliases (they must agree with [scoring] and [cone]); an
@@ -416,6 +445,7 @@ class OverlayConfig(_Opts):
     designator: DesignatorOptions = Field(default_factory=DesignatorOptions)  # [overlay.designator]
     trail: TrailOptions = Field(default_factory=TrailOptions)  # [overlay.trail]
     strip: StripOptions = Field(default_factory=StripOptions)  # [overlay.strip]
+    inset: InsetOptions = Field(default_factory=InsetOptions)  # [overlay.inset]
     scoring: ScoringOptions = Field(default_factory=ScoringOptions)  # deprecated: [scoring]
     placement: PlacementOptions = Field(default_factory=PlacementOptions)  # [overlay.placement]
 
@@ -441,6 +471,7 @@ SECTIONS = {
     "overlay.designator": DesignatorOptions,
     "overlay.trail": TrailOptions,
     "overlay.strip": StripOptions,
+    "overlay.inset": InsetOptions,
     "overlay.scoring": ScoringOptions,
     "overlay.placement": PlacementOptions,
     "overlay.tempo": TempoOptions,

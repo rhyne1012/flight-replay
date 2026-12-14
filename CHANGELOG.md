@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Cockpit pictures over the strip (`[overlay.inset]`, off by default): each
+  aircraft's view along its nose axis, rendered from the 3D scene without
+  its own model, above its panel, with the onboard video's HUD symbols
+  (horizon, pitch bars, flight path marker, nose symbol) and its own
+  scoring cone as a ring round the nose; 80 degrees across, glass edge and
+  a callsign tab. Labels keep off them. Options: `aircraft`, `fov`,
+  `symbols` (lean, full, minimal, none), `cone`, `frame` (glass, line).
+- `Pen.picture`, `Pen.window` and `Pen.rim` in `hud/draw.py`;
+  `dcm_to_quat` in `hud/projection.py`.
+
 ## 0.6.1
 
 ### Changed
