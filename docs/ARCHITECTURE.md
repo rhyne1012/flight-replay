@@ -586,6 +586,13 @@ pictures' rectangles in device units (`Overlay.camera_keepout`, a
 `camera.Keepout` on the `Tracks`), before any view is asked for; the
 framing modes, `keep_in_view` and `scene check` read it there.
 
+Automatic direction (`scene/direct/`) sits on the same cameras: `measure`
+projects both aircraft through any series of views and reports what a
+viewer sees, independent of what each camera mode frames; `plan` evaluates
+candidate cameras once at planning samples and finds the cheapest series of
+cuts by dynamic programming; `write` puts the shots into a scene file.
+Nothing in rendering depends on it.
+
 ## 12. Later
 
 - **Transparent layer.** The HUD alone, for a video editor.

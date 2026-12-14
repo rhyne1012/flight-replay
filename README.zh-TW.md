@@ -196,6 +196,7 @@ flight-replay scene clip --scene fleet.toml -o fleet.mp4
 ```bash
 flight-replay scene events fight.acmi            # 時長、計分、勝方、交會、誰在誰後方
 flight-replay scene check duel.toml              # 將輸出之內容與警告；不需 GPU
+flight-replay scene direct duel.toml -o d.toml   # 依可量測之規則選擇鏡頭（切換），作為起點
 flight-replay scene preview --scene duel.toml -o sheet.png --at 7.2,12.9   # 供檢視之縮圖總覽
 flight-replay scene cameras                      # 所有攝影機及其選項
 flight-replay scene overlay                      # 所有疊加層表格及選項
