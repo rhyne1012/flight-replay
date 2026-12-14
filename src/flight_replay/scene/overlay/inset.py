@@ -49,6 +49,24 @@ def corner_panels(safe: Rect, width: float, gap: float) -> tuple[Rect, Rect]:
     return (x0, y1 + gap, x0 + width, y1 + gap), (x1 - width, y1 + gap, x1, y1 + gap)
 
 
+def viewfinder(pen: Pen, rect: Rect, width: float) -> None:
+    """A camera's marks over a picture: a bracket in each corner and a
+    cross with an open middle at the centre."""
+    x0, y0, x1, y1 = rect
+    h = y1 - y0
+    inset, arm, gap = 0.09 * h, 0.11 * h, 0.035 * h
+    for cx, sx in ((x0 + inset, 1.0), (x1 - inset, -1.0)):
+        for cy, sy in ((y0 + inset, 1.0), (y1 - inset, -1.0)):
+            pen.polyline([(cx + sx * arm, cy), (cx, cy), (cx, cy + sy * arm)], width=width)
+    mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        pen.line(
+            (mx + dx * gap, my + dy * gap),
+            (mx + dx * (gap + arm), my + dy * (gap + arm)),
+            width=width,
+        )
+
+
 class CockpitInsets:
     """Where the pictures go and how they are drawn. ``panels`` are the
     strip's left and right panel boxes (ref px), ``pair`` the aircraft in
@@ -113,7 +131,9 @@ class CockpitInsets:
                 continue
             x0, y0, x1, y1 = rect = tuple(v * u for v in box)
             pen.picture(rect, pic.image, radius)
-            if self.symbols != "none":
+            if pic.symbols == "viewfinder":
+                viewfinder(pen, rect, lk.line * u)
+            elif pic.symbols == "hud" and self.symbols != "none":
                 r, v = pic.rotation, pic.velocity
                 state = FlightState(0.0, {
                     "attitude.q": dcm_to_quat(r), "vel.n": float(v[0]), "vel.e": float(v[1]),

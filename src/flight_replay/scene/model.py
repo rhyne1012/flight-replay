@@ -68,12 +68,15 @@ class Mount:
     (``scene/cockpit.py``): at ``position`` (model axes, metres; None: the
     model's origin), turned from the nose axis by ``yaw`` to the right and
     then ``pitch`` up, degrees. ``own_model`` keeps the aircraft's own model
-    in the picture, for a camera outside it (under a wing, on a tail boom)."""
+    in the picture, for a camera outside it (under a wing, on a tail boom).
+    ``symbols`` is what is drawn over the picture: the HUD symbols the
+    overlay chose, a camera's viewfinder marks, or nothing."""
 
     position: np.ndarray | None = None
     pitch: float = 0.0
     yaw: float = 0.0
     own_model: bool = False
+    symbols: str = "hud"  # hud | viewfinder | none
 
     def rotation(self) -> np.ndarray:
         """Camera axes (forward, right, down) to body FRD."""

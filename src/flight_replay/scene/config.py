@@ -317,6 +317,11 @@ class ViewMount(_Table):
     pitch: float = Field(0.0, ge=-90, le=90)  # degrees up from the nose axis (negative: down)
     yaw: float = Field(0.0, ge=-180, le=180)  # degrees to the right of the nose axis
     own_model: bool = False  # keep the aircraft's own model in its picture (a camera outside it)
+    symbols: Literal["hud", "viewfinder", "none"] = Field(
+        "hud",
+        description="over the picture: hud is what [overlay.inset] symbols chooses; viewfinder is "
+        "corner marks and a centre cross, for a camera that looks at the ground; none",
+    )
 
 
 class ModelConfig(_Table):
@@ -340,7 +345,7 @@ class ModelConfig(_Table):
             return None
         v = self.view
         position = None if v.position is None else np.array(v.position)
-        return Mount(position, v.pitch, v.yaw, v.own_model)
+        return Mount(position, v.pitch, v.yaw, v.own_model, v.symbols)
 
     def joints(self):
         """The moving parts as the model loader takes them (pivots in metres)."""

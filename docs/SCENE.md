@@ -180,6 +180,7 @@ scale = 6.0                    # display scale: drawn this many times life size
 # pitch = -30                  # degrees up from the nose axis (negative: down)
 # yaw = 0                      # degrees to the right of the nose axis
 # own_model = false            # true: the aircraft's own model stays in its picture
+# symbols = "hud"              # over the picture: hud ([overlay.inset] symbols) | viewfinder | none
 
 # [[models.fighter.moving]]    # parts of the file that turn with the data (any number)
 # parts = ["wing"]             # the file's part names (`scene check` lists them)
@@ -572,7 +573,10 @@ or on a tail boom, looking down and ahead, shows what leaves the aircraft;
 `own_model = true` keeps the aircraft itself in such a picture (it is hidden
 otherwise, as from a cockpit). The symbols over the picture are drawn for
 the camera's attitude, so the horizon stays true; the nose symbol then marks
-the camera's axis, not the nose (`symbols = "none"` leaves them out). With
+the camera's axis, not the nose. For a camera that looks at the ground,
+`symbols = "viewfinder"` in the view table draws a camera's marks instead
+(a bracket in each corner and a centre cross) and `"none"` nothing, for
+that aircraft's picture only. With
 `place = "corners"` the pictures need no strip: they sit in the bottom
 corners of the safe area, `width` wide, for the scoring pair or, without
 one, the scene's first two aircraft (in the order of their ACMI ids), the

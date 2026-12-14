@@ -33,6 +33,7 @@ class CockpitPicture:
     image: np.ndarray  # (H, W, 4) uint8 RGBA
     rotation: np.ndarray  # body to NED (3, 3)
     velocity: np.ndarray  # NED, m/s (3,)
+    symbols: str = "hud"  # what is drawn over it: hud | viewfinder | none (the mount's)
 
 
 def vertical_fov(hfov_deg: float, aspect: float) -> float:
@@ -114,4 +115,5 @@ class CockpitPass:
         velocity = (ahead[0] - behind[0]) / (2 * dt)
         if not np.isfinite(velocity).all():
             velocity = np.zeros(3)
-        return CockpitPicture(image, np.array(looking), velocity)
+        symbols = "hud" if mount is None else mount.symbols
+        return CockpitPicture(image, np.array(looking), velocity, symbols)

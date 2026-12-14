@@ -1382,3 +1382,25 @@ def test_insets_sit_in_the_bottom_corners_without_the_strip():
     with_strip = duel_scene(asked)[1]
     assert with_strip.strip is not None
     assert with_strip.insets.boxes[0][1][3] == pytest.approx(with_strip.safe[3])
+
+
+def test_viewfinder_marks_stay_inside_the_picture():
+    """[models.NAME.view] symbols = "viewfinder": four corner brackets and a
+    cross of four strokes, all inside the picture."""
+    from flight_replay.scene.overlay.inset import viewfinder
+
+    class Recorder:
+        def __init__(self):
+            self.lines = []
+
+        def polyline(self, points, **_):
+            self.lines.append(list(points))
+
+        def line(self, p0, p1, **_):
+            self.lines.append([p0, p1])
+
+    pen = Recorder()
+    viewfinder(pen, (100.0, 50.0, 580.0, 320.0), 2.0)
+    assert len(pen.lines) == 8
+    for x, y in (p for line in pen.lines for p in line):
+        assert 100.0 < x < 580.0 and 50.0 < y < 320.0

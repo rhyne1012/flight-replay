@@ -15,7 +15,8 @@
 - A camera mounted on the model for the aircraft's own picture
   (`[models.NAME.view]`: `position`, `pitch`, `yaw`, `own_model`): under a
   wing or on a tail boom looking down and ahead, with the aircraft itself in
-  the picture if asked.
+  the picture if asked; `symbols = "viewfinder"` draws a camera's marks
+  over that picture instead of the HUD symbols, `"none"` nothing.
 - `[overlay.inset] place = "corners"` (with `width`): the pictures in the
   bottom corners of the safe area, in any scene, without the strip. The
   default `panels` is as before.

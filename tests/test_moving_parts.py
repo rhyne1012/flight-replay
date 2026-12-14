@@ -185,6 +185,9 @@ def test_view_mount_table(tmp_path):
     mount = _scene(tmp_path, text).load_models()["m"].mount
     assert np.allclose(mount.position, [0.5, 0.0, -0.2])
     assert (mount.pitch, mount.yaw, mount.own_model) == (-30.0, 0.0, True)
+    assert mount.symbols == "hud"
+    marked = text.replace("own_model = true", 'own_model = true\nsymbols = "viewfinder"')
+    assert _scene(tmp_path, marked).load_models()["m"].mount.symbols == "viewfinder"
     assert _scene(tmp_path).load_models()["m"].mount is None
     with pytest.raises(SceneError, match=r"models\.m\.view\.pitch"):
         _scene(tmp_path, text.replace("pitch = -30", "pitch = -120"))
