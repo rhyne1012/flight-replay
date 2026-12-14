@@ -16,6 +16,10 @@ input = "duel.acmi"
 size = "320x180"
 fps = 10
 
+[[aircraft]]
+object = "103"
+show = false
+
 [[shot]]
 camera = "fit"
 aircraft = ["101", "102"]
@@ -84,11 +88,66 @@ camera = "fit"
 """
 
 
+SLOW = """
+[[tempo]]
+from = 0.5
+to = 1.5
+rate = 0.25
+ease = 0.2
+"""
+
+
 def test_a_shot_swaps_the_large_picture(tmp_path):
-    s = _scene(tmp_path, "\n[overlay.inset]\nshow = true\n", SWAP.format(blend=""))
-    lay = s.layout()
-    assert [lay.cockpit_at(s.tempo.pace(t)) for t in (1.0, 3.0, 5.0)] == [False, True, False]
+    """By flight time, not pace: with slow motion before the swap the pace
+    at 1.9 s of flight is past 2."""
+    s = _scene(tmp_path, "\n[overlay.inset]\nshow = true\n" + SLOW, SWAP.format(blend=""))
+    lay, tm = s.layout(), s.tempo
+    assert tm.pace(1.9) > 2.5
+    assert [lay.cockpit_at(tm.pace(t)) for t in (1.0, 1.9, 2.0, 3.0, 5.0)] == [
+        False, False, True, True, False]  # fmt: skip
     assert "main cockpit" in s.describe_shot(1)
+    ov = s.overlay(None)  # the overlay reads the same layout
+    assert ov.layout.cockpit_at(tm.pace(3.0)) and not ov.layout.cockpit_at(tm.pace(1.9))
+
+
+def test_the_cockpit_view_depends_on_the_time_alone(tmp_path):
+    """Past the end of its data the cockpit holds its last pose, whatever
+    was asked before (frames may be rendered in any order); the velocity
+    there is one-sided, not missing."""
+    pytest.importorskip("trimesh")
+    from flight_replay.scene.layout import main_view, pose_at
+
+    s = _scene(tmp_path, '\n[overlay.inset]\nshow = true\nmain = "cockpit"\n')
+    tracks, lay = s.tracks(), s.layout()
+    view = main_view(lay, s.director(), tracks, s.size)
+    end = s.tempo.pace(10.0)
+    late = view(end + 2.0)
+    view(s.tempo.pace(3.0))
+    assert np.allclose(view(end + 2.0).eye, late.eye) and np.allclose(late.eye, view(end).eye)
+    _, rot, vel = pose_at(tracks, lay.whose, 10.0)
+    assert np.isfinite(rot).all() and np.isfinite(vel).all() and np.linalg.norm(vel) > 1.0
+
+
+def test_the_overlay_with_the_cockpit_large(tmp_path):
+    """No trail of its own over the cockpit; the HUD reads the strip's
+    speed and height and the nose's heading."""
+    pytest.importorskip("trimesh")
+    s = _scene(tmp_path, '\n[overlay.inset]\nshow = true\nmain = "cockpit"\n')
+    ov = s.overlay(None)
+    whose = ov.layout.whose
+    t = 5.0
+    p = s.tempo.pace(t)
+    keys = [mb.key for mb, *_ in ov.prepare(p).trails]
+    assert ov.members[whose].key not in keys and len(keys) == 1
+    got = {}
+    ov.main_symbols.draw = lambda canvas, size, u, rot, vel, values: got.update(values)
+    skia = pytest.importorskip("skia")
+    canvas = skia.Surface(np.zeros((s.size[1], s.size[0], 4), np.uint8)).getCanvas()
+    ov._main_symbols(canvas, t, (0, 0), s.size)
+    m = ov.measures
+    assert got["airspeed.ias"] == pytest.approx(m.at(m.speed[whose], t))
+    assert got["alt.amsl"] == pytest.approx(m.at(m.height[whose], t))
+    assert np.isfinite(got["heading"])
 
 
 @pytest.mark.parametrize(
@@ -97,11 +156,28 @@ def test_a_shot_swaps_the_large_picture(tmp_path):
         ("\n[overlay.inset]\nshow = true\n", "blend = 0.5\n", "which is a cut"),
         ("", "", "needs \\[overlay.inset\\] show = true"),
         ("\n[overlay.inset]\nshow = true\nsplit = true\n", "", "not with .overlay.inset. split"),
+        ('\n[overlay.inset]\nshow = true\naircraft = "second"\n', "", "no small picture"),
     ],
 )
 def test_a_shot_main_that_cannot_be(tmp_path, extra, blend, expected):
     with pytest.raises(ValueError, match=expected):
         _scene(tmp_path, extra, SWAP.format(blend=blend))
+
+
+def test_the_cockpit_large_needs_the_strip(tmp_path):
+    """Without the small pictures (strip off) the overlay refuses a shot's
+    cockpit rather than drawing the outside view's overlay over it."""
+    s = _scene(tmp_path, "\n[overlay.inset]\nshow = true\n[overlay.strip]\nshow = false\n",
+               SWAP.format(blend=""))  # fmt: skip
+    with pytest.raises(ValueError, match="needs the cockpit pictures"):
+        s.overlay(None)
+
+
+def test_without_the_overlay_the_outside_view_stays(tmp_path):
+    """[overlay] show = false (and --no-overlay) leaves the shots' main
+    aside: the outside view throughout."""
+    s = _scene(tmp_path, "\n[overlay]\nshow = false\n", SWAP.format(blend=""))
+    assert s.layout() == Layout()
 
 
 def test_scene_direct_keeps_to_the_outside_view(tmp_path):

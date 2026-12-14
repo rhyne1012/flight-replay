@@ -218,14 +218,14 @@ class Overlay:
 
         if layout is None:
             layout = layout_of(ins, self.pair if self.insets is not None or ins.split else None)
-        elif self.insets is None and not ins.split:  # no pictures: the outside view only
-            layout = layout_of(None, None)
-        self.layout = layout
-        if ins.show and ins.main == "cockpit" and self.insets is None:
+        cockpit = ins.show and (ins.main == "cockpit" or layout.any_cockpit)
+        if cockpit and self.insets is None and not ins.split:
             raise ValueError(
-                "[overlay.inset] main = cockpit needs the cockpit pictures over the strip: a "
-                "duel of two aircraft with [overlay.strip] shown"
+                "the cockpit as the large picture ([overlay.inset] main or a shot's main) needs "
+                "the cockpit pictures over the strip: a duel of two aircraft with "
+                "[overlay.strip] shown"
             )
+        self.layout = layout
         if ins.show and ins.split and not self.layout.split:
             raise ValueError("[overlay.inset] split needs a duel: two aircraft scored as a pair")
         if self.layout.split:  # the cockpit has half the frame: no small pictures
@@ -923,7 +923,9 @@ class Overlay:
         if rbox is not None:
             readout = (self.readouts.range_text(p), self.readouts.closure_text(p))
         contents = {i: self.content(i, t, p) for i in labels} if cfg.label.show else {}
-        trails = self._trail_marks(t, view) if cfg.trail.style in ("dots", "line", "ribbon") else []
+        trails = []
+        if cfg.trail.style in ("dots", "line", "ribbon"):  # not the cockpit's own, seen from it
+            trails = self._trail_marks(t, view, self.layout.hidden(p))
         keys = [*labels, *(["readout"] if rbox is not None else [])]
         alphas = self.alphas(p, keys)
         return Prepared(t, p, labels, rbox, seg, targets, readout, contents, trails, alphas)
@@ -998,9 +1000,12 @@ class Overlay:
         if self.insets is not None and pictures:
             names = {i: mb.callsign for i, mb in enumerate(self.members)}
             colors = {i: rgba(mb.color) for i, mb in enumerate(self.members)}
-            positions = None
-            if self.layout.cockpit_at(p.pace) and self.projector.tracks is not None:
-                positions = self.projector.tracks.positions(list(self.pair), np.array([p.t]))[:, 0]
+            positions = None  # the line of sight in the small outside picture
+            tracks = self.projector.tracks
+            if self.layout.cockpit_at(p.pace) and tracks is not None and cfg.line_of_sight.show:
+                # where each is drawn: NaN outside its data (no line to where it is not)
+                positions = np.stack([tracks.subjects[i].pose(np.array([p.t]))[0][0]
+                                      for i in self.pair])  # fmt: skip
             self.insets.draw(pen, u, pictures, names, colors, positions)
         x0, y0, x1, _ = self.safe
         if cfg.title.show and not self.title.empty:
@@ -1013,13 +1018,14 @@ class Overlay:
         pen.flush()
         return frame
 
-    def _trail_marks(self, t: float, view) -> list:
-        """Each trail at ``t``: (member, length, line px, dots px, dot times)."""
+    def _trail_marks(self, t: float, view, hidden=()) -> list:
+        """Each trail at ``t``: (member, length, line px, dots px, dot times);
+        none for the aircraft ``hidden``."""
         cfg = self.config.trail
         marks = []
         for i, mb in enumerate(self.members):
             length = mb.trail_s if cfg.length is None else cfg.length
-            if length <= 0:
+            if length <= 0 or i in hidden:
                 continue
             # samples at fixed flight times (not relative to t), so the line
             # does not shimmer as it is redrawn frame after frame

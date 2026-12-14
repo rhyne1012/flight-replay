@@ -84,11 +84,21 @@ def layout_of(inset, pair: tuple[int, int] | None, starts=(), mains=(), tempo=No
 
 def pose_at(tracks: Tracks, i: int, t: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Aircraft ``i``'s position (NED), body-to-NED rotation and velocity
-    (NED, m/s, from positions) at flight time ``t``; NaN without data."""
+    (NED, m/s, from positions) at flight time ``t``, held at its first or
+    last sample outside its data, so that the cockpit view depends on the
+    time alone; NaN in a gap of the data. At the ends of the data the
+    velocity is one-sided."""
     s = tracks.subjects[i]
+    t = float(np.clip(t, *s.span))
     dt = VELOCITY_DT_S
     ned, rot = s.pose(np.array([t - dt, t, t + dt]))
-    velocity = (ned[2] - ned[0]) / (2 * dt)
+    ok = np.isfinite(ned).all(axis=1)
+    if ok[0] and ok[2]:
+        velocity = (ned[2] - ned[0]) / (2 * dt)
+    elif ok[1] and (ok[0] or ok[2]):
+        velocity = (ned[2] - ned[1]) / dt if ok[2] else (ned[1] - ned[0]) / dt
+    else:
+        velocity = np.full(3, np.nan)
     return ned[1], rot[1], velocity
 
 
@@ -97,19 +107,15 @@ def main_view(layout: Layout, director, tracks: Tracks, size: tuple[int, int]):
     if not layout.any_cockpit:
         return lambda pace: camera_view(director, pace, tracks, size)
     aspect = size[0] / size[1]
-    held: list[View] = []
 
     def view(pace: float) -> View:
         if not layout.cockpit_at(pace):
             return camera_view(director, pace, tracks, size)
         t = float(director.tempo.flight(pace))
-        ned, rot, _ = pose_at(tracks, layout.whose, t)
+        ned, rot, _ = pose_at(tracks, layout.whose, t)  # held at the ends of its data
         if not (np.isfinite(ned).all() and np.isfinite(rot).all()):
-            # no data: the last cockpit view, or the shot's camera before any
-            return held[-1] if held else camera_view(director, pace, tracks, size)
-        v = cockpit_view(ned, rot, layout.fov, aspect)
-        held[:] = [v]
-        return v
+            return camera_view(director, pace, tracks, size)  # a gap in its data
+        return cockpit_view(ned, rot, layout.fov, aspect)
 
     return view
 

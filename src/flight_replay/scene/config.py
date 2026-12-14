@@ -412,11 +412,19 @@ def _main_problems(config) -> list[str]:
     if not any(s.main is not None for s in config.shot):
         return []
     ov = config.overlay
-    ins = ov.inset if ov is not None and ov.show else None
+    if ov is not None and not ov.show:  # (--no-overlay too): the outside view throughout
+        return []
+    ins = ov.inset if ov is not None else None
     if ins is None or not ins.show:
         return ["shot.main: needs [overlay.inset] show = true (the cockpit pictures)"]
     if ins.split:
         return ["shot.main: not with [overlay.inset] split, which shows both all the time"]
+    if any(s.main == "cockpit" for s in config.shot) and ins.aircraft not in ("both", ins.whose):
+        return [
+            f"shot.main: the cockpit of the {ins.whose} aircraft goes large, but [overlay.inset] "
+            f"aircraft = {ins.aircraft!r} gives it no small picture for the outside view; set "
+            f'aircraft = "both" or "{ins.whose}"'
+        ]
     out = []
     mains = [s.main or ins.main for s in config.shot]
     for i in range(1, len(mains)):

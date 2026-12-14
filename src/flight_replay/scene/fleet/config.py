@@ -435,6 +435,8 @@ class FleetSceneConfig(_Table):
         starts = [s.start for s in self.shot]
         if any(b <= a for a, b in itertools.pairwise(starts)):
             raise ValueError("shot: shots are listed in time order, each later than the last")
+        if any(s.main is not None for s in self.shot):
+            raise ValueError("shot.main: a fleet scene has no cockpit pictures; take main out")
         return self
 
     def model_config_for(self, name: str) -> ModelConfig:

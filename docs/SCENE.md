@@ -592,8 +592,9 @@ layouts are offered with the cockpit pictures shown:
 - `main = "scene"` (the default): the outside view fills the frame, as
   above.
 - `main = "cockpit"`: the cockpit of `whose` fills the frame. Its own model,
-  shadow and trail are left out; its scoring cone stays a ring round the
-  nose. The outside view moves into that aircraft's small picture, with the
+  shadow and trail (3D and 2D) are left out; its scoring cone stays a ring
+  round the nose. Before and after its data the cockpit holds its first or
+  last pose; in a gap in its data the shot's camera shows. The outside view moves into that aircraft's small picture, with the
   tab "3D" and a white line from the aircraft to its opponent where both
   are in it; the shots frame that small picture as they would the frame.
   The opponent's small picture is its cockpit, as before. No line of sight
@@ -616,7 +617,10 @@ A shot may set `main` for itself ("scene" or "cockpit"; omitted: the
 scene's), so the large picture can swap and swap back. Swapping is a cut:
 a shot that changes the large picture must have `blend = 0`, and
 `scene check` refuses it otherwise. It needs the cockpit pictures shown and
-not `split`. `scene check` does not report lost aircraft during a shot with
+not `split`, and the small picture of the aircraft whose cockpit goes
+large (`aircraft = "both"` or `whose`); with the overlay off (`[overlay]
+show = false`, `--no-overlay`) the shots' `main` is left aside and the
+outside view shows throughout. `scene check` does not report lost aircraft during a shot with
 the cockpit large: its camera then frames the small picture. `scene direct`
 plans the outside view only and refuses these layouts.
 
