@@ -886,7 +886,12 @@ class Overlay:
         and ``size``, for the aircraft ``layout.whose`` at flight time ``t``."""
         from flight_replay.scene.layout import pose_at
 
-        _, rot, vel = pose_at(self.projector.tracks, self.layout.whose, t)
+        tracks = self.projector.tracks
+        if self.layout.split:  # the right half is blank outside its data: no HUD there either
+            here, _ = tracks.subjects[self.layout.whose].pose(np.array([t]))
+            if not np.isfinite(here).all():
+                return
+        _, rot, vel = pose_at(tracks, self.layout.whose, t)
         if not (np.isfinite(rot).all() and np.isfinite(vel).all()):
             return
         i, m = self.layout.whose, self.measures

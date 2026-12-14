@@ -147,7 +147,7 @@ def test_the_overlay_with_the_cockpit_large(tmp_path):
     m = ov.measures
     assert got["airspeed.ias"] == pytest.approx(m.at(m.speed[whose], t))
     assert got["alt.amsl"] == pytest.approx(m.at(m.height[whose], t))
-    assert np.isfinite(got["heading"])
+    assert got["heading"] == pytest.approx(np.pi / 2, abs=0.05)  # A flies east
 
 
 @pytest.mark.parametrize(
@@ -171,6 +171,32 @@ def test_the_cockpit_large_needs_the_strip(tmp_path):
                SWAP.format(blend=""))  # fmt: skip
     with pytest.raises(ValueError, match="needs the cockpit pictures"):
         s.overlay(None)
+
+
+def test_split_draws_no_hud_where_the_cockpit_has_no_data(tmp_path):
+    """Split shows the cockpit picture only where the aircraft has data;
+    the HUD over it follows (B's data ends at 10 s)."""
+    pytest.importorskip("trimesh")
+    s = _scene(tmp_path, '\n[overlay.inset]\nshow = true\nsplit = true\nwhose = "second"\n')
+    ov = s.overlay(None)
+    drawn = []
+    ov.main_symbols.draw = lambda *a: drawn.append(a[-1])
+    skia = pytest.importorskip("skia")
+    canvas = skia.Surface(np.zeros((s.size[1], s.size[0], 4), np.uint8)).getCanvas()
+    for t in (3.0, 12.0):
+        ov._main_symbols(canvas, t, (160, 0), (160, 180))
+    assert len(drawn) == 1
+
+
+def test_a_lone_aircraft_cannot_have_the_cockpit_large(tmp_path):
+    from flight_replay.scene.config import load_scene
+
+    write_acmi(tmp_path / "duel.acmi")
+    lone = SCENE.replace('aircraft = ["101", "102"]', 'aircraft = ["101"]')
+    lone += '\n[[aircraft]]\nobject = "102"\nshow = false\n' + SWAP.format(blend="")
+    (tmp_path / "s.toml").write_text(lone + "\n[overlay.inset]\nshow = true\n")
+    with pytest.raises(ValueError, match="needs a duel"):
+        load_scene(tmp_path / "s.toml").layout()
 
 
 def test_without_the_overlay_the_outside_view_stays(tmp_path):

@@ -87,18 +87,15 @@ def pose_at(tracks: Tracks, i: int, t: float) -> tuple[np.ndarray, np.ndarray, n
     (NED, m/s, from positions) at flight time ``t``, held at its first or
     last sample outside its data, so that the cockpit view depends on the
     time alone; NaN in a gap of the data. At the ends of the data the
-    velocity is one-sided."""
+    velocity is one-sided (zero for an aircraft with a single sample)."""
     s = tracks.subjects[i]
     t = float(np.clip(t, *s.span))
     dt = VELOCITY_DT_S
-    ned, rot = s.pose(np.array([t - dt, t, t + dt]))
-    ok = np.isfinite(ned).all(axis=1)
-    if ok[0] and ok[2]:
-        velocity = (ned[2] - ned[0]) / (2 * dt)
-    elif ok[1] and (ok[0] or ok[2]):
-        velocity = (ned[2] - ned[1]) / dt if ok[2] else (ned[1] - ned[0]) / dt
-    else:
-        velocity = np.full(3, np.nan)
+    times = np.clip(np.array([t - dt, t, t + dt]), *s.span)
+    ned, rot = s.pose(times)
+    velocity = np.zeros(3)
+    if times[2] > times[0] and np.isfinite(ned[[0, 2]]).all():
+        velocity = (ned[2] - ned[0]) / (times[2] - times[0])
     return ned[1], rot[1], velocity
 
 

@@ -1024,7 +1024,13 @@ class Scene:
         if ov.inset.main == "scene" and not ov.inset.split and not any(mains):
             return Layout()
         starts = tuple(s.start for s in self.shots)
-        return layout_of(ov.inset, self.scoring().pair, starts, mains, self.tempo)
+        pair = self.scoring().pair
+        if pair is None:
+            raise ValueError(
+                "the cockpit as the large picture or split ([overlay.inset] main, split or a "
+                "shot's main) needs a duel: two aircraft scored as a pair"
+            )
+        return layout_of(ov.inset, pair, starts, mains, self.tempo)
 
     def renderer(self, supersample: float = 2.0) -> SceneRenderer:
         """The 3D renderer. With an overlay that draws its own 2D trails, the
