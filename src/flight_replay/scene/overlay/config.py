@@ -313,6 +313,12 @@ class InsetOptions(_Opts):
         description="with main = cockpit: whose cockpit fills the frame, the first or the "
         "second of the pair (its panel is on the left or the right)",
     )
+    split: bool = Field(
+        False,
+        description="side by side, half each: the outside view on the left, the cockpit of "
+        "whose on the right with the HUD symbols (main_symbols), the strip across both; no "
+        "small pictures",
+    )
     main_symbols: Literal["full", "lean", "minimal", "none"] = Field(
         "full",
         description="with main = cockpit: the HUD symbols over the large cockpit picture, "
@@ -331,6 +337,11 @@ class InsetOptions(_Opts):
 
     @model_validator(mode="after")
     def _whose(self):
+        if self.split and self.main == "cockpit":
+            raise ValueError(
+                "split already shows the outside view and the cockpit half each: leave main "
+                "as scene"
+            )
         if self.main == "cockpit" and self.aircraft not in ("both", self.whose):
             raise ValueError(
                 f"main = cockpit shows the outside view over the {self.whose} aircraft's "

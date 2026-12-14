@@ -35,6 +35,15 @@ class Layout:
     def cockpit(self) -> bool:
         return self.main == "cockpit" and self.whose is not None
 
+    @property
+    def split(self) -> bool:
+        return self.main == "split" and self.whose is not None
+
+    def picture_size(self, size: tuple[int, int]) -> tuple[int, int]:
+        """The outside view's size in a frame of ``size``: the left half
+        when split, else the whole frame."""
+        return (size[0] // 2, size[1]) if self.split else size
+
     def hidden(self, pace: float) -> tuple[int, ...]:
         """Aircraft left out of the main picture at ``pace``: the one whose
         cockpit it is (its own model would fill the view)."""
@@ -44,9 +53,14 @@ class Layout:
 def layout_of(inset, pair: tuple[int, int] | None) -> Layout:
     """The layout of ``[overlay.inset]`` options for the duel ``pair``
     (aircraft indices); the outside view when there is no duel or no inset."""
-    if inset is None or not inset.show or pair is None or inset.main == "scene":
+    if inset is None or not inset.show or pair is None:
         return Layout()
-    return Layout("cockpit", pair[0 if inset.whose == "first" else 1], inset.fov, inset.cone)
+    whose = pair[0 if inset.whose == "first" else 1]
+    if inset.split:
+        return Layout("split", whose, inset.fov, inset.cone)
+    if inset.main == "scene":
+        return Layout()
+    return Layout("cockpit", whose, inset.fov, inset.cone)
 
 
 def pose_at(tracks: Tracks, i: int, t: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

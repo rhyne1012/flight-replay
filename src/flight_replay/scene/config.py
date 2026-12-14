@@ -980,7 +980,7 @@ class Scene:
         from flight_replay.scene.layout import Layout, layout_of
 
         ov = self.overlay_config
-        if ov is None or not ov.inset.show or ov.inset.main == "scene":
+        if ov is None or not ov.inset.show or (ov.inset.main == "scene" and not ov.inset.split):
             return Layout()
         return layout_of(ov.inset, self.scoring().pair)
 
@@ -995,8 +995,9 @@ class Scene:
             for ac in aircraft:
                 ac.trail_s = 0.0
         env = self.config.environment
+        layout = self.layout()
         renderer = SceneRenderer(
-            aircraft, self.origin, self.size, self.palette, self.director(),
+            aircraft, self.origin, layout.picture_size(self.size), self.palette, self.director(),
             supersample=supersample,
             sun_azimuth=env.sun_azimuth, sun_elevation=env.sun_elevation,
             shadow_strength=env.shadow, shadow_softness=env.shadow_softness,
@@ -1009,9 +1010,8 @@ class Scene:
             scoring = self.scoring()
             attach_cones(renderer, cone.look, ConeGeometry.from_rule(scoring.rule),
                          state=cone.state, scoring=scoring)  # fmt: skip
-        layout = self.layout()
-        if layout.cockpit:
-            renderer.set_layout(layout)
+        if layout.cockpit or layout.split:
+            renderer.set_layout(layout, self.size)
         return renderer
 
     def projector(self) -> Projector:
@@ -1022,11 +1022,13 @@ class Scene:
         from flight_replay.scene.screen import Projector
 
         aircraft = self.build_aircraft()
+        layout = self.layout()
+        size = layout.picture_size(self.size)  # the outside view's (half when split)
         tracks = Tracks([ac.subject(self.origin, str(i)) for i, ac in enumerate(aircraft)],
-                        self.size[0] / self.size[1])  # fmt: skip
+                        size[0] / size[1])  # fmt: skip
         director = self.director()
-        projector = Projector(aircraft, self.origin, self.size,
-                              main_view(self.layout(), director, tracks, self.size),
+        projector = Projector(aircraft, self.origin, size,
+                              main_view(layout, director, tracks, size),
                               tracks.keys)  # fmt: skip
         projector.tracks = tracks
         return projector
@@ -1048,7 +1050,7 @@ class Scene:
         cuts = [s.start for s in self.shots[1:] if s.blend <= 0]
         try:
             overlay = Overlay(ov, members, projector, flights, self.file.duration, cuts,
-                              self.tempo, self.scoring())  # fmt: skip
+                              self.tempo, self.scoring(), frame_size=self.size)  # fmt: skip
         except ValueError as e:
             raise SceneError(str(e)) from None
         if projector.tracks is not None:  # the cameras keep off the cockpit pictures

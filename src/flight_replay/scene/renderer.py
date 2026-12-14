@@ -205,21 +205,34 @@ class SceneRenderer:
         self.layout = Layout()  # the outside view is the main picture
         self._main_view = None
         self.main_hidden: tuple[int, ...] = ()  # aircraft left out of the last main frame
+        self.frame_size = tuple(size)  # the frame's (wider than size when split)
+        self._pace = None  # the pace of the frame last submitted
 
-    def set_layout(self, layout) -> None:
-        """Make ``layout`` (``scene/layout.py``) the main picture's: the
-        cockpit view of ``layout.whose`` instead of the shot's camera."""
+    def set_layout(self, layout, frame_size: tuple[int, int] | None = None) -> None:
+        """Make ``layout`` (``scene/layout.py``) the frame's: the cockpit view
+        of ``layout.whose`` instead of the shot's camera, or (split) this
+        renderer's picture as the left half of a frame of ``frame_size`` and
+        that cockpit as the right half."""
         from flight_replay.scene.layout import main_view
 
         self.layout = layout
         self._main_view = main_view(layout, self.director, self.tracks, self.size)
         self._last_view = None
+        if layout.split:
+            self.frame_size = tuple(frame_size)
 
     def coverage(self) -> np.ndarray:
         """Which pixels the aircraft cover in the frame last rendered: (H, W)
         uint8 alpha, from a second pass of the aircraft alone (no sky, ground,
-        haze, shadows or trails)."""
-        return self._coverage_pass().render()
+        haze, shadows or trails). Split, the frame's width with the outside
+        view's on the left (the cockpit half has none)."""
+        alpha = self._coverage_pass().render()
+        if not self.layout.split:
+            return alpha
+        w, h = self.frame_size
+        out = np.zeros((h, w), np.uint8)
+        out[:, : alpha.shape[1]] = alpha
+        return out
 
     def _coverage_pass(self) -> CoveragePass:
         if self._coverage is None:
@@ -350,6 +363,7 @@ class SceneRenderer:
         coverage pass too) and return without waiting; ``collect`` gives it.
         The caller can work meanwhile, as long as it changes nothing here."""
         self._update(float(self.director.tempo.flight(pace)), pace)
+        self._pace = pace
         self.main_hidden = self.layout.hidden(pace)  # the coverage pass leaves them out too
         hidden = self._hidden_objects(pace)
         shown = [o.visible for o in hidden]
@@ -365,5 +379,19 @@ class SceneRenderer:
                 o.visible = v
 
     def collect(self, out: np.ndarray | None = None) -> np.ndarray:
-        """The frame last submitted, as ``render`` gives it."""
-        return self._target.read(out)
+        """The frame last submitted, as ``render`` gives it: (split) this
+        renderer's picture on the left and the cockpit on the right."""
+        if not self.layout.split:
+            return self._target.read(out)
+        w, h = self.frame_size
+        if out is None:
+            out = np.empty((h, w, 4), np.uint8)
+        pw = self.size[0]
+        self._target.read(out[:, :pw])
+        lay = self.layout
+        pic = self.cockpit(lay.whose, self._pace, (w - pw, h), lay.fov, lay.cone)
+        if pic is None:  # no data: the sky's colour
+            out[:, pw:] = out[:1, pw - 1 : pw]
+        else:
+            out[:, pw:] = pic.image
+        return out

@@ -152,7 +152,7 @@ def render_clip(
     if times is None:
         times = frame_times(start, end, fps, speed)
     n = len(times)
-    w, h = renderer.size
+    w, h = renderer.frame_size
     t0 = time.perf_counter()
     if overlay is not None:
         overlay.plan()
