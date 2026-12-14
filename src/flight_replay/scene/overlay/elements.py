@@ -13,13 +13,17 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+import skia
 
 from flight_replay.hud.draw import Pen, Rect
 from flight_replay.hud.typeset import Face
 from flight_replay.scene.overlay.look import (
     CHIP,
+    DESIGNATOR_ARM,
     DESIGNATOR_LINE,
     DESIGNATOR_OUTLINE,
+    DESIGNATOR_RADIUS,
+    DESIGNATOR_REACH,
     TRAIL,
     BlockLook,
     ChipLook,
@@ -151,7 +155,7 @@ class BlockLabel:
         pen.line(tuple(np.asarray(start) * u), tuple(np.asarray(end) * u), WHITE, lk.leader * u,
                  outline=lk.leader_outline * u, cap="butt")  # fmt: skip
         if lk.plate is not None:
-            pen.plate((x0, y0, x1, y1), lk.plate)
+            pen.plate((x0, y0, x1, y1), lk.plate, lk.glass, u)
         colors = bar_colors(s, c.identity) if self.bar == "state" else [c.identity]
         if lk.bar > 0:
             bx0 = x0 if bar_left else x1 - lk.bar * u
@@ -159,7 +163,8 @@ class BlockLabel:
             for k, col in enumerate(colors):
                 ya = y0 + (y1 - y0) * k / n
                 yb = y0 + (y1 - y0) * (k + 1) / n
-                pen.fill_rect((bx0, ya, bx0 + lk.bar * u, yb), col)
+                pen.tab((bx0, ya, bx0 + lk.bar * u, yb), col, (x0, y0, x1, y1),
+                        lk.glass if lk.plate is not None else None, u)  # fmt: skip
         tx = x0 + lk.pad_x * u + (lk.bar * u if bar_left else 0.0)
         head_bl = y0 + (lk.pad_y + lk.head_cap) * u
         hx = tx
@@ -238,17 +243,25 @@ class BlockLabel:
 class TagLabel:
     """The tag: the callsign in a tab of the aircraft's colour on the leader
     side and the aircraft's own time on target (AIM) with a thin rule to the
-    winning time; green while it scores, boxed in white on a win, quiet at
-    zero. Without a duel, the tab alone."""
+    winning time; green while it scores, WIN on a win, quiet at zero.
+    Without a duel, the tab alone."""
 
     def __init__(
-        self, look: TagLook, win_s: float, score: bool = True, template: str | None = None
+        self,
+        look: TagLook,
+        win_s: float,
+        score: bool = True,
+        template: str | None = None,
+        win: str = "word",
     ) -> None:
         """``template``: the widest AIM time of the flight as zeros (the time
-        keeps counting after a win); default: as wide as the winning time."""
+        keeps counting after a win); default: as wide as the winning time.
+        ``win``: "word" says WIN in the AIM value's size and colour of scoring,
+        the time small after it; "box" boxes the AIM time in white."""
         self.look = look
         self.win_s = win_s
         self.score = score
+        self.win = win
         lk = look
         self.tab = Face(lk.tab_font, lk.tab_cap)
         self.name = Face(lk.name_font, lk.name_cap)
@@ -257,6 +270,14 @@ class TagLabel:
             template = "0" * len(f"{int(win_s):d}") + ".0"
         self.aim_w = (self.name.width("AIM") + lk.gap + self.value.width(template)
                       + lk.gap * 0.6 + self.name.width("s"))  # fmt: skip
+        self.template = template
+        if win == "word":  # the tag keeps one width: as wide as the wider of AIM and WIN
+            self.aim_w = max(self.aim_w, self._win_w())
+
+    def _win_w(self) -> float:
+        lk = self.look
+        return (self.value.width("WIN") + lk.win_gap + self.name.width(self.template)
+                + lk.gap * 0.6 + self.name.width("s"))  # fmt: skip
 
     def tab_width(self, c: Content) -> float:
         lk = self.look
@@ -283,9 +304,9 @@ class TagLabel:
         aim = self._aim(c)
         tw = self.tab_width(c) * u
         if aim:
-            pen.plate((x0, y0, x1, y1), lk.plate)
+            pen.plate((x0, y0, x1, y1), lk.plate, lk.glass, u)
         tx = x0 if bar_left else x1 - tw
-        pen.fill_rect((tx, y0, tx + tw, y1), c.identity)
+        pen.tab((tx, y0, tx + tw, y1), c.identity, (x0, y0, x1, y1), lk.glass, u)
         tab = self.tab.with_cap(lk.tab_cap * u)
         # the callsign sits on the AIM value's baseline, or in the middle of the tab alone
         bl = y0 + (lk.pad_top + lk.value_cap) * u if aim else (y0 + y1) / 2 + tab.cap / 2
@@ -297,6 +318,14 @@ class TagLabel:
         value = self.value.with_cap(lk.value_cap * u)
         x = (x0 + tw if bar_left else x0) + lk.pad_x * u
         w = self.aim_w * u
+        ry = bl + lk.rule_gap * u
+        rh = lk.rule * u
+        if s.won and self.win == "word":
+            nx = x + pen.write(x, bl, "WIN", value, GREEN_TEXT, outline=0.0) + lk.win_gap * u
+            nx += pen.write(nx, bl, f"{s.aim:.1f}", name, lk.named, outline=0.0) + lk.gap * 0.6 * u
+            pen.write(nx, bl, "s", name, lk.named, outline=0.0)
+            pen.fill_rect((x, ry, x + w, ry + rh), GREEN)
+            return
         on = s.aim > 0
         if s.scoring:
             ink, named = GREEN_TEXT, GREEN_TEXT
@@ -306,8 +335,6 @@ class TagLabel:
         nx = x + pen.write(x, bl, "AIM", name, named, outline=0.0) + g
         nx += pen.write(nx, bl, f"{s.aim:.1f}", value, ink, outline=0.0) + g * 0.6
         nx += pen.write(nx, bl, "s", name, named, outline=0.0)
-        ry = bl + lk.rule_gap * u
-        rh = lk.rule * u
         pen.fill_rect((x, ry, x + w, ry + rh), lk.track)
         if on:
             fill = GREEN if s.scoring else lk.named
@@ -420,7 +447,7 @@ class Strip:
         if cbox is not None and centre is not None:
             lk = self.look
             x0, y0, x1, y1 = (v * u for v in cbox)
-            pen.plate((x0, y0, x1, y1), lk.plate)
+            pen.plate((x0, y0, x1, y1), lk.plate, lk.glass, u)
             x = x0 + lk.centre_pad * u
             for k, (name, cell) in enumerate(zip(("range", "closure"), self.centre_cells,
                                                  strict=True)):  # fmt: skip
@@ -463,10 +490,10 @@ class Strip:
         lk = self.look
         tab = next(self._faces(u))
         x0, y0, x1, y1 = (v * u for v in box)
-        pen.plate((x0, y0, x1, y1), lk.plate)
+        pen.plate((x0, y0, x1, y1), lk.plate, lk.glass, u)
         tw = self.tab_w * u
         tx = x0 if left else x1 - tw
-        pen.fill_rect((tx, y0, tx + tw, y1), p.identity)
+        pen.tab((tx, y0, tx + tw, y1), p.identity, (x0, y0, x1, y1), lk.glass, u)
         pen.write(tx + tw / 2, (y0 + y1) / 2 + tab.cap / 2, p.callsign, tab, WHITE, "center",
                   outline=0.0)  # fmt: skip
         x = (x0 + tw if left else x0) + lk.pad_x * u
@@ -545,7 +572,7 @@ class Readout:
         ov, os_ = lk.outline * u, lk.small_outline * u
         dim = (205, 212, 220, 255) if lk.plate is not None else WHITE
         if lk.plate is not None:
-            pen.plate((x0, y0, x1, y1), lk.plate)
+            pen.plate((x0, y0, x1, y1), lk.plate, lk.glass, u)
         g = lk.gap * u
         x = x0 + lk.pad_x * u
         bl = y0 + (lk.pad_y + lk.value_cap) * u
@@ -609,12 +636,32 @@ def draw_line_of_sight(pen: Pen, u: float, seg, readout_box: Rect | None, look: 
                  cap="butt")  # fmt: skip
 
 
-def draw_designator(pen: Pen, u: float, center, radius_px: float, pad: float) -> None:
-    """A plain square round the aircraft being scored on."""
-    half = radius_px + pad * u
+def draw_designator(pen: Pen, u: float, center, radius_px: float, pad: float,
+                    style: str = "brackets", locked: float = 1.0) -> None:  # fmt: skip
+    """The mark round the aircraft being scored on: four rounded corner
+    brackets, or a plain square. ``locked`` (0 to 1) is how far it has closed
+    in since the zone took the aircraft: it comes in from further out and
+    fades in, easing to a stop."""
+    ease = 1.0 - (1.0 - min(max(locked, 0.0), 1.0)) ** 3
+    half = (radius_px + pad * u) * (1.0 + DESIGNATOR_REACH * (1.0 - ease))
     x, y = center
-    pen.rect((x - half, y - half, x + half, y + half), WHITE, DESIGNATOR_LINE * u,
-             outline=DESIGNATOR_OUTLINE * u)  # fmt: skip
+    width, outline = DESIGNATOR_LINE * u, DESIGNATOR_OUTLINE * u
+    with pen.opacity(ease):
+        if style == "square":
+            pen.rect((x - half, y - half, x + half, y + half), WHITE, width, outline=outline)
+        else:
+            arm = half * DESIGNATOR_ARM
+            r = min(DESIGNATOR_RADIUS * u, arm * 0.5)
+            path = skia.Path()
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    cx, cy = x + sx * half, y + sy * half
+                    path.moveTo(cx, cy - sy * arm)
+                    path.lineTo(cx, cy - sy * r)
+                    path.quadTo(cx, cy, cx - sx * r, cy)
+                    path.lineTo(cx - sx * arm, cy)
+            pen.path(path, WHITE, width, outline=outline)
+        pen.flush()
 
 
 # --- title and clock -----------------------------------------------------------------

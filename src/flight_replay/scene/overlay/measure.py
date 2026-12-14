@@ -216,6 +216,7 @@ class Measures:
         self.scoring = scoring.scoring
         self.score = scoring.score
         self.score_source = scoring.source
+        self._starts: dict[int, np.ndarray] = {}  # since(): where each run of scoring began
         self.closure = np.full(n, np.nan)
         if self.pair is not None:
             a, b = self.pair
@@ -279,6 +280,20 @@ class Measures:
 
     def won(self, i: int, t: float) -> bool:
         return self.timeline.won(i, t)
+
+    def since(self, i: int, t: float) -> float:
+        """Flight time at which aircraft ``i``'s zone last took its opponent,
+        if it holds it at ``t`` (NaN if not)."""
+        starts = self._starts.get(i)
+        if starts is None:
+            held = np.asarray(self.scoring[i], bool)
+            first = held & ~np.concatenate([[False], held[:-1]])
+            starts = np.maximum.accumulate(np.where(first, np.arange(len(held)), 0))
+            self._starts[i] = starts
+        k = self.index(t)
+        if not self.scoring[i][k]:
+            return float("nan")
+        return float(self.t[starts[k]])
 
 
 def _interp(x: np.ndarray, xp: np.ndarray, fp: np.ndarray) -> np.ndarray:

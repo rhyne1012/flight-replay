@@ -23,6 +23,7 @@ pace, so it keeps its pace in slow motion and through a hold. The order:
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import math
 import time
 import warnings
@@ -114,7 +115,7 @@ class Prepared:
     labels: dict  # aircraft -> (box, leader start, leader end, bar on the left)
     rbox: tuple | None  # the readout's box
     seg: tuple | None  # the line of sight
-    targets: list  # OnScreen of each aircraft in a designator square
+    targets: list  # (OnScreen, how far its designator has closed in, 0 to 1) per aircraft marked
     readout: tuple[str, str] | None  # range and closure text
     contents: dict  # aircraft -> Content of its label
     trails: list  # Overlay._trail_marks
@@ -196,8 +197,8 @@ class Overlay:
         if style == "auto":
             style = "tag" if self.strip is not None else "block"
         if style == "tag":
-            self.label = TagLabel(TAG, self.measures.rule.win_s, lab.score,
-                                  self.readouts.aim_template())  # fmt: skip
+            self.label = TagLabel(self._plate(TAG), self.measures.rule.win_s, lab.score,
+                                  self.readouts.aim_template(), lab.win)  # fmt: skip
             self.lengths = tuple(lab.leaders or BLOCK_LEADERS)
         elif style == "chip":
             self.label = ChipLabel(CHIP)
@@ -208,14 +209,14 @@ class Overlay:
             if self.pair is None:
                 fields = [f for f in fields if f != "off_angle"]
             self.label = BlockLabel(
-                BLOCK_LOOKS[style], fields, {f: ro.unit(f) for f in fields},
+                self._plate(BLOCK_LOOKS[style]), fields, {f: ro.unit(f) for f in fields},
                 {f: ro.template(f) for f in fields}, lab.score, lab.hit, self.measures.rule.win_s,
                 lab.bar,
             )  # fmt: skip
             self.lengths = tuple(lab.leaders or BLOCK_LEADERS)
         los = config.line_of_sight
         self.readout = Readout(
-            READOUT_LOOKS[los.style], self.units.range[1], self.units.speed[1],
+            self._plate(READOUT_LOOKS[los.style]), self.units.range[1], self.units.speed[1],
             self.readouts.range_template(), self.readouts.closure_template(),
         )  # fmt: skip
         t = config.title
@@ -280,6 +281,22 @@ class Overlay:
             return self.strip is None or self.strip.centre is None
         return bool(los.readout)
 
+    def _plate(self, look):
+        """``look`` with the plate ``[overlay] plate`` asks for."""
+        if self.config.plate == "glass" or getattr(look, "glass", None) is None:
+            return look
+        return dataclasses.replace(look, glass=None)
+
+    def _locked(self, i: int, t: float, p: float) -> float:
+        """How far aircraft ``i``'s designator has closed in at pace ``p``:
+        0 as its zone takes the opponent, 1 once ``lock`` seconds of video at
+        normal speed have passed."""
+        lock = self.config.designator.lock
+        start = self.measures.since(i, t)
+        if lock <= 0 or not np.isfinite(start):
+            return 1.0
+        return float(min(1.0, max(0.0, (p - self.tempo.pace(start)) / lock)))
+
     def _strip(self) -> tuple[Strip | None, Readouts | None]:
         """The bottom strip of a duel and the readouts of its second system,
         or None where there is no duel of exactly two aircraft (a third would
@@ -321,7 +338,7 @@ class Overlay:
                     "closure_template": ro.closure_template(),
                     "range_second": range_second, "closure_second": closure_second,
                 }  # fmt: skip
-            return Strip(STRIP, fields, {f: ro.unit(f) for f in fields},
+            return Strip(self._plate(STRIP), fields, {f: ro.unit(f) for f in fields},
                          {f: ro.template(f) for f in fields}, seconds, callsigns,
                          centre)  # fmt: skip
 
@@ -803,7 +820,7 @@ class Overlay:
             for i in shooters(states):
                 target = self.measures.opponent(i)
                 if target is not None and on_px[target].visible:
-                    targets.append(on_px[target])
+                    targets.append((on_px[target], self._locked(i, t, p)))
         readout = None
         if rbox is not None:
             readout = (self.readouts.range_text(p), self.readouts.closure_text(p))
@@ -850,8 +867,9 @@ class Overlay:
                         draw_line_of_sight(pen, u, p.seg, None, self.readout.look)
                         pen.flush()
                     canvas.restore()
-        for target in p.targets:
-            draw_designator(pen, u, target.xy, target.radius, cfg.designator.pad)
+        for target, locked in p.targets:
+            draw_designator(pen, u, target.xy, target.radius, cfg.designator.pad,
+                            cfg.designator.style, locked)  # fmt: skip
         pen.flush()
         if p.rbox is not None and alphas.get("readout", 1.0) > 0:
             with pen.opacity(alphas.get("readout", 1.0)):

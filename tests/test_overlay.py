@@ -10,6 +10,7 @@ take the ``gpu`` fixture.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 
 import numpy as np
@@ -619,7 +620,7 @@ def test_bar_keeps_the_identity_colour_unless_asked_for_the_state():
 
     def bar_pixel(option):
         label = {"style": "block", **({"bar": option} if option else {})}
-        cfg = OverlayConfig.model_validate({"label": label})
+        cfg = OverlayConfig.model_validate({"label": label, "plate": "flat"})
         ov = duel_scene(cfg)[1]
         lab = ov.label
         frame = np.zeros((300, 400, 4), np.uint8)
@@ -1097,7 +1098,7 @@ def test_tag_shows_aim_only_and_quietly():
     from flight_replay.scene.overlay.look import TAG
     from flight_replay.scene.overlay.state import GREEN
 
-    lab = TagLabel(TAG, 1.0)
+    lab = TagLabel(dataclasses.replace(TAG, glass=None), 1.0)  # flat: colours exact
     quiet = Content("A", "", BLUE, {}, craft_state(False, False, True, False, 0.0, 0.6))
     scoring = Content("A", "", BLUE, {}, craft_state(True, False, False, False, 0.5, 0.0))
     alone = Content("A", "", BLUE, {}, None)
@@ -1128,6 +1129,109 @@ def test_tag_shows_aim_only_and_quietly():
     assert body.max() < 140  # AIM at zero is faint (white at 75/255 over the plate)
     plain = Content("A", "", BLUE, {}, craft_state(False, False, False, False, 0.0, 0.0))
     assert np.array_equal(pixels(plain, False)[0], frame)  # being scored on draws nothing
+
+
+def test_glass_plate_is_rounded_frosted_and_lit_from_the_top():
+    """A glass plate blurs what is under it, has rounded corners, and its
+    coloured tab is lighter at the top than lower down; plate = "flat" keeps
+    the square translucent plate."""
+    import skia
+
+    from flight_replay.hud.draw import Pen
+    from flight_replay.scene.overlay.elements import Content, TagLabel
+    from flight_replay.scene.overlay.look import TAG
+
+    c = Content("A", "", BLUE, {}, craft_state(True, False, False, False, 0.5, 0.0))
+    ov = duel_scene()[1]
+
+    def draw(look):
+        lab = TagLabel(look, 1.0)
+        spec = lab.spec(c)
+        box = (100.0, 100.0, 100.0 + spec.width, 100.0 + spec.height)
+        frame = np.zeros((300, 600, 4), np.uint8)
+        frame[:, ::2] = 255  # fine white stripes: a blur greys them
+        frame[..., 3] = 255
+        pen = Pen(skia.Surface(frame).getCanvas(), ov.style)
+        lab.draw(pen, 1.0, box, True, (60, 150), (100, 150), c)
+        pen.flush()
+        return frame[..., :3].astype(int), box, lab.tab_width(c)
+
+    glass, box, tw = draw(TAG)
+    flat, _, _ = draw(dataclasses.replace(TAG, glass=None))
+    x0, y0, _, y1 = (int(v) for v in box)
+    corner = (y0 + 1, x0 + 1)
+    assert tuple(flat[corner]) == BLUE[:3]  # the flat tab fills its corner
+    assert tuple(glass[corner]) != BLUE[:3]  # the glass one is rounded off
+    top, low = glass[y0 + 3, x0 + 4], glass[y0 + int(0.8 * (y1 - y0)), x0 + 4]
+    assert top.sum() > low.sum() and tuple(low) == BLUE[:3]  # light at the top only
+    mid = (y0 + y1) // 2
+    xs = slice(x0 + int(tw) + 4, x0 + int(tw) + 14)  # plate between the tab and the text
+    assert np.ptp(glass[mid, xs, 0]) < 0.5 * np.ptp(flat[mid, xs, 0])  # the stripes blurred
+
+
+def test_tag_says_win_in_green_and_keeps_its_width():
+    """On a win the tag says WIN in the scoring green with the time after it;
+    its width is the same before and after (it is sized for both), and
+    win = "box" keeps AIM boxed in white."""
+    import skia
+
+    from flight_replay.hud.draw import Pen
+    from flight_replay.scene.overlay.elements import Content, TagLabel
+    from flight_replay.scene.overlay.look import TAG
+    from flight_replay.scene.overlay.state import GREEN_TEXT
+
+    flat = dataclasses.replace(TAG, glass=None)
+    before = Content("A", "", BLUE, {}, craft_state(True, False, False, False, 0.9, 0.0))
+    won = Content("A", "", BLUE, {}, craft_state(True, True, False, False, 1.0, 0.0))
+    ov = duel_scene()[1]
+    for mode in ("word", "box"):
+        lab = TagLabel(flat, 1.0, win=mode)
+        assert lab.spec(before) == lab.spec(won)
+    word, box = TagLabel(flat, 1.0, win="word"), TagLabel(flat, 1.0, win="box")
+    assert word.spec(won).width >= box.spec(won).width  # WIN and the time fit
+
+    def greens(lab):
+        spec = lab.spec(won)
+        frame = np.zeros((300, 600, 4), np.uint8)
+        pen = Pen(skia.Surface(frame).getCanvas(), ov.style)
+        lab.draw(pen, 1.0, (100, 100, 100 + spec.width, 100 + spec.height), True,
+                 (60, 150), (100, 150), won)  # fmt: skip
+        pen.flush()
+        rgb = frame[..., :3].astype(int)
+        return int((np.abs(rgb - np.array(GREEN_TEXT[:3])).sum(axis=-1) < 30).sum())
+
+    assert greens(word) > 200  # big green letters
+    assert greens(box) == 0
+
+
+def test_designator_brackets_close_in_when_the_zone_takes_the_aircraft():
+    """The brackets start further out and faint as the zone takes the
+    aircraft and settle in place after ``lock`` seconds; lock = 0 puts them in
+    place at once; style = "square" draws the plain square."""
+    import skia
+
+    from flight_replay.hud.draw import Pen
+    from flight_replay.scene.overlay.elements import draw_designator
+
+    ov = duel_scene()[1]
+
+    def extent(locked, style="brackets"):
+        frame = np.zeros((400, 400, 4), np.uint8)
+        pen = Pen(skia.Surface(frame).getCanvas(), ov.style)
+        draw_designator(pen, 1.0, (200, 200), 40.0, 14.0, style, locked)
+        pen.flush()
+        drawn = frame[..., 3] > 0
+        xs = np.nonzero(drawn)[1]
+        return (xs.max() - xs.min()) if len(xs) else 0, int(frame[..., 3].max()), drawn
+
+    start, settled = extent(0.05), extent(1.0)
+    assert start[0] > settled[0] + 20  # further out at first
+    assert start[1] < settled[1]  # and fainter
+    assert extent(1.0)[0] == extent(1.7)[0]  # holds still once in place
+    corners, square = settled[2], extent(1.0, "square")[2]
+    assert corners[200, 146] == 0 and square[200, 146]  # brackets leave the sides open
+    ov.config.designator.lock = 0.0
+    assert ov._locked(0, 0.0, 0.0) == 1.0
 
 
 def test_tempo_captions_and_tape_sit_above_the_strip():

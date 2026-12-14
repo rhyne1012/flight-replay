@@ -454,6 +454,7 @@ sizes are pixels of a frame 1080 lines high and scale with the frame.
 units = "aviation"             # aviation: KT, FT; metric: KM/H, M
 range_unit = "auto"            # range: auto (ft with aviation, m with metric) | m | ft
 digit_rate = 4.0               # digits change at most this often a second
+plate = "glass"                # plates: glass (frosted, rounded) | flat (as in 0.6)
 
 [overlay.title]
 text = "Policy v2 vs scripted pilot"   # any language; Chinese uses the bundled Noto Sans TC
@@ -474,6 +475,7 @@ rows = ["speed", "height", "g", "off_angle"]   # block and outline: two to a row
 speed = "auto"                 # auto: airspeed when the file has it, else ground | air | ground
 role = "pilot"                 # after the callsign: pilot | name (the file's Name) | none
 score = true                   # AIM: own time on target, rule to the winning time
+win = "word"                   # tag on a win: word (WIN in green, the time small) | box (as in 0.6)
 hit = true                     # block and outline: HIT, time against this aircraft
 leaders = [70, 110, 150]       # leader lengths placement may use (default: the style's own)
 offscreen = "edge"             # aircraft outside the frame: label at the edge | hide
@@ -489,7 +491,9 @@ style = "plate"                # the line between the two; R and VC on it where 
 readout = "auto"               # auto: on the line unless the strip shows them | true | false
 
 [overlay.designator]
-show = true                    # square round the aircraft being scored on
+show = true                    # mark round the aircraft being scored on
+style = "brackets"             # brackets (four rounded corners) | square (as in 0.6)
+lock = 0.25                    # video s the brackets take to close in when the zone takes it
 
 [overlay.trail]
 style = "dots"                 # dots (chosen) | line | ribbon | 3d | none
@@ -512,13 +516,31 @@ below), shared with the cones and `scene events`. `[overlay] pair` and
 `source`) are deprecated aliases of `[scoring]`'s keys: they still work, and
 must agree with `[scoring]` and `[cone]` where both are set.
 
+**Glass and the designator.** Chosen from sample frames on 2026-12-14.
+The plates of the tags, the strip, blocks and the range readout are frosted
+glass (`[overlay] plate = "glass"`): what is under a plate is blurred and
+tinted dark (#0B0F14 at 55 %, so white text keeps its contrast over a bright
+sky), its corners are rounded, a soft light falls from its top and a thin rim,
+brighter at the top, edges it. The coloured tabs are cut to the rounded
+corners and lit from the top as well, so they stay solid in the aircraft's
+colour. `plate = "flat"` keeps the square translucent plates of 0.6. The
+designator round the aircraft being scored on is four rounded corner
+brackets that leave the aircraft clear (`[overlay.designator] style =
+"square"`: the plain square). When the zone takes the aircraft the brackets
+come in from further out and fade in, easing to a stop in `lock` seconds of
+video at normal speed (0.25), then hold still. The green of scoring is one
+green in two shades: #40C878 for rules, fills and the scoring cone, #80F0AE
+for text on a plate.
+
 **Tag and strip (a duel, the default).** Chosen from sample frames on
 2026-12-13. The label at each aircraft is a *tag*: the callsign in a tab of
 the aircraft's colour on the leader side, then only the aircraft's own time
 on target, "AIM", in bold with a thin rule to the winning time. It is green
-while the aircraft scores, boxed in white on a win, and faint at zero.
-Being scored on is not said again: it is the opponent's AIM, and the
-designator square shows it on the aircraft. The values are in the
+while the aircraft scores and faint at zero. On a win it says WIN in the
+AIM value's size in the same green, with the time small and dim after it
+(`win = "box"`: AIM boxed in white, as in 0.6); the tag is sized for both,
+so it keeps its width. Being scored on is not said again: it is the
+opponent's AIM, and the designator shows it on the aircraft. The values are in the
 head-to-head *strip* along the bottom of the safe area: a panel per aircraft
 (the first of the pair on the left, its tab on the outer side) with speed,
 height, load factor and ATA (speed as `[overlay.label] speed` chooses), and
