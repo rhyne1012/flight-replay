@@ -51,8 +51,9 @@ onboard video as the inset's picture, the other two layouts, and
 swapping. Camera work: `scene direct` (2026-12-14) proposes shots by
 measurable rules with a pace (calm, normal, lively), all kept as options;
 which pace suits which clip the user decides on the real recordings and
-data. Not yet: blends and slow motion in automatic plans, the title zone
-in the measures, fleet scenes.
+data. Since 2026-12-15 it plans in video time, keeps the aircraft clear
+of the title, clock and strip, and offers blends, slow motion over the
+scoring and a hold at the win as options. Not yet: fleet scenes.
 
 ### Screen zones (with S4)
 

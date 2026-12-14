@@ -1568,8 +1568,27 @@ def scene_direct(
             "(fixed rules: a fit, the attacker's chase while it is behind or scores)."
         ),
     ] = "auto",
+    blend: Annotated[
+        float,
+        typer.Option(
+            help="Video seconds of a blend at each change where one fits (off the scoring and "
+            "the win, within the shot check's rates, lengthened up to twice where needed); "
+            "0: cuts only."
+        ),
+    ] = 0.0,
+    slow: Annotated[
+        float,
+        typer.Option(
+            help="Play each scoring interval at this rate (0.5: half speed), with eases; "
+            "1: no slow motion. Written as [[tempo]] tables."
+        ),
+    ] = 1.0,
+    hold: Annotated[
+        float,
+        typer.Option(help="Video seconds the win is held still ([[hold]]); 0: no hold."),
+    ] = 0.0,
 ) -> None:
-    """Choose the shots of a duel clip from the fight (cuts only). Needs no GPU.
+    """Choose the shots of a duel clip from the fight. Needs no GPU.
 
     Every candidate camera (fits from eight sides at two heights, two tops,
     chases of either aircraft) is judged at every tenth of a second by the
@@ -1578,15 +1597,28 @@ def scene_direct(
     turning or zooming fast. The cheapest series of shots wins, with a cost
     per change, more for a change that swaps the aircraft's sides on screen
     or barely changes the picture; no change inside a scoring interval, near
-    the win or at a pass. Prints the shots and what they show; with
-    --output writes the scene file with these shots in place of its own.
+    the win or at a pass. Cuts by default; --blend makes the changes
+    blends where they fit. --slow and --hold add slow motion at the scoring
+    and a still at the win, and the shots are planned with them. Prints the
+    shots and what they show; with --output writes the scene file with these
+    shots in place of its own.
     """
-    import re
-
-    from flight_replay.scene.config import load_scene
+    from flight_replay.scene.config import (
+        load_scene,
+        parse_scene,
+        read_scene_data,
+        resolve,
+    )
     from flight_replay.scene.direct import plan as planner
+    from flight_replay.scene.direct.finish import add_blends, moments
     from flight_replay.scene.direct.measure import measure
-    from flight_replay.scene.direct.write import replace_shots, shot_tables
+    from flight_replay.scene.direct.write import (
+        check_shot_form,
+        moment_tables,
+        rebase,
+        replace_shots,
+        shot_tables,
+    )
 
     with _errors():
         if pace not in planner.PACES:
@@ -1595,6 +1627,10 @@ def scene_direct(
             raise ValueError(f"--closeness must be one of {', '.join(planner.CLOSENESS)}")
         if plan not in ("auto", "fit", "greedy"):
             raise ValueError("--plan must be auto, fit or greedy")
+        if blend < 0 or hold < 0:
+            raise ValueError("--blend and --hold must not be negative")
+        if not 0 < slow <= 1:
+            raise ValueError("--slow must be above 0 and at most 1 (1: no slow motion)")
         from flight_replay.scene.fleet.config import peek
 
         if peek(scene) is not None:
@@ -1603,8 +1639,24 @@ def scene_direct(
                 "of a duel, so it does not apply here"
             )
         s = load_scene(scene)
+        if output is not None:
+            check_shot_form(scene.read_text())
         if len(s.aircraft) < 2:
             raise ValueError("scene direct plans a duel: the scene must show two aircraft or more")
+        tempos, holds = [], []
+        if slow != 1.0 or hold > 0:
+            if not s.tempo.identity:
+                raise ValueError(
+                    "the scene already has [[tempo]] or [[hold]] tables: --slow and --hold add "
+                    "their own, so leave them out or remove the scene's"
+                )
+            tempos, holds = moments(planner.fight_of(s), slow, hold)
+            if tempos or holds:  # plan with the slow motion in place
+                data = read_scene_data(scene)
+                data["tempo"], data["hold"] = tempos, holds
+                path = s.path
+                s = resolve(parse_scene(data, str(scene)))
+                s.path = path
         tracks = s.tracks()
         fight = planner.fight_of(s, tracks)
         cams = planner.candidates(fight, closeness)
@@ -1615,19 +1667,24 @@ def scene_direct(
             p = planner.single_fit(fight, cams, looked)
         else:
             p = planner.greedy(fight, cams, looked, pace)
+        if blend > 0:
+            p = planner.Plan(add_blends(p.shots, fight, tracks, blend), p.cost, p.names)
         r = measure(planner.director_of(p, s.tempo), tracks, s.size, s.frame_times(), s.fps,
-                    [(a, b) for _, a, b in fight.scoring])  # fmt: skip
-        notes = [f"{sh.start:.1f} s: {n}" for sh, n in zip(p.shots, p.names, strict=True)]
-        tables = shot_tables(p.shots, notes)
+                    [(a, b) for _, a, b in fight.scoring], zones=fight.zones)  # fmt: skip
+        notes = [f"{sh.start:.1f} s: {n}" + (f" (blend {sh.blend:g} s)" if sh.blend > 0 else "")
+                 for sh, n in zip(p.shots, p.names, strict=True)]  # fmt: skip
+        tables = shot_tables(p.shots, notes) + moment_tables(tempos, holds)
         if output is None:
             typer.echo(tables.rstrip())
         else:
+            extra = "".join(f", {k} {v:g}" for k, v, off in
+                            (("blend", blend, 0.0), ("slow", slow, 1.0), ("hold", hold, 0.0))
+                            if v != off)  # fmt: skip
             head = (f"# Shots chosen by `flight-replay scene direct` (plan {plan}, pace {pace}, "
-                    f"closeness {closeness}); edit freely.")  # fmt: skip
+                    f"closeness {closeness}{extra}); edit freely.")  # fmt: skip
             text = replace_shots(scene.read_text(), tables, head)
-            if output.resolve().parent != scene.resolve().parent:  # input is relative to it
-                text = re.sub(r'(?m)^input\s*=.*$', f'input = "{s.file.path.resolve()}"', text,
-                              count=1)  # fmt: skip
+            if output.resolve().parent != scene.resolve().parent:  # paths relative to it
+                text = rebase(text, scene.resolve().parent)
             output.write_text(text)
             typer.echo(f"wrote {output}")
     typer.echo(f"plan      {' | '.join(notes)}", err=True)

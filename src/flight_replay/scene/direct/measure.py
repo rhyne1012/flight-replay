@@ -41,8 +41,9 @@ class Seen:
     metres along the line of sight, ``size`` (N, A) drawn diameter in
     pixels (0 behind the camera), ``inside`` centre in the picture and in
     front, ``whole`` the drawn sphere wholly in the picture, ``under``
-    reaching under a cockpit picture, ``overlap`` (N,) any two aircraft's
-    drawn spheres overlapping on screen.
+    reaching under a cockpit picture, ``zone`` reaching into one of the
+    overlay's zones (title, clock, strip, pictures), ``overlap`` (N,) any two
+    aircraft's drawn spheres overlapping on screen.
     """
 
     xy: np.ndarray
@@ -51,6 +52,7 @@ class Seen:
     inside: np.ndarray
     whole: np.ndarray
     under: np.ndarray
+    zone: np.ndarray
     overlap: np.ndarray
 
 
@@ -60,10 +62,12 @@ def see(
     radius: np.ndarray,
     size: tuple[int, int],
     boxes: Sequence[tuple[float, float, float, float]] = (),
+    zones: Sequence[tuple[float, float, float, float]] = (),
 ) -> Seen:
     """The aircraft at ``points`` (A, N, 3) NED, of drawn radius ``radius``
     (A,) metres, in the ``views`` (N), in a frame of ``size`` pixels with
-    cockpit pictures at ``boxes`` (device units, y up)."""
+    cockpit pictures at ``boxes`` and the overlay's zones at ``zones`` (device
+    units, y up)."""
     w, h = size
     aspect = w / h
     a, n = points.shape[0], len(views)
@@ -83,9 +87,14 @@ def see(
     ok = front & np.isfinite(x) & np.isfinite(y)
     inside = ok & (np.abs(x) <= 1) & (np.abs(y) <= 1)
     whole = ok & (np.abs(x) + rx <= 1) & (np.abs(y) + ry <= 1)
-    under = np.zeros((n, a), bool)
-    for b in boxes:
-        under |= ok & (x + rx > b[0]) & (x - rx < b[2]) & (y + ry > b[1]) & (y - ry < b[3])
+
+    def reaching(bs) -> np.ndarray:
+        out = np.zeros((n, a), bool)
+        for b in bs:
+            out |= ok & (x + rx > b[0]) & (x - rx < b[2]) & (y + ry > b[1]) & (y - ry < b[3])
+        return out
+
+    under, zone = reaching(boxes), reaching(zones)
     px = np.stack([x * w / 2, y * h / 2], axis=-1)  # pixels from the centre
     rpx = ry * h / 2
     overlap = np.zeros(n, bool)
@@ -94,7 +103,7 @@ def see(
             d = np.linalg.norm(px[:, i] - px[:, j], axis=-1)
             both = ok[:, i] & ok[:, j]
             overlap |= both & (d < rpx[:, i] + rpx[:, j])
-    return Seen(xy, depth, 2 * rpx, inside, whole, under, overlap)
+    return Seen(xy, depth, 2 * rpx, inside, whole, under, zone, overlap)
 
 
 def turn_deg(a: View, b: View) -> float:
@@ -146,6 +155,7 @@ class Report:
     out_longest_s: float
     cut_off: float  # share of time some required aircraft is partly out of the picture
     under: float  # share of time some required aircraft reaches under a cockpit picture
+    zone: float  # share of time some required aircraft reaches into an overlay zone
     tiny: float  # share of time some required aircraft is drawn under TINY_PX
     small: float  # share of time some required aircraft is drawn under ``small_px``
     size_median_px: float  # median drawn size of the smaller required aircraft
@@ -164,7 +174,8 @@ class Report:
         return (
             f"shots {self.shots} (shortest {self.shortest_shot_s:.1f} s), out {self.out:.0%} "
             f"(longest {self.out_longest_s:.1f} s), cut off {self.cut_off:.0%}, "
-            f"under {self.under:.0%}, tiny {self.tiny:.0%}, small {self.small:.0%} "
+            f"under {self.under:.0%}, in a zone {self.zone:.0%}, tiny {self.tiny:.0%}, "
+            f"small {self.small:.0%} "
             f"(median {self.size_median_px:.0f} px), overlap {self.overlap:.0%}, "
             f"scoring seen {self.scoring_seen:.0%}, turn {self.turn_peak:.0f} deg/s "
             f"(95% {self.turn_p95:.0f}), eye {self.eye_peak:.1f}/s, zoom {self.zoom_peak:.1f}/s, "
@@ -197,6 +208,7 @@ def measure(
     scoring: Sequence[tuple[float, float]] = (),
     required: np.ndarray | None = None,
     small_px: float = 12.0,
+    zones: Sequence[tuple[float, float, float, float]] = (),
 ) -> Report:
     """Measure ``director``'s views at the frames ``paces`` (video ``fps``).
     ``scoring`` are the flight-time intervals in which someone scores;
@@ -206,10 +218,11 @@ def measure(
     times = np.array([float(tm.flight(p)) for p in paces])
     views = [director.view_pace(float(p), tracks) for p in paces]
     idx = list(range(len(tracks.subjects)))
-    points = tracks.positions(idx, times)
-    boxes = tracks.keepout.boxes if tracks.keepout is not None else ()
-    seen = see(views, points, tracks.radius, size, boxes)
     req = required_default(tracks, times) if required is None else required
+    points = tracks.positions(idx, times)
+    points[~req.T] = np.nan  # an aircraft without data is not seen (the cameras hold it)
+    boxes = tracks.keepout.boxes if tracks.keepout is not None else ()
+    seen = see(views, points, tracks.radius, size, boxes, zones)
     n = len(paces)
     dt = 1.0 / fps
     active = np.array([director.active(float(t)) for t in times])
@@ -226,6 +239,7 @@ def measure(
     out = (req & ~seen.inside).any(axis=1)
     cut_off = (req & ~seen.whole).any(axis=1)
     under = (req & seen.under).any(axis=1)
+    zone = (req & seen.zone).any(axis=1)
     sizes = np.where(req, seen.size, np.inf)
     smaller = sizes.min(axis=1)
     smaller = np.where(np.isfinite(smaller), smaller, np.nan)
@@ -255,6 +269,7 @@ def measure(
         out_longest_s=longest(out) * dt,
         cut_off=share(cut_off),
         under=share(under),
+        zone=share(zone),
         tiny=share(tiny),
         small=share(small),
         size_median_px=float(np.nanmedian(smaller)) if np.isfinite(smaller).any() else 0.0,

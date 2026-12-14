@@ -7,10 +7,15 @@
 - `scene direct`: chooses the shots of a duel from the fight by measurable
   rules (what a viewer sees of both aircraft, who attacks whom, the cost of
   each change) and writes them into a scene file; `--pace` calm, normal or
-  lively, `--closeness`, `--plan auto|fit|greedy`. See DIRECTING.md,
-  "Automatic direction".
+  lively, `--closeness`, `--plan auto|fit|greedy`; `--blend` (blends where
+  they fit), `--slow` (slow motion over the scoring) and `--hold` (the win
+  held still), all off by default. See DIRECTING.md, "Automatic direction".
 - `scene/direct/`: `measure` (screen measures of a camera plan, whatever
-  each camera frames), `plan` (candidates and the planner), `write`.
+  each camera frames, including time under the title, clock and strip),
+  `plan` (candidates and the planner, in video time), `finish` (blends,
+  slow motion, the hold), `write`.
+- `Scene.screen_zones()`: the overlay's title, clock, strip, picture and
+  caption zones in device units.
 - `scripts/make_fights.py`: synthetic duels of ten kinds and their turned,
   mirrored and resampled variants.
 
