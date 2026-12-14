@@ -201,6 +201,16 @@ class Overlay:
             left, _, right = self.strip.boxes(self.safe)
             self.insets = CockpitInsets(self._plate(INSET), (left, right), tuple(self.pair),
                                         ins.aircraft, ins.symbols, ins.fov, ins.frame)  # fmt: skip
+        from flight_replay.scene.layout import layout_of
+        from flight_replay.scene.overlay.inset import Symbols
+
+        self.layout = layout_of(ins, self.pair if self.insets is not None else None)
+        if ins.show and ins.main == "cockpit" and self.insets is None:
+            raise ValueError(
+                "[overlay.inset] main = cockpit needs the cockpit pictures over the strip: a "
+                "duel of two aircraft with [overlay.strip] shown"
+            )
+        self.main_symbols = Symbols(ins.main_symbols, ins.fov) if self.layout.cockpit else None
         lab = config.label
         style = lab.style
         if style == "auto":
@@ -324,7 +334,7 @@ class Overlay:
         pictures."""
         from flight_replay.scene.camera import Keepout
 
-        if self.insets is None:
+        if self.insets is None or self.layout.cockpit:  # the main picture is not framed
             return None
         w, h = self.size[0] / self.u, self.size[1] / self.u
         boxes = []
@@ -893,6 +903,12 @@ class Overlay:
         if p.trails:
             self._trails(canvas, p.t, p.trails, coverage, plates)
         pen = Pen(canvas, self.style)
+        if self.main_symbols is not None:  # the HUD over the cockpit filling the frame
+            from flight_replay.scene.layout import pose_at
+
+            _, rot, vel = pose_at(self.projector.tracks, self.layout.whose, p.t)
+            if np.isfinite(rot).all() and np.isfinite(vel).all():
+                self.main_symbols.draw(canvas, self.size, u, rot, vel)
         if p.seg is not None:
             if p.rbox is None or r_alpha >= 1.0:
                 draw_line_of_sight(pen, u, p.seg, p.rbox, self.readout.look)
@@ -927,7 +943,10 @@ class Overlay:
         if self.insets is not None and pictures:
             names = {i: mb.callsign for i, mb in enumerate(self.members)}
             colors = {i: rgba(mb.color) for i, mb in enumerate(self.members)}
-            self.insets.draw(pen, u, pictures, names, colors)
+            positions = None
+            if self.layout.cockpit and self.projector.tracks is not None:
+                positions = self.projector.tracks.positions(list(self.pair), np.array([p.t]))[:, 0]
+            self.insets.draw(pen, u, pictures, names, colors, positions)
         x0, y0, x1, _ = self.safe
         if cfg.title.show and not self.title.empty:
             self.title.draw(pen, u, x0, y0)

@@ -974,6 +974,16 @@ class Scene:
         ov = self.config.overlay
         return ov if ov is not None and ov.show else None
 
+    def layout(self):
+        """Which picture is the main one (``scene/layout.py``), from
+        ``[overlay.inset]`` and the duel's pair."""
+        from flight_replay.scene.layout import Layout, layout_of
+
+        ov = self.overlay_config
+        if ov is None or not ov.inset.show or ov.inset.main == "scene":
+            return Layout()
+        return layout_of(ov.inset, self.scoring().pair)
+
     def renderer(self, supersample: float = 2.0) -> SceneRenderer:
         """The 3D renderer. With an overlay that draws its own 2D trails, the
         renderer's 3D trails are left out."""
@@ -999,20 +1009,24 @@ class Scene:
             scoring = self.scoring()
             attach_cones(renderer, cone.look, ConeGeometry.from_rule(scoring.rule),
                          state=cone.state, scoring=scoring)  # fmt: skip
+        layout = self.layout()
+        if layout.cockpit:
+            renderer.set_layout(layout)
         return renderer
 
     def projector(self) -> Projector:
         """The aircraft as the renderer's camera sees them, without a GPU:
         the same aircraft, tracks and shots as ``renderer`` builds."""
         from flight_replay.scene.camera import Tracks
-        from flight_replay.scene.screen import Projector, camera_view
+        from flight_replay.scene.layout import main_view
+        from flight_replay.scene.screen import Projector
 
         aircraft = self.build_aircraft()
         tracks = Tracks([ac.subject(self.origin, str(i)) for i, ac in enumerate(aircraft)],
                         self.size[0] / self.size[1])  # fmt: skip
         director = self.director()
         projector = Projector(aircraft, self.origin, self.size,
-                              lambda p: camera_view(director, p, tracks, self.size),
+                              main_view(self.layout(), director, tracks, self.size),
                               tracks.keys)  # fmt: skip
         projector.tracks = tracks
         return projector

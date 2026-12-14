@@ -299,6 +299,25 @@ class InsetOptions(_Opts):
         description="the picture's edge: glass is a light rim as the glass plates have (with "
         '[overlay] plate = "glass"); line is a line in the aircraft\'s colour',
     )
+    main: Literal["scene", "cockpit"] = Field(
+        "scene",
+        description=(
+            "the large picture: scene is the outside 3D view (the shots' cameras) with the "
+            "cockpit pictures small; cockpit is one aircraft's cockpit view filling the frame "
+            "with the HUD symbols over it, and the outside view small above its panel (a "
+            "tactical view)"
+        ),
+    )
+    whose: Literal["first", "second"] = Field(
+        "first",
+        description="with main = cockpit: whose cockpit fills the frame, the first or the "
+        "second of the pair (its panel is on the left or the right)",
+    )
+    main_symbols: Literal["full", "lean", "minimal", "none"] = Field(
+        "full",
+        description="with main = cockpit: the HUD symbols over the large cockpit picture, "
+        "the same sets as symbols",
+    )
     camera: Literal["above", "corners", "none"] = Field(
         "above",
         description=(
@@ -309,6 +328,16 @@ class InsetOptions(_Opts):
             "less often but further); none leaves the framing as without the pictures"
         ),
     )
+
+    @model_validator(mode="after")
+    def _whose(self):
+        if self.main == "cockpit" and self.aircraft not in ("both", self.whose):
+            raise ValueError(
+                f"main = cockpit shows the outside view over the {self.whose} aircraft's "
+                f"panel, but aircraft = {self.aircraft} has no picture there: use aircraft = "
+                f'"both" or "{self.whose}"'
+            )
+        return self
 
 
 class ScoringOptions(_Opts):

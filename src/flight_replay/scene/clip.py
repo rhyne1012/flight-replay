@@ -72,7 +72,10 @@ def cockpit_pictures(renderer: SceneRenderer, overlay: Overlay, pace: float) -> 
         return None
     ins = overlay.config.inset
     size = insets.size(overlay.u)
-    return {i: renderer.cockpit(i, pace, size, ins.fov, ins.cone) for i in insets.aircraft}
+    layout = overlay.layout
+    return {i: renderer.outside(pace, size) if layout.cockpit and i == layout.whose
+            else renderer.cockpit(i, pace, size, ins.fov, ins.cone)
+            for i in insets.aircraft}  # fmt: skip
 
 
 class FrameWriter:
