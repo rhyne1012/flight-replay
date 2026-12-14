@@ -319,10 +319,11 @@ class InsetOptions(_Opts):
         "whose on the right with the HUD symbols (main_symbols), the strip across both; no "
         "small pictures",
     )
-    main_symbols: Literal["full", "lean", "minimal", "none"] = Field(
-        "full",
-        description="with main = cockpit: the HUD symbols over the large cockpit picture, "
-        "the same sets as symbols",
+    main_symbols: Literal["hud", "full", "lean", "minimal", "none"] = Field(
+        "hud",
+        description="the HUD over the large cockpit picture (main = cockpit, or split): hud "
+        "is the onboard video's HUD trimmed (attitude, heading, speed and height tapes, no "
+        "readouts or commands); full, lean, minimal and none are the sets of symbols",
     )
     camera: Literal["above", "corners", "none"] = Field(
         "above",

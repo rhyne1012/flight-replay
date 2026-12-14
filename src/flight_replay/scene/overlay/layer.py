@@ -224,7 +224,10 @@ class Overlay:
         if self.layout.split:  # the cockpit has half the frame: no small pictures
             self.insets = None
         shown = self.layout.cockpit or self.layout.split
-        self.main_symbols = Symbols(ins.main_symbols, ins.fov) if shown else None
+        self.main_symbols = None
+        if shown:
+            system = "metric" if config.units == "metric" else "aviation"
+            self.main_symbols = Symbols(ins.main_symbols, ins.fov, units=system)
         # the line of sight is drawn between the pair: not from inside one's cockpit
         self.los_shown = config.line_of_sight.show and not self.layout.cockpit
         lab = config.label
@@ -875,10 +878,14 @@ class Overlay:
         _, rot, vel = pose_at(self.projector.tracks, self.layout.whose, t)
         if not (np.isfinite(rot).all() and np.isfinite(vel).all()):
             return
+        i, m = self.layout.whose, self.measures
+        nose = rot[:, 0]
+        values = {"airspeed.ias": m.at(m.speed[i], t), "alt.amsl": m.at(m.height[i], t),
+                  "heading": float(np.arctan2(nose[1], nose[0]))}  # fmt: skip
         canvas.save()
         canvas.translate(*at)
         canvas.clipRect(skia.Rect.MakeWH(*size))
-        self.main_symbols.draw(canvas, size, self.u, rot, vel)
+        self.main_symbols.draw(canvas, size, self.u, rot, vel, values)
         canvas.restore()
 
     def prepare(self, p: float) -> Prepared:

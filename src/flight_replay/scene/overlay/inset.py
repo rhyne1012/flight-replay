@@ -28,10 +28,29 @@ LOS_LINE = 1.5  # width of the line of sight over it, ref px
 NOSE_BOX = [0.4, 0.4, 0.6, 0.6]
 
 
+HUD_CHANNELS = ("airspeed.ias", "alt.amsl", "heading")  # what the "hud" set reads besides attitude
+
+
 def symbol_elements(symbols: str) -> list[dict]:
-    """The HUD elements (layout tables) of ``[overlay.inset] symbols``."""
+    """The HUD elements (layout tables) of ``[overlay.inset] symbols`` and
+    ``main_symbols``. "hud" is the onboard video's HUD, trimmed: attitude,
+    heading, speed and height tapes, no readouts (the strip has them) and
+    no commands; its boxes keep off the title, the clock and the small
+    pictures."""
     if symbols == "none":
         return []
+    if symbols == "hud":
+        return [
+            {"type": "pitch_ladder", "box": [0.21, 0.22, 0.79, 0.80]},
+            {"type": "flight_path_marker", "box": [0.21, 0.22, 0.79, 0.80]},
+            {"type": "aircraft_reference", "box": [0.43, 0.43, 0.57, 0.57]},
+            {"type": "roll_scale", "box": [0.30, 0.22, 0.70, 0.50]},
+            {"type": "heading_tape", "box": [0.36, 0.14, 0.64, 0.20], "track": True},
+            {"type": "speed_tape", "box": [0.085, 0.24, 0.15, 0.60], "command": None,
+             "trend": 0.0, "secondary": None, "label": "SPD"},
+            {"type": "altitude_tape", "box": [0.85, 0.24, 0.915, 0.60], "command": None,
+             "label": "HGT"},
+        ]  # fmt: skip
     if symbols == "full":
         ladder = [
             {"type": "pitch_ladder", "box": FULL, "step": 10.0, "label_every": 10.0},
@@ -60,10 +79,12 @@ class Symbols:
     drawn by the HUD's own elements with the picture's camera. ``scale``:
     the symbols' size, as a share of the HUD's on a frame as high."""
 
-    def __init__(self, symbols: str, fov: float, scale: float = 1.0) -> None:
+    def __init__(self, symbols: str, fov: float, scale: float = 1.0,
+                 units: str = "aviation") -> None:  # fmt: skip
         self.symbols = symbols
         self.fov = fov
         self.scale = scale
+        self.units = units  # the tapes' unit set: aviation or metric
         self._hud = None
 
     def _for(self, w: int, h: int, u: float):
@@ -73,19 +94,20 @@ class Symbols:
             from flight_replay.hud.renderer import Hud
             from flight_replay.hud.style import Style
 
-            layout = Layout.model_validate(
-                {"camera": {"hfov": self.fov}, "element": symbol_elements(self.symbols)}
-            )
+            layout = Layout.model_validate({"camera": {"hfov": self.fov}, "units": self.units,
+                                            "element": symbol_elements(self.symbols)})  # fmt: skip
             hud = Hud(layout, w, h)
             hud.style = Style.resolve(layout.style, round(REFERENCE_HEIGHT * self.scale * u))
             self._hud = (key, hud)
         return self._hud[1]
 
     def draw(self, canvas, size: tuple[int, int], u: float, rotation: np.ndarray,
-             velocity: np.ndarray) -> None:  # fmt: skip
+             velocity: np.ndarray, values: dict | None = None) -> None:  # fmt: skip
         """Draw over ``canvas`` (a picture of ``size`` px, the frame ``u``
         times 1080 lines high) for an aircraft with body-to-NED ``rotation``
-        and NED ``velocity``."""
+        and NED ``velocity``; ``values``: more channels by the HUD's names
+        (``HUD_CHANNELS``, SI units, heading in radians), where the tapes
+        read them."""
         if self.symbols == "none":
             return
         from flight_replay.hud.projection import dcm_to_quat
@@ -95,6 +117,7 @@ class Symbols:
         state = FlightState(0.0, {
             "attitude.q": dcm_to_quat(r), "vel.n": float(v[0]), "vel.e": float(v[1]),
             "vel.d": float(v[2]), "roll": float(np.arctan2(r[2, 1], r[2, 2])),
+            **{k: float(x) for k, x in (values or {}).items() if np.isfinite(x)},
         }, {})  # fmt: skip
         self._for(int(size[0]), int(size[1]), u).draw(canvas, state)
 
