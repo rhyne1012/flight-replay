@@ -891,9 +891,9 @@ class Overlay:
             here, _ = tracks.subjects[self.layout.whose].pose(np.array([t]))
             if not np.isfinite(here).all():
                 return
-        _, rot, vel = pose_at(tracks, self.layout.whose, t)
-        if not (np.isfinite(rot).all() and np.isfinite(vel).all()):
-            return
+        ned, rot, vel = pose_at(tracks, self.layout.whose, t)
+        if not (np.isfinite(ned).all() and np.isfinite(rot).all() and np.isfinite(vel).all()):
+            return  # a gap in its data: the outside view shows (main_view)
         i, m = self.layout.whose, self.measures
         nose = rot[:, 0]
         values = {"airspeed.ias": m.at(m.speed[i], t), "alt.amsl": m.at(m.height[i], t),
