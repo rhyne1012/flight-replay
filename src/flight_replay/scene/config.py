@@ -948,7 +948,8 @@ class Scene:
 
     def tracks(self, models: dict[str, Model] | None = None) -> Tracks:
         """The aircraft as the cameras see them (no GPU): the same poses and
-        drawn sizes as the renderer's, for checking shots and blends."""
+        drawn sizes as the renderer's, for checking shots and blends, framed
+        for the outside view's shape."""
         from flight_replay.scene.camera import Subject, Tracks
         from flight_replay.scene.frames import flight_poses
 
@@ -965,7 +966,7 @@ class Scene:
                     (float(t[0]), float(t[-1])),
                 )
             )  # fmt: skip
-        w, h = self.size
+        w, h = self.layout().picture_size(self.size)  # the outside view's (half when split)
         return Tracks(subjects, w / h)
 
     def load_models(self) -> dict[str, Model]:

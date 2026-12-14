@@ -1433,7 +1433,12 @@ def scene_check(
         tracks.keepout = s.camera_keepout()  # the views the clip will have
         director = s.director()
         rates = shotcheck.blend_rates(director, tracks, s.speed, max_eye_rate, max_turn_rate)
-        lost = shotcheck.lost_aircraft(director, tracks, s.size, s.start, s.end, min_pixels)
+        layout = s.layout()
+        lost = shotcheck.lost_aircraft(director, tracks, layout.picture_size(s.size), s.start,
+                                       s.end, min_pixels)  # fmt: skip
+        # a shot with the cockpit as the large picture shows its camera small, unframed for it
+        tm = s.tempo
+        lost = [x for x in lost if not layout.cockpit_at(tm.pace(director.shots[x.shot].start))]
         for r in rates:
             typer.echo(
                 f"blend     into shot {r.shot + 1}: {r.length:g} s, eye up to {r.eye:.1f} "
@@ -1643,6 +1648,11 @@ def scene_direct(
             check_shot_form(scene.read_text())
         if len(s.aircraft) < 2:
             raise ValueError("scene direct plans a duel: the scene must show two aircraft or more")
+        if s.layout().main != "scene" or any(sh.main for sh in s.config.shot):
+            raise ValueError(
+                "scene direct frames the outside view: set [overlay.inset] main = \"scene\" "
+                "and split = false, and take main out of the [[shot]] tables"
+            )
         tempos, holds = [], []
         if slow != 1.0 or hold > 0:
             if not s.tempo.identity:
