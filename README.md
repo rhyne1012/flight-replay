@@ -87,6 +87,13 @@ scored on needs no second number: it is the other aircraft's AIM. Each
 value in the strip is in knots and feet, with metres per second and metres
 small under it.*
 
+![The same moment with the cockpit pictures on: above each panel, the view from that aircraft's cockpit with its horizon, pitch bars, flight path marker and nose symbol, and its own scoring cone as a ring round the nose; B sits inside A's ring](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-inset.jpg)
+
+*With `[overlay.inset] show = true`, each aircraft's cockpit view sits
+above its panel: the picture's centre is where the nose points, with a few
+of the onboard HUD's symbols over it and its own scoring cone seen from
+inside as a ring round the nose. Here B is inside A's ring.*
+
 A scene file (`duel.toml`, next to the ACMI file; this one uses the made-up
 duel of [`scripts/make_duel_acmi.py`](https://github.com/rhyne1012/flight-replay/blob/main/scripts/make_duel_acmi.py)):
 
