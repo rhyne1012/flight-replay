@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
 
 ### Changed
 
@@ -16,6 +16,9 @@
   `style = "square"` keeps the square.
 - One green for scoring: #40C878 for rules, fills and the cone, #80F0AE for
   text on a plate (were three slightly different greens).
+- README pictures show the glass plates, the WIN mark and the brackets
+  (`docs/images/duel-glass*`); the 0.6.0 pictures stay for that release's
+  page.
 
 ## 0.6.0
 
