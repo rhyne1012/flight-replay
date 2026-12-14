@@ -1068,24 +1068,32 @@ class Fixed(CameraMode):
         fov = math.degrees(2 * math.atan(tan_half)) if np.isfinite(tan_half) else self.fov_max
         fov = float(np.clip(fov, self.fov_min, self.fov_max))
         centre = aim[2 * n]
-        v = View(eye, lowered(centre, float(np.linalg.norm(centre - eye)), centre - eye, UP, fov,
-                              tracks.keepout), UP, fov)  # fmt: skip
         kp = tracks.keepout
+
+        def looking(fov: float) -> View:
+            at = lowered(centre, float(np.linalg.norm(centre - eye)), centre - eye, UP, fov, kp)
+            return View(eye, at, UP, fov)
+
+        v = looking(fov)
         if kp is not None and kp.band and v.finite:
             # Looking below the group turns the picture, which moves the aircraft
             # nearer an edge than the field of view worked out about the group
-            # allows: widen it until the view looked through holds them.
+            # allows: the narrowest field of view up to fov_max whose own turned
+            # view holds them (fov_max where none does).
             now = tracks.positions(idx, np.array([t]))[:, 0]
-            for _ in range(8):
-                tan = tan_needed(v, now, tracks.radius[idx], tracks.aspect, self.margin, kp)
-                if not np.isfinite(tan) or tan <= math.tan(math.radians(v.fov) / 2) * 1.0001:
-                    break
-                fov = float(np.clip(math.degrees(2 * math.atan(tan * 1.001)), self.fov_min,
-                                    self.fov_max))  # fmt: skip
-                if fov <= v.fov:
-                    break
-                v = View(eye, lowered(centre, float(np.linalg.norm(centre - eye)), centre - eye,
-                                      UP, fov, kp), UP, fov)  # fmt: skip
+
+            def holds(f: float) -> bool:
+                need = tan_needed(looking(f), now, tracks.radius[idx], tracks.aspect,
+                                  self.margin, kp)  # fmt: skip
+                return bool(need <= math.tan(math.radians(f) / 2) * (1 + 1e-9))
+
+            if not holds(fov):
+                lo, hi = fov, self.fov_max
+                if holds(hi):
+                    for _ in range(40):
+                        mid = (lo + hi) / 2
+                        lo, hi = (lo, mid) if holds(mid) else (mid, hi)
+                v = looking(hi)
         return self._or_held(t, tracks, v)
 
 

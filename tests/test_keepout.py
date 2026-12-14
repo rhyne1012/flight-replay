@@ -27,6 +27,7 @@ from flight_replay.scene.camera import (
     direction,
     fit_distance,
     keep_in_view,
+    tan_needed,
 )
 from flight_replay.scene.shotcheck import lost_aircraft
 from tests.test_scene_camera import circling, straight
@@ -208,16 +209,28 @@ def test_fit_distance_corners_exact():
 def test_fixed_zoom_keeps_them_clear(mode):
     tracks = _pair()
     tracks.keepout = Keepout(BOXES, mode)
-    for cam in (Fixed(north=-300.0, east=-200.0, height=2.0, zoom=True, fov_max=90.0),
-                Fixed(north=-150.0, east=-60.0, height=2.0, zoom=True, fov_max=100.0,
-                      margin=0.0)):  # fmt: skip
+    cams = [Fixed(north=-300.0, east=-200.0, height=2.0, zoom=True, fov_max=90.0)]
+    cams += [
+        Fixed(north=n, east=e, height=2.0, zoom=True, fov_max=fm, margin=0.0)
+        for n, e, fm in ((-150.0, -60.0, 100.0), (-60.0, -20.0, 120.0), (10.0, 0.0, 120.0))
+    ]
+    checked = 0
+    for cam in cams:
         for t in TIMES:
             v = cam.view(t, tracks)
+            if v.fov >= cam.fov_max - 1e-9:
+                continue  # the widest field of view allowed may not be enough
+            checked += 1
             assert _highest(v, tracks, t) <= 1.0 + 1e-6
+            # the spheres' true edges (not the projected radius) inside the turned view
+            need = tan_needed(v, tracks.positions([0, 1], np.array([t]))[:, 0], tracks.radius,
+                              ASPECT, cam.margin, tracks.keepout)  # fmt: skip
+            assert need <= math.tan(math.radians(v.fov) / 2) * (1 + 1e-6)
             if mode == "above":
                 assert _lowest(v, tracks, t) >= -0.29 - 1e-3
             else:
                 assert not _under(v, tracks, t)
+    assert checked > 2 * len(TIMES)
 
 
 def test_a_blend_keeps_them_clear():
