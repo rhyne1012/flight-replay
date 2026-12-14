@@ -4,7 +4,7 @@ Turn flight data into video that reads at a glance.
 
 [繁體中文](https://github.com/rhyne1012/flight-replay/blob/main/README.zh-TW.md)
 
-![A directed cut of a simulated one-on-one: over the attacker's shoulder through its scoring at a quarter speed, the camera rising to the view from above and coming back down behind the attacker, and the win frozen while the camera turns and moves in](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-tags-directed.webp)
+![A directed cut of a simulated one-on-one: over the attacker's shoulder through its scoring at a quarter speed, the camera rising to the view from above and coming back down behind the attacker, and the win frozen while the camera turns and moves in](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-glass-directed.webp)
 
 *A simulated one-on-one, directed from a short scene file: over A's
 shoulder through its scoring at a quarter speed, up to the view from
@@ -65,22 +65,24 @@ angle off, range and closure, in knots and feet with metric under), scoring
 cones that turn colour when the target is inside, and the
 winner when one aircraft has held the other long enough.
 
-![A simulated one-on-one in 3D: the attacker's scoring cone around the other aircraft, a tag with its time on target beside each aircraft, and the strip along the bottom comparing the two](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-tags.jpg)
+![A simulated one-on-one in 3D: the attacker's scoring cone around the other aircraft, a tag with its time on target beside each aircraft, and the strip along the bottom comparing the two](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-glass.jpg)
 
 *A simulated one-on-one at the moment A scores: A's cone (10° off the
 nose, 20 to 40 m) holds B, and A's tag counts its time on target in green.
 The strip along the bottom compares the two aircraft, with range R and
 closure VC in the middle.*
 
-![Over the attacker's shoulder through its first pass, then the camera rising to the view from above](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-tags-scoring.webp)
+![Over the attacker's shoulder through its first pass, then the camera rising to the view from above](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-glass-scoring.webp)
 
 *5.5 s around A's scoring: over A's shoulder, then the camera rises to
 the view from above.*
 
-![The win: the cone round B with its rim, the box round the aircraft being scored on, AIM 1.0 s boxed in A's tag, and the strip along the bottom](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-tags-win.jpg)
+![The win: the cone round B with its rim, corner brackets round the aircraft being scored on, WIN in green in A's tag with its time 1.0 s, and the strip along the bottom](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-glass-win.jpg)
 
-*The win: the cone and the box round the aircraft being scored on, and
-A's time on target (AIM) boxed when it reaches the winning time. Being
+*The win: the cone and the corner brackets round the aircraft being scored
+on (they close in as the cone takes it), and A's tag saying WIN when its
+time on target reaches the winning time. The tags and the strip sit on
+frosted glass. Being
 scored on needs no second number: it is the other aircraft's AIM. Each
 value in the strip is in knots and feet, with metres per second and metres
 small under it.*
