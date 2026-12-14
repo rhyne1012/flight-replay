@@ -93,18 +93,16 @@ can be chosen in the scene file.
 ### Moving control surfaces
 
 Ailerons, elevator, rudder and flaps that move with the data (asked for by
-the user; not yet placed in a stage). It needs three things:
+the user; not yet placed in a stage). The turning is built
+(`[[models.NAME.moving]]` in [SCENE.md](SCENE.md): which parts turn about
+which hinge line, driven by which channel, with gain and offset; first used
+for a folding wing). What is left:
 
-- the model's surfaces as separate parts, each with a hinge line (two points
-  in model axes). A CAD model often has only the cut lines of the surfaces, not
-  the surfaces as separate solids; they must then be split off in CAD or cut
-  from the mesh along those lines;
+- the model's surfaces as separate parts. A CAD model often has only the
+  cut lines of the surfaces, not the surfaces as separate solids; they must
+  then be split off in CAD or cut from the mesh along those lines;
 - deflection channels. A ULog has actuator outputs; an ACMI file needs the
-  simulator to write them as extra properties;
-- in the model entry of the scene file: which part turns about which hinge,
-  driven by which channel, with sign and gain.
-
-Until then a model is one rigid body.
+  simulator to write them as extra properties.
 
 ## Open points to settle with the user
 
