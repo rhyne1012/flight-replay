@@ -42,10 +42,19 @@ def symbol_elements(symbols: str) -> list[dict]:
             {"type": "aircraft_reference", "box": NOSE_BOX}]  # fmt: skip
 
 
+def corner_panels(safe: Rect, width: float, gap: float) -> tuple[Rect, Rect]:
+    """Panels of no height under the safe area's bottom corners, so that a
+    picture ``width`` wide above each ends at the safe area's bottom edge."""
+    x0, _, x1, y1 = safe
+    return (x0, y1 + gap, x0 + width, y1 + gap), (x1 - width, y1 + gap, x1, y1 + gap)
+
+
 class CockpitInsets:
     """Where the pictures go and how they are drawn. ``panels`` are the
     strip's left and right panel boxes (ref px), ``pair`` the aircraft in
-    them; ``aircraft`` is ``[overlay.inset] aircraft``."""
+    them; ``aircraft`` is ``[overlay.inset] aircraft``. Each picture sits
+    above its panel, as wide as it is: for pictures in the bottom corners
+    (``corner_panels``) the panels are lines along the safe area's bottom."""
 
     def __init__(self, look: InsetLook, panels: tuple[Rect, Rect], pair: tuple[int, int],
                  aircraft: str, symbols: str, fov: float, frame: str) -> None:  # fmt: skip
@@ -57,6 +66,8 @@ class CockpitInsets:
         keep = {"both": (0, 1), "first": (0,), "second": (1,)}[aircraft]
         self.boxes: list[tuple[int, Rect, bool]] = []  # (aircraft, ref px box, on the left)
         for k in keep:
+            if k >= len(pair):
+                continue  # a scene of one aircraft has no second
             x0, y0, x1, _ = panels[k]
             h = (x1 - x0) / look.aspect
             self.boxes.append((pair[k], (x0, y0 - look.gap - h, x1, y0 - look.gap), k == 0))

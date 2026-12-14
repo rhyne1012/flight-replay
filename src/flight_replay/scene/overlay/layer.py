@@ -195,12 +195,20 @@ class Overlay:
         self.strip, self.second = self._strip()
         self.insets = None  # the cockpit pictures over the strip's panels ([overlay.inset])
         ins = config.inset
-        if ins.show and self.strip is not None:
-            from flight_replay.scene.overlay.inset import CockpitInsets
+        if ins.show and (self.strip is not None or ins.place == "corners"):
+            from flight_replay.scene.overlay.inset import CockpitInsets, corner_panels
 
-            left, _, right = self.strip.boxes(self.safe)
-            self.insets = CockpitInsets(self._plate(INSET), (left, right), tuple(self.pair),
+            look = self._plate(INSET)
+            if ins.place == "panels":
+                left, _, right = self.strip.boxes(self.safe)
+                whose = tuple(self.pair)
+            else:  # the bottom corners: the pair, or the scene's first two aircraft
+                left, right = corner_panels(self.safe, ins.width, look.gap)
+                whose = tuple(self.pair) if self.pair is not None else tuple(range(len(crafts)))[:2]
+            self.insets = CockpitInsets(look, (left, right), whose,
                                         ins.aircraft, ins.symbols, ins.fov, ins.frame)  # fmt: skip
+            if not self.insets.boxes:
+                self.insets = None
         lab = config.label
         style = lab.style
         if style == "auto":

@@ -12,7 +12,15 @@
   `aileron.left` are the same table. The turning parts cast their own
   ground shadow and count in the coverage pass. `scene check` lists a
   model's parts and what turns them. Fleet scenes draw the model rigid.
-- `model.Joint`, `Model.joints`, `Model.split`, `model.merged_parts`.
+- A camera mounted on the model for the aircraft's own picture
+  (`[models.NAME.view]`: `position`, `pitch`, `yaw`, `own_model`): under a
+  wing or on a tail boom looking down and ahead, with the aircraft itself in
+  the picture if asked.
+- `[overlay.inset] place = "corners"` (with `width`): the pictures in the
+  bottom corners of the safe area, in any scene, without the strip. The
+  default `panels` is as before.
+- `model.Joint`, `model.Mount`, `Model.joints`, `Model.mount`, `Model.eye`,
+  `Model.split`, `model.merged_parts`, `inset.corner_panels`.
 
 ## 0.7.1
 

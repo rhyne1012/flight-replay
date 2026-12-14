@@ -1361,3 +1361,24 @@ def test_strip_never_says_the_same_unit_twice():
     _, ov = duel_scene(OverlayConfig.model_validate({"strip": {"second": "aviation"}}))
     c = ov.strip.centre
     assert ov.strip.seconds == {} and c["range_second"] is None and c["closure_second"] is None
+
+
+def test_insets_sit_in_the_bottom_corners_without_the_strip():
+    """[overlay.inset] place = "corners": the pictures are `width` wide in
+    the safe area's bottom corners, the first aircraft's on the left, with
+    or without the strip."""
+    cfg = {"inset": {"show": True, "place": "corners", "width": 400}, "strip": {"show": False}}
+    ov = duel_scene(OverlayConfig.model_validate(cfg))[1]
+    assert ov.strip is None
+    (i0, b0, left0), (i1, b1, left1) = ov.insets.boxes
+    assert (i0, i1) == tuple(ov.pair) and left0 and not left1
+    x0, _, x1, y1 = ov.safe
+    for b in (b0, b1):
+        assert b[2] - b[0] == pytest.approx(400) and b[3] == pytest.approx(y1)
+        assert (b[2] - b[0]) / (b[3] - b[1]) == pytest.approx(16 / 9)
+    assert b0[0] == pytest.approx(x0) and b1[2] == pytest.approx(x1)
+    assert ov.camera_keepout() is not None  # the framing keeps off them as over the strip
+    asked = OverlayConfig.model_validate({"inset": {"show": True, "place": "corners"}})
+    with_strip = duel_scene(asked)[1]
+    assert with_strip.strip is not None
+    assert with_strip.insets.boxes[0][1][3] == pytest.approx(with_strip.safe[3])
