@@ -1595,9 +1595,16 @@ def scene_direct(
             raise ValueError(f"--closeness must be one of {', '.join(planner.CLOSENESS)}")
         if plan not in ("auto", "fit", "greedy"):
             raise ValueError("--plan must be auto, fit or greedy")
+        from flight_replay.scene.fleet.config import peek
+
+        if peek(scene) is not None:
+            raise ValueError(
+                f"{scene} is a fleet scene (it has [tracks]): `scene direct` plans the shots "
+                "of a duel, so it does not apply here"
+            )
         s = load_scene(scene)
-        if len(s.aircraft) != 2:
-            raise ValueError("scene direct plans a duel: the scene must show two aircraft")
+        if len(s.aircraft) < 2:
+            raise ValueError("scene direct plans a duel: the scene must show two aircraft or more")
         tracks = s.tracks()
         fight = planner.fight_of(s, tracks)
         cams = planner.candidates(fight, closeness)
