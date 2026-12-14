@@ -394,8 +394,8 @@ class ShotConfig(BaseModel):
         try:
             self._mode = cls.model_validate(self.model_extra or {})
         except ValidationError as err:
-            allowed = ["from", "camera", "blend", "blend_keep", "blend_clock", "main",
-                       *_keys(cls)]  # fmt: skip
+            allowed = ["from", "camera", "blend", "blend_keep", "blend_clock", *_keys(cls),
+                       "main"]  # fmt: skip
             lines = [_explain_error(e, allowed) for e in err.errors()]
             raise ValueError(f"camera {self.camera!r}: " + "; ".join(lines)) from None
         return self

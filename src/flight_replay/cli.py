@@ -1650,7 +1650,7 @@ def scene_direct(
             raise ValueError("scene direct plans a duel: the scene must show two aircraft or more")
         if s.layout().main != "scene" or any(sh.main for sh in s.config.shot):
             raise ValueError(
-                "scene direct frames the outside view: set [overlay.inset] main = \"scene\" "
+                'scene direct frames the outside view: set [overlay.inset] main = "scene" '
                 "and split = false, and take main out of the [[shot]] tables"
             )
         tempos, holds = [], []

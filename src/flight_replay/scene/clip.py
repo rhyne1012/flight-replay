@@ -152,7 +152,7 @@ def render_clip(
     if times is None:
         times = frame_times(start, end, fps, speed)
     n = len(times)
-    w, h = renderer.frame_size
+    w, h = getattr(renderer, "frame_size", renderer.size)  # a split frame is wider than its 3D
     t0 = time.perf_counter()
     if overlay is not None:
         overlay.plan()
