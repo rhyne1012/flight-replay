@@ -112,6 +112,17 @@ def library_fov(vertical_deg: float, camera_aspect: float, view_aspect: float) -
     return float(np.degrees(2 * np.arctan(t)))
 
 
+def point_camera(camera, view: View, aspect: float) -> None:
+    """Place a pygfx ``camera`` as ``view`` says, for a picture ``aspect``
+    (width / height) wide."""
+    camera.local.position = tuple(ned_to_world(view.eye))
+    # The picture's up, square to the line of sight: never along it, so
+    # looking straight down has a defined orientation.
+    camera.world.reference_up = tuple(ned_to_world(view.basis()[2]))
+    camera.look_at(tuple(ned_to_world(view.target)))
+    camera.fov = library_fov(view.fov, camera.aspect, aspect)
+
+
 class SceneRenderer:
     """``origin`` is (lat, lon, ground altitude): the world's zero point.
 
@@ -160,6 +171,9 @@ class SceneRenderer:
         # aircraft and the camera are placed: extra scene objects (scoring
         # cones) follow the frame here.
         self.updaters: list[Callable[[float], None]] = []
+        # The scoring cones, one per aircraft, when attach_cones gave them
+        # (a cockpit picture hides the aircraft's own cone).
+        self.cones: list = []
         self._last_view: tuple[float, View] | None = None
         self._target = Target(size)
         try:
@@ -182,6 +196,8 @@ class SceneRenderer:
             self._add(ac)
         self.projector = Projector(aircraft, origin, size, self.view, self.tracks.keys)
         self._coverage: CoveragePass | None = None
+        self._cockpit = None  # CockpitPass, made at the first cockpit picture
+        self._supersample = supersample
 
     def coverage(self) -> np.ndarray:
         """Which pixels the aircraft cover in the frame last rendered: (H, W)
@@ -261,14 +277,21 @@ class SceneRenderer:
         return v
 
     def _aim(self, view: View) -> None:
-        eye_w = ned_to_world(view.eye)
-        self.camera.local.position = tuple(eye_w)
-        # The picture's up, square to the line of sight: never along it, so
-        # looking straight down has a defined orientation.
-        self.camera.world.reference_up = tuple(ned_to_world(view.basis()[2]))
-        self.camera.look_at(tuple(ned_to_world(view.target)))
-        self.camera.fov = library_fov(view.fov, self.camera.aspect, self.size[0] / self.size[1])
-        self.environment.place(eye_w)
+        point_camera(self.camera, view, self.size[0] / self.size[1])
+        self.environment.place(ned_to_world(view.eye))
+
+    def cockpit(self, i: int, pace: float, size: tuple[int, int], hfov_deg: float,
+                cone: bool = True):  # fmt: skip
+        """Aircraft ``i``'s cockpit picture (``scene/cockpit.py``) of ``size``
+        for the frame at ``pace``, made after that frame's ``render`` or
+        ``submit``: a ``CockpitPicture``, or None where it has no position."""
+        from flight_replay.scene.cockpit import CockpitPass
+
+        size = (int(size[0]), int(size[1]))
+        if self._cockpit is None or self._cockpit.size != size:
+            self._cockpit = CockpitPass(self, size, self._supersample)
+        t = float(self.director.tempo.flight(pace))
+        return self._cockpit.render(i, t, hfov_deg, cone)
 
     def render(self, pace: float, out: np.ndarray | None = None) -> np.ndarray:
         """The frame at ``pace`` (seconds), (H, W, 4) uint8 RGBA, written into

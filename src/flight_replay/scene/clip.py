@@ -52,15 +52,27 @@ def render_frame_into(
         out[...] = frame
         if overlay is not None:
             coverage = renderer.coverage() if overlay.needs_coverage else None
-            overlay.draw(out, t, coverage)
+            overlay.draw(out, t, coverage, cockpit_pictures(renderer, overlay, t))
         return out
     needs_coverage = overlay is not None and overlay.needs_coverage
     renderer.submit(t, coverage=needs_coverage)
     prepared = overlay.prepare(t) if overlay is not None else None
     renderer.collect(out)
     if overlay is not None:
-        overlay.paint(out, prepared, renderer.coverage() if needs_coverage else None)
+        coverage = renderer.coverage() if needs_coverage else None
+        overlay.paint(out, prepared, coverage, cockpit_pictures(renderer, overlay, t))
     return out
+
+
+def cockpit_pictures(renderer: SceneRenderer, overlay: Overlay, pace: float) -> dict | None:
+    """The cockpit pictures the overlay's insets show at ``pace`` (aircraft
+    index -> ``CockpitPicture``), rendered after the frame; None without insets."""
+    insets = getattr(overlay, "insets", None)
+    if insets is None:
+        return None
+    ins = overlay.config.inset
+    size = insets.size(overlay.u)
+    return {i: renderer.cockpit(i, pace, size, ins.fov, ins.cone) for i in insets.aircraft}
 
 
 class FrameWriter:

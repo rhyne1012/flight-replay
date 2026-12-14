@@ -831,6 +831,7 @@ def attach_cones(
             cone.set_camera(eye)
 
     renderer.updaters.append(update)
+    renderer.cones = cones
     return cones
 
 

@@ -1,0 +1,131 @@
+"""Cockpit pictures over the strip's panels (``[overlay.inset]``).
+
+Each aircraft of the pair may have a small picture above its panel of the
+strip, as wide as the panel: the view from its cockpit
+(``scene/cockpit.py``), with a few symbols of the onboard video's HUD over
+it, drawn by the HUD's own elements with the picture's camera. The centre
+of the picture is the aircraft's nose axis, where the HUD's nose symbol
+sits. A tab in the aircraft's colour in the top corner on its side names
+it, as the panel under it does.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import skia
+
+from flight_replay.hud.draw import Pen, Rect
+from flight_replay.hud.style import REFERENCE_HEIGHT, RGBA
+from flight_replay.hud.typeset import Face
+from flight_replay.scene.overlay.look import InsetLook
+from flight_replay.scene.overlay.state import WHITE
+
+FULL = [0.0, 0.0, 1.0, 1.0]
+NOSE_BOX = [0.4, 0.4, 0.6, 0.6]
+
+
+def symbol_elements(symbols: str) -> list[dict]:
+    """The HUD elements (layout tables) of ``[overlay.inset] symbols``."""
+    if symbols == "none":
+        return []
+    if symbols == "full":
+        ladder = [
+            {"type": "pitch_ladder", "box": FULL, "step": 10.0, "label_every": 10.0},
+            {"type": "roll_scale", "box": FULL, "radius": 200.0, "show_value": False},
+        ]
+    elif symbols == "lean":
+        ladder = [{"type": "pitch_ladder", "box": FULL, "step": 10.0, "label_every": 20.0,
+                   "bar_half_width": 70.0, "gap": 28.0, "short_half_width": 18.0}]  # fmt: skip
+    else:  # minimal: the horizon alone (no bar is near enough the centre)
+        ladder = [{"type": "pitch_ladder", "box": FULL, "radius": 1.0}]
+    return [*ladder, {"type": "flight_path_marker", "box": FULL},
+            {"type": "aircraft_reference", "box": NOSE_BOX}]  # fmt: skip
+
+
+class CockpitInsets:
+    """Where the pictures go and how they are drawn. ``panels`` are the
+    strip's left and right panel boxes (ref px), ``pair`` the aircraft in
+    them; ``aircraft`` is ``[overlay.inset] aircraft``."""
+
+    def __init__(self, look: InsetLook, panels: tuple[Rect, Rect], pair: tuple[int, int],
+                 aircraft: str, symbols: str, fov: float, frame: str) -> None:  # fmt: skip
+        self.look = look
+        self.symbols = symbols
+        self.fov = fov
+        self.frame = frame
+        self.tab = Face(look.tab_font, look.tab_cap)
+        keep = {"both": (0, 1), "first": (0,), "second": (1,)}[aircraft]
+        self.boxes: list[tuple[int, Rect, bool]] = []  # (aircraft, ref px box, on the left)
+        for k in keep:
+            x0, y0, x1, _ = panels[k]
+            h = (x1 - x0) / look.aspect
+            self.boxes.append((pair[k], (x0, y0 - look.gap - h, x1, y0 - look.gap), k == 0))
+        self._hud = None
+
+    @property
+    def aircraft(self) -> list[int]:
+        return [i for i, _, _ in self.boxes]
+
+    def size(self, u: float) -> tuple[int, int]:
+        """A picture's size in frame px (the frame ``u`` times 1080 lines high)."""
+        _, (x0, y0, x1, y1), _ = self.boxes[0]
+        return round((x1 - x0) * u), round((y1 - y0) * u)
+
+    def _symbols(self, u: float):
+        """The HUD drawing the symbols, for pictures of ``size(u)``."""
+        if self._hud is None or self._hud[0] != u:
+            from flight_replay.hud.layout import Layout
+            from flight_replay.hud.renderer import Hud
+            from flight_replay.hud.style import Style
+
+            layout = Layout.model_validate(
+                {"camera": {"hfov": self.fov}, "element": symbol_elements(self.symbols)}
+            )
+            w, h = self.size(u)
+            hud = Hud(layout, w, h)
+            hud.style = Style.resolve(layout.style, round(REFERENCE_HEIGHT * self.look.symbols * u))
+            self._hud = (u, hud)
+        return self._hud[1]
+
+    def draw(self, pen: Pen, u: float, pictures: dict, names: dict[int, str],
+             colors: dict[int, RGBA]) -> None:  # fmt: skip
+        """Draw each aircraft's picture (``pictures``: index -> CockpitPicture)."""
+        from flight_replay.hud.projection import dcm_to_quat
+        from flight_replay.timeline import FlightState
+
+        lk = self.look
+        glass = lk.glass
+        radius = glass.radius * u if glass is not None else 0.0
+        for i, box, left in self.boxes:
+            pic = pictures.get(i)
+            if pic is None:
+                continue
+            x0, y0, x1, y1 = rect = tuple(v * u for v in box)
+            pen.picture(rect, pic.image, radius)
+            if self.symbols != "none":
+                r, v = pic.rotation, pic.velocity
+                state = FlightState(0.0, {
+                    "attitude.q": dcm_to_quat(r), "vel.n": float(v[0]), "vel.e": float(v[1]),
+                    "vel.d": float(v[2]), "roll": float(np.arctan2(r[2, 1], r[2, 2])),
+                }, {})  # fmt: skip
+                with pen.window(rect, radius) as canvas:
+                    self._symbols(u).draw(canvas, state)
+            color = colors[i]
+            if self.frame == "glass" and glass is not None:
+                pen.rim(rect, glass, u)
+            else:
+                path = skia.Path()
+                w = lk.line * u
+                inner = skia.Rect.MakeLTRB(x0 + w / 2, y0 + w / 2, x1 - w / 2, y1 - w / 2)
+                rr = max(0.0, radius - w / 2)
+                path.addRRect(skia.RRect.MakeRectXY(inner, rr, rr))
+                pen.path(path, color, w, outline=0.0)
+            face = self.tab.with_cap(lk.tab_cap * u)
+            name = names[i]
+            tw = max(face.width(name) + 2 * lk.tab_pad * u, lk.tab_height * u)
+            th = lk.tab_height * u
+            tx = x0 if left else x1 - tw
+            pen.tab((tx, y0, tx + tw, y0 + th), color, rect, glass, u)
+            pen.write(tx + tw / 2, y0 + th / 2 + face.cap / 2, name, face, WHITE, "center",
+                      outline=0.0)  # fmt: skip
+            pen.flush()

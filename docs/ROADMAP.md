@@ -41,6 +41,14 @@ decision, 2026-12-13):
 Swapping main and inset is an option of the scene file; a shot may swap
 them for the moments that matter.
 
+Built (2026-12-14, `[overlay.inset]`, off by default): the first, with the
+cockpit view from the 3D scene above each aircraft's panel (both, or one),
+80 degrees wide, the HUD's lean symbols over it and the own scoring cone as
+a ring round the nose, glass edge and a callsign tab. The labels keep off
+the pictures. To come: the camera's framing keeping the aircraft out from
+under them (the framing modes fit the whole frame now), the onboard video
+as the inset's picture, the other two layouts, and swapping.
+
 ### Screen zones (with S4)
 
 The overlay is laid out in zones instead of each element finding its own
@@ -51,11 +59,12 @@ strip the inset picture on either side and the tempo captions and tape in
 the middle. The moving data blocks keep off every zone (as they keep off
 the title, clock, strip and tempo captions now). Built: the tags (callsign
 tab and AIM), the strip with each value in aviation units and its metric
-value small under it, the captions and tape lifted above it. To come: the
-inset's zone, and swapping main and inset. The inset's whole rectangle (16:9
-over a panel's width, about 430 by 240 px at 1080 lines) is kept out of
-both the camera's framing and the label placement, or it covers an aircraft
-and its tag. A fleet scene, with more
+value small under it, the captions and tape lifted above it, the inset
+pictures over the panels. To come: the camera's framing keeping off the
+insets (the labels already do), and swapping main and inset. The inset's
+whole rectangle (16:9 over a panel's width, about 445 by 250 px at 1080
+lines) is to be kept out of both the camera's framing and the label
+placement, or it covers an aircraft and its tag. A fleet scene, with more
 aircraft than two panels hold, keeps the values in the blocks.
 
 ### Environment options (S5)

@@ -56,6 +56,7 @@ from flight_replay.scene.overlay.elements import (
 from flight_replay.scene.overlay.look import (
     BLOCK_LOOKS,
     CHIP,
+    INSET,
     READOUT_LOOKS,
     SAFE_GAP,
     STRIP,
@@ -192,6 +193,14 @@ class Overlay:
         self.units = units(config.units, range_unit)
         self.readouts = Readouts(self.measures, self.units, config.digit_rate, self.tempo)
         self.strip, self.second = self._strip()
+        self.insets = None  # the cockpit pictures over the strip's panels ([overlay.inset])
+        ins = config.inset
+        if ins.show and self.strip is not None:
+            from flight_replay.scene.overlay.inset import CockpitInsets
+
+            left, _, right = self.strip.boxes(self.safe)
+            self.insets = CockpitInsets(self._plate(INSET), (left, right), tuple(self.pair),
+                                        ins.aircraft, ins.symbols, ins.fov, ins.frame)  # fmt: skip
         lab = config.label
         style = lab.style
         if style == "auto":
@@ -242,6 +251,8 @@ class Overlay:
             self.keepouts.append(_grow(self.clock.box(x1, self.clock_y0), SAFE_GAP))
         if self.strip is not None:
             self.keepouts += [_grow(b, SAFE_GAP) for b in self.strip.boxes(self.safe) if b]
+        if self.insets is not None:
+            self.keepouts += [_grow(b, SAFE_GAP) for _, b, _ in self.insets.boxes]
         if self.cue is not None:
             if self.strip is not None:  # captions and tape above the strip
                 self.cue.lift = self.strip.look.height + SAFE_GAP
@@ -796,10 +807,13 @@ class Overlay:
 
     # --- drawing ---------------------------------------------------------------------
 
-    def draw(self, frame: np.ndarray, p: float, coverage: np.ndarray | None = None) -> np.ndarray:
+    def draw(self, frame: np.ndarray, p: float, coverage: np.ndarray | None = None,
+             pictures: dict | None = None) -> np.ndarray:  # fmt: skip
         """Draw the overlay over ``frame`` (H, W, 4) uint8 RGBA for the frame
-        at pace ``p`` (the flight time unless the scene has tempo or holds)."""
-        return self.paint(frame, self.prepare(p), coverage)
+        at pace ``p`` (the flight time unless the scene has tempo or holds).
+        ``pictures``: the cockpit pictures of ``insets`` (aircraft index ->
+        ``CockpitPicture``), made by the renderer."""
+        return self.paint(frame, self.prepare(p), coverage, pictures)
 
     def prepare(self, p: float) -> Prepared:
         """Everything the overlay at pace ``p`` draws, worked out without the
@@ -830,8 +844,10 @@ class Overlay:
         alphas = self.alphas(p, keys)
         return Prepared(t, p, labels, rbox, seg, targets, readout, contents, trails, alphas)
 
-    def paint(self, frame: np.ndarray, p: Prepared, coverage: np.ndarray | None = None):
-        """Draw what ``prepare`` worked out over ``frame`` (H, W, 4) uint8 RGBA."""
+    def paint(self, frame: np.ndarray, p: Prepared, coverage: np.ndarray | None = None,
+              pictures: dict | None = None):  # fmt: skip
+        """Draw what ``prepare`` worked out over ``frame`` (H, W, 4) uint8 RGBA
+        (``pictures``: as ``draw`` takes them)."""
         if not frame.flags.writeable or not frame.flags.c_contiguous:
             frame = np.ascontiguousarray(frame).copy()
         if self.cue is not None:
@@ -883,6 +899,10 @@ class Overlay:
         if self.strip is not None:
             self._draw_strip(pen, p.pace)
             pen.flush()
+        if self.insets is not None and pictures:
+            names = {i: mb.callsign for i, mb in enumerate(self.members)}
+            colors = {i: rgba(mb.color) for i, mb in enumerate(self.members)}
+            self.insets.draw(pen, u, pictures, names, colors)
         x0, y0, x1, _ = self.safe
         if cfg.title.show and not self.title.empty:
             self.title.draw(pen, u, x0, y0)

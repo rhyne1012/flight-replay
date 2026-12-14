@@ -486,6 +486,14 @@ rows = ["speed", "height", "g", "off_angle"]
 range = true                   # range R and closure VC between the two panels
 second = "auto"                # the other system small under each value: auto | metric | aviation | none
 
+[overlay.inset]                # with the strip only: each aircraft's cockpit view over its panel
+show = false                   # on: the 3D scene is rendered once more a frame for each picture
+aircraft = "both"              # both | first | second (of the pair)
+fov = 80.0                     # horizontal field of view, degrees (16:9: about 51 up and down)
+symbols = "lean"               # lean | full | minimal | none (the onboard video's HUD symbols)
+cone = true                    # the aircraft's own scoring cone: a ring round the nose
+frame = "glass"                # glass (the plates' rim) | line (the aircraft's colour)
+
 [overlay.line_of_sight]
 style = "plate"                # the line between the two; R and VC on it where the strip has not
 readout = "auto"               # auto: on the line unless the strip shows them | true | false
@@ -515,6 +523,26 @@ below), shared with the cones and `scene events`. `[overlay] pair` and
 `[overlay.scoring]` (`half_angle`, `min_range`, `max_range`, `win_time`,
 `source`) are deprecated aliases of `[scoring]`'s keys: they still work, and
 must agree with `[scoring]` and `[cone]` where both are set.
+
+**Cockpit pictures.** Chosen from sample frames and a clip on 2026-12-14.
+With `[overlay.inset] show = true`, a small picture sits just above each
+aircraft's panel of the strip, as wide as the panel and 16:9: the view from
+that aircraft's cockpit, rendered from the 3D scene with the aircraft's own
+model and shadow hidden. The camera looks along the nose axis (body x) with
+the picture's up along body up, so the centre of the picture, where the
+nose symbol is, is where the nose points, as on a HUD whose camera is
+mounted straight; 80 degrees across shows the ground and sky round the
+opponent. Over it are symbols of the onboard video's HUD, drawn by the same
+elements with the picture's camera: the horizon, pitch bars every 10
+degrees labelled at 20, the flight path marker and the nose symbol. The
+numbers stay in the panel under the picture. The aircraft's own scoring
+cone, seen from its apex, is a ring round the nose: the opponent inside it
+is in the zone, and the ring turns to the scoring colour as the cone does.
+The picture has the glass plates' rounded corners and rim and a tab with
+the callsign in the aircraft's colour in the top corner on its side. The
+labels keep off the pictures; the camera's framing does not yet, so an
+aircraft may pass under one. Each picture costs a small render of the 3D
+scene a frame (the README's directed clip took a tenth longer with both).
 
 **Glass and the designator.** Chosen from sample frames on 2026-12-14.
 The plates of the tags, the strip, blocks and the range readout are frosted
