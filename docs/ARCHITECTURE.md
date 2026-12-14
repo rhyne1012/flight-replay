@@ -589,8 +589,12 @@ framing modes, `keep_in_view` and `scene check` read it there.
 Automatic direction (`scene/direct/`) sits on the same cameras: `measure`
 projects both aircraft through any series of views and reports what a
 viewer sees, independent of what each camera mode frames; `plan` evaluates
-candidate cameras once at planning samples and finds the cheapest series of
-cuts by dynamic programming; `write` puts the shots into a scene file.
+candidate cameras once at planning samples, spaced in video time so that
+`speed`, slow motion and holds count as the viewer sees them, and finds
+the cheapest series of cuts by dynamic programming; `finish` turns cuts
+into blends where `shotcheck` allows them and adds slow motion and a hold
+at the decisive moments; `write` puts the shots into a scene file. The
+overlay's zones reach the measures through `Scene.screen_zones()`.
 Nothing in rendering depends on it.
 
 ## 12. Later

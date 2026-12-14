@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
+import tomllib
 from collections.abc import Sequence
+from pathlib import Path
 
 from flight_replay.scene.camera import Shot
 
@@ -24,7 +26,7 @@ def _value(v) -> str:
 
 
 def shot_tables(shots: Sequence[Shot], notes: Sequence[str] = ()) -> str:
-    """``[[shot]]`` tables for ``shots`` (cuts), each after its note as a comment."""
+    """``[[shot]]`` tables for ``shots``, each after its note as a comment."""
     out = []
     for k, s in enumerate(shots):
         if k < len(notes) and notes[k]:
@@ -37,7 +39,22 @@ def shot_tables(shots: Sequence[Shot], notes: Sequence[str] = ()) -> str:
             out.append(f"{key} = {_value(v)}")
         if s.blend > 0:
             out.append(f"blend = {_value(float(s.blend))}")
+            if s.clock != "flight":
+                out.append(f'blend_clock = "{s.clock}"')
+            if not s.keep:
+                out.append("blend_keep = false")
         out.append("")
+    return "\n".join(out)
+
+
+def moment_tables(tempos: Sequence[dict], holds: Sequence[dict]) -> str:
+    """``[[tempo]]`` and ``[[hold]]`` tables for the dicts of ``finish.moments``."""
+    out = []
+    for name, rows in (("tempo", tempos), ("hold", holds)):
+        for row in rows:
+            out.append(f"[[{name}]]")
+            out += [f"{k} = {_value(float(v))}" for k, v in row.items()]
+            out.append("")
     return "\n".join(out)
 
 
@@ -67,3 +84,44 @@ def replace_shots(text: str, tables: str, header: str = "") -> str:
     else:
         kept[at:at] = block
     return "\n".join(kept).rstrip() + "\n"
+
+
+_TABLE = re.compile(r"^\s*\[\s*([^\[\]]+?)\s*\]\s*(#.*)?$")
+_PATH = re.compile(r'^(\s*)(input|file)(\s*=\s*)"([^"]*)"(.*)$')
+
+
+def rebase(text: str, base: Path) -> str:
+    """``text`` (a scene file whose relative paths are relative to ``base``)
+    with the ACMI ``input`` and each ``[models.NAME] file`` made absolute,
+    so the file can be written elsewhere."""
+    out = []
+    table = ""
+    for line in text.splitlines():
+        m = _TABLE.match(line)
+        if m and not line.lstrip().startswith("[["):
+            table = m.group(1)
+        elif line.lstrip().startswith("[["):
+            table = "[[" + line.strip()
+        p = _PATH.match(line)
+        if p is not None:
+            indent, key, eq, value, rest = p.groups()
+            top = key == "input" and table == ""
+            model = key == "file" and table.startswith("models.")
+            if (top or model) and value and not Path(value).is_absolute():
+                value = str((base / value).resolve())
+                line = f'{indent}{key}{eq}"{value}"{rest}'
+        out.append(line)
+    return "\n".join(out) + ("\n" if text.endswith("\n") else "")
+
+
+def check_shot_form(text: str) -> None:
+    """Refuse a scene file whose shots are not ``[[shot]]`` tables (an inline
+    array ``shot = [...]``): only those can be replaced in place."""
+    data = tomllib.loads(text)
+    shots = data.get("shot", [])
+    headers = sum(1 for line in text.splitlines() if _SHOT.match(line))
+    if ("shot" in data and headers == 0) or len(shots) != headers:
+        raise ValueError(
+            "the scene file gives its shots as an inline array; write them as [[shot]] "
+            "tables (or leave them out) so they can be replaced"
+        )

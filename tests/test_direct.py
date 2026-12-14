@@ -190,3 +190,206 @@ def test_scene_direct_writes_a_scene_that_loads(fights, tmp_path):
     assert "measured" in r.output and "out 0%" in r.output
     r = CliRunner().invoke(app, ["scene", "direct", str(scene), "--pace", "fast"])
     assert r.exit_code != 0 and "calm, normal, lively" in r.output
+
+
+# --- review fixes ------------------------------------------------------------------------
+
+
+def _plan(scene, pace="normal"):
+    fight = P.fight_of(scene)
+    cams = P.candidates(fight)
+    return fight, P.auto(fight, cams, P.look(fight, cams), pace)
+
+
+def _video_lengths(fight, plan):
+    starts = [fight.video_of(sh.start) for sh in plan.shots] + [fight.video_s]
+    return np.diff(starts)
+
+
+def test_shot_lengths_are_video_seconds(fights, tmp_path):
+    """At speed 2 a shot of the pace's length lasts that long on screen, and
+    no shot starts within half a second of video of the win."""
+    scene = fights["write"](tmp_path, "lag", 0, fights["Variant"]())
+    text = scene.read_text().replace("fps = 30", "fps = 30\nspeed = 2.0")
+    scene.write_text(text)
+    s = load_scene(scene, Overrides())
+    assert s.speed == 2.0
+    for pace in ("normal", "lively"):
+        fight, p = _plan(s, pace)
+        assert fight.video_s == pytest.approx((s.end - s.start) / 2, abs=0.05)
+        lengths = _video_lengths(fight, p)
+        assert len(p.shots) == 1 or min(lengths) >= P.PACES[pace][0] - 1e-6
+        if fight.win is not None:
+            win = fight.video_of(fight.win[1])
+            assert all(abs(fight.video_of(sh.start) - win) > P.NEAR_WIN_S for sh in p.shots[1:])
+
+
+def test_a_fight_just_short_of_two_shots_gets_one(fights, tmp_path):
+    """4.96 s cannot hold two 2.5 s shots (sample rounding once let it)."""
+    scene = fights["write"](tmp_path, "lag", 0, fights["Variant"]())
+    scene.write_text(scene.read_text().replace("fps = 30", "fps = 30\nto = 4.96"))
+    fight, p = _plan(load_scene(scene, Overrides()), "normal")
+    assert len(p.shots) == 1 or min(_video_lengths(fight, p)) >= 2.5 - 1e-6
+
+
+def test_slow_motion_and_a_hold_count_in_video(fights, tmp_path):
+    scene = fights["write"](tmp_path, "lag", 0, fights["Variant"]())
+    extra = "\n[[tempo]]\nfrom = 4.0\nto = 6.0\nrate = 0.25\n\n[[hold]]\nat = 8.0\nhold = 2.0\n"
+    scene.write_text(scene.read_text() + extra)
+    s = load_scene(scene, Overrides())
+    fight, p = _plan(s, "lively")
+    assert fight.video_s == pytest.approx(s.video_s, abs=0.05)
+    lengths = _video_lengths(fight, p)
+    assert len(p.shots) == 1 or min(lengths) >= P.PACES["lively"][0] - 1e-6
+    assert len({sh.start for sh in p.shots}) == len(p.shots)  # never two starts in a hold
+
+
+def test_an_aircraft_without_data_no_longer_counts(fights, tmp_path):
+    """After the defender's data ends it is neither required nor drawn on screen
+    for overlap, crowding or the side order (the cameras still hold it)."""
+    s = _scene(fights, tmp_path, "early_end")
+    fight = P.fight_of(s)
+    pts = fight.points()
+    gone = fight.times > s.tracks().subjects[1].span[1]
+    assert gone.any() and np.isnan(pts[1, gone]).all() and np.isfinite(pts[0, gone]).all()
+    cams = P.candidates(fight)
+    p = P.auto(fight, cams, P.look(fight, cams), "normal")
+    r = measure(P.director_of(p, s.tempo), s.tracks(), s.size, s.frame_times(), s.fps)
+    assert r.out == 0.0
+
+
+def test_the_attackers_view_needs_both_clearly_seen(lag):
+    """No story value where the two are drawn on top of each other or cut by the edge."""
+    _s, _fight, _cams, looked = lag
+    for x in looked:
+        told = x.story > 0
+        if told.any():
+            assert np.isfinite(x.side[told]).all()
+
+
+def test_every_kind_of_fight_is_filmed_cleanly(fights, tmp_path):
+    """Across the ten kinds: no aircraft lost from the picture, both seen while
+    someone scores, no side flip at a cut, at every pace."""
+    for kind in fights["KINDS"]:
+        s = _scene(fights, tmp_path / kind, kind)
+        fight = P.fight_of(s)
+        cams = P.candidates(fight)
+        looked = P.look(fight, cams)
+        for pace in P.PACES:
+            p = P.auto(fight, cams, looked, pace)
+            r = measure(P.director_of(p, s.tempo), fight.tracks, s.size, s.frame_times()[::2],
+                        s.fps / 2, [(a, b) for _, a, b in fight.scoring])  # fmt: skip
+            assert r.out == 0.0, (kind, pace, r.line())
+            assert r.scoring_seen >= 0.9, (kind, pace, r.line())
+            assert r.side_flips == 0, (kind, pace, r.line())
+            assert r.tiny == 0.0, (kind, pace, r.line())
+
+
+def test_the_vertical_fight_pulls_up(fights):
+    _t, rows, _ = fights["simulate"]("vertical", 0)
+    h = rows["102"][:, 2]
+    assert h.max() > h[0] + 40 and h.min() > 40
+
+
+MODEL_SCENE = """input = "f.acmi"
+
+[models.foo]
+file = "plane.glb"
+
+[[shot]]
+camera = "fit"
+"""
+
+
+def test_paths_are_made_absolute_when_written_elsewhere(tmp_path):
+    from flight_replay.scene.direct.write import check_shot_form, rebase
+
+    text = rebase(MODEL_SCENE, tmp_path)
+    assert f'input = "{tmp_path / "f.acmi"}"' in text
+    assert f'file = "{tmp_path / "plane.glb"}"' in text
+    check_shot_form(MODEL_SCENE)
+    with pytest.raises(ValueError, match="inline array"):
+        check_shot_form('input = "f.acmi"\nshot = [{camera = "fit"}]\n')
+    with pytest.raises(ValueError, match="inline array"):
+        check_shot_form('input = "f.acmi"\nshot = []\n')
+
+
+def test_the_title_zone_is_measured(fights, tmp_path):
+    """The overlay's title, clock and strip count as zones the director keeps
+    the aircraft clear of, and the measures report time spent in them."""
+    scene = fights["write"](tmp_path, "lag", 0, fights["Variant"]())
+    s = load_scene(scene, Overrides())
+    zones = s.screen_zones()
+    assert zones, "the duel's overlay has a title, clock and strip"
+    assert all(-1 <= x0 < x1 <= 1 and -1 <= y0 < y1 <= 1 for x0, y0, x1, y1 in zones)
+    fight = P.fight_of(s)
+    assert fight.zones == zones
+    cams = P.candidates(fight)
+    p = P.auto(fight, cams, P.look(fight, cams), "normal")
+    r = measure(P.director_of(p, s.tempo), fight.tracks, s.size, s.frame_times()[::3],
+                s.fps / 3, zones=zones)  # fmt: skip
+    assert 0.0 <= r.zone <= 0.25
+
+
+# --- blends, slow motion and the hold ----------------------------------------------------
+
+
+def test_scoring_spans_merge_where_their_eases_meet():
+    from types import SimpleNamespace
+
+    from flight_replay.scene.direct.finish import moments, slow_spans
+
+    F = SimpleNamespace(scoring=[("A", 1.0, 2.0), ("A", 2.5, 3.0), ("B", 6.0, 7.0)], win=("A", 7.0))
+
+    assert slow_spans(F) == [(1.0, 3.0), (6.0, 7.0)]
+    tempos, holds = moments(F, 0.5, 1.5)
+    assert [(t["from"], t["to"], t["rate"]) for t in tempos] == [(1.0, 3.0, 0.5), (6.0, 7.0, 0.5)]
+    assert holds == [{"at": 7.0, "hold": 1.5, "ease": 0.3}]
+    assert moments(F) == ([], [])
+
+
+def test_blends_only_where_they_fit(fights, tmp_path):
+    """A blend never reaches the scoring or the win, ends well before the next
+    change, and keeps within the shot check's rates; otherwise a cut stays."""
+    from flight_replay.scene.direct.finish import GAP_S, add_blends
+    from flight_replay.scene.shotcheck import blend_rates, changes_in_scoring
+
+    s = _scene(fights, tmp_path, "circle")
+    fight = P.fight_of(s)
+    cams = P.candidates(fight)
+    p = P.auto(fight, cams, P.look(fight, cams), "lively")
+    tracks = s.tracks()
+    shots = add_blends(p.shots, fight, tracks, 1.0)
+    assert [x.start for x in shots] == [x.start for x in p.shots]
+    d = Director(shots, fight.tempo)
+    assert not any(r.fast for r in blend_rates(d, tracks, fight.tempo.speed))
+    from flight_replay.scene.events import fight_events, from_scene
+
+    assert changes_in_scoring(d, fight_events(from_scene(s))) == []
+    for i, x in enumerate(shots):
+        if x.blend > 0:
+            assert x.clock == "video" and 1.0 <= x.blend <= 3.0
+            nxt = shots[i + 1].start if i + 1 < len(shots) else fight.end
+            assert fight.video_of(nxt) - fight.video_of(d.blend_end(i)) >= GAP_S - 0.05
+
+
+def test_cli_adds_slow_motion_a_hold_and_blends(fights, tmp_path):
+    scene = fights["write"](tmp_path, "headon", 0, fights["Variant"]())
+    out = tmp_path / "out.toml"
+    args = ["scene", "direct", str(scene), "--blend", "1", "--slow", "0.5", "--hold", "1.5"]
+    r = CliRunner().invoke(app, [*args, "-o", str(out)])
+    assert r.exit_code == 0, r.output
+    text = out.read_text()
+    assert "[[tempo]]" in text and "rate = 0.5" in text
+    assert "[[hold]]" in text and "hold = 1.5" in text
+    assert "slow 0.5, hold 1.5" in text
+    s = load_scene(out, Overrides())
+    assert not s.tempo.identity
+    r = CliRunner().invoke(app, ["scene", "check", str(out)])
+    assert r.exit_code == 0 and r.output.rstrip().endswith("ok"), r.output
+    # the scene now has its own slow motion: adding more is refused
+    r = CliRunner().invoke(app, ["scene", "direct", str(out), "--slow", "0.5"])
+    assert r.exit_code != 0 and "already has [[tempo]]" in r.output
+    for bad in (["--slow", "0"], ["--slow", "1.5"], ["--blend", "-1"], ["--hold", "-1"]):
+        r = CliRunner().invoke(app, ["scene", "direct", str(scene), *bad])
+        assert r.exit_code != 0, bad

@@ -308,6 +308,15 @@ class Overlay:
             return 1.0
         return float(min(1.0, max(0.0, (p - self.tempo.pace(start)) / lock)))
 
+    def zone_boxes(self) -> tuple[tuple[float, float, float, float], ...]:
+        """Every zone of the overlay the moving labels keep off (title, clock,
+        strip, cockpit pictures, tempo captions), with the gap round them, in
+        device units (-1..1, y up): what the automatic director keeps the
+        aircraft clear of where it can."""
+        w, h = self.size[0] / self.u, self.size[1] / self.u
+        return tuple((2 * x0 / w - 1, 1 - 2 * y1 / h, 2 * x1 / w - 1, 1 - 2 * y0 / h)
+                     for x0, y0, x1, y1 in self.keepouts)  # fmt: skip
+
     def camera_keepout(self):
         """What the framing cameras keep the aircraft out of
         (``camera.Keepout``): the cockpit pictures with a gap round them, in

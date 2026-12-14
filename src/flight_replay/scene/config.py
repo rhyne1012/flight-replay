@@ -1051,6 +1051,14 @@ class Scene:
         overlay = self.overlay(None)
         return overlay.camera_keepout() if overlay is not None else None
 
+    def screen_zones(self) -> tuple[tuple[float, float, float, float], ...]:
+        """The overlay's zones in device units (``Overlay.zone_boxes``),
+        worked out without a renderer; none without an overlay."""
+        if self.overlay_config is None:
+            return ()
+        overlay = self.overlay(None)
+        return overlay.zone_boxes() if overlay is not None else ()
+
     def describe_shot(self, i: int) -> str:
         shot = self.shots[i]
         mode = shot.camera

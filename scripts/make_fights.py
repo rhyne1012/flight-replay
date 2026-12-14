@@ -208,7 +208,7 @@ def simulate(kind: str, seed: int) -> tuple[np.ndarray, dict[str, np.ndarray], f
         elif kind == "circle":
             wb = turning(b, side * 32.0) if passed else heading_dir(180)
         elif kind == "vertical":
-            wb = (_rotate(b.vel_dir, np.cross(b.vel_dir, b.lift_dir), -math.radians(40))
+            wb = (_rotate(b.vel_dir, np.cross(b.vel_dir, b.lift_dir), math.radians(40))
                   if 1.5 < tk < 9.0 else turning(b, side * 20.0))  # fmt: skip
         else:  # separation
             wb = heading_dir(180) if tk < back else (aiming(b, a, 0.0) if tk > back + 4 else
