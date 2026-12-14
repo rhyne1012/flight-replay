@@ -45,9 +45,11 @@ Built (2026-12-14, `[overlay.inset]`, off by default): the first, with the
 cockpit view from the 3D scene above each aircraft's panel (both, or one),
 80 degrees wide, the HUD's lean symbols over it and the own scoring cone as
 a ring round the nose, glass edge and a callsign tab. The labels keep off
-the pictures. To come: the camera's framing keeping the aircraft out from
-under them (the framing modes fit the whole frame now), the onboard video
-as the inset's picture, the other two layouts, and swapping.
+the pictures, and since 2026-12-14 the framing cameras and blends do too
+(`[overlay.inset] camera`: above, the default, or corners). To come: the
+onboard video as the inset's picture, the other two layouts, and
+swapping. Camera work with the pictures on (which shots suit the band
+above them) is to be discussed with the user.
 
 ### Screen zones (with S4)
 
@@ -60,11 +62,8 @@ the middle. The moving data blocks keep off every zone (as they keep off
 the title, clock, strip and tempo captions now). Built: the tags (callsign
 tab and AIM), the strip with each value in aviation units and its metric
 value small under it, the captions and tape lifted above it, the inset
-pictures over the panels. To come: the camera's framing keeping off the
-insets (the labels already do), and swapping main and inset. The inset's
-whole rectangle (16:9 over a panel's width, about 445 by 250 px at 1080
-lines) is to be kept out of both the camera's framing and the label
-placement, or it covers an aircraft and its tag. A fleet scene, with more
+pictures over the panels, which both the labels and the camera's framing
+keep off. To come: swapping main and inset. A fleet scene, with more
 aircraft than two panels hold, keeps the values in the blocks.
 
 ### Environment options (S5)

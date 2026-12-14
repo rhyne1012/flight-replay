@@ -1011,9 +1011,11 @@ class Scene:
         tracks = Tracks([ac.subject(self.origin, str(i)) for i, ac in enumerate(aircraft)],
                         self.size[0] / self.size[1])  # fmt: skip
         director = self.director()
-        return Projector(aircraft, self.origin, self.size,
-                         lambda p: camera_view(director, p, tracks, self.size),
-                         tracks.keys)  # fmt: skip
+        projector = Projector(aircraft, self.origin, self.size,
+                              lambda p: camera_view(director, p, tracks, self.size),
+                              tracks.keys)  # fmt: skip
+        projector.tracks = tracks
+        return projector
 
     def overlay(self, renderer: SceneRenderer | None) -> Overlay | None:
         """The 2D layer for this scene and renderer, or None without [overlay].
@@ -1031,10 +1033,23 @@ class Scene:
         flights = [a.object.flight for a in self.aircraft]
         cuts = [s.start for s in self.shots[1:] if s.blend <= 0]
         try:
-            return Overlay(ov, members, projector, flights, self.file.duration, cuts,
-                           self.tempo, self.scoring())  # fmt: skip
+            overlay = Overlay(ov, members, projector, flights, self.file.duration, cuts,
+                              self.tempo, self.scoring())  # fmt: skip
         except ValueError as e:
             raise SceneError(str(e)) from None
+        if projector.tracks is not None:  # the cameras keep off the cockpit pictures
+            projector.tracks.keepout = overlay.camera_keepout()
+        return overlay
+
+    def camera_keepout(self):
+        """What the framing cameras keep the aircraft out of
+        (``Overlay.camera_keepout``), worked out without a renderer: for
+        checking shots with the views the clip will have."""
+        ov = self.overlay_config
+        if ov is None or not ov.inset.show:
+            return None
+        overlay = self.overlay(None)
+        return overlay.camera_keepout() if overlay is not None else None
 
     def describe_shot(self, i: int) -> str:
         shot = self.shots[i]

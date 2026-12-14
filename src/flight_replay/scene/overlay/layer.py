@@ -308,6 +308,22 @@ class Overlay:
             return 1.0
         return float(min(1.0, max(0.0, (p - self.tempo.pace(start)) / lock)))
 
+    def camera_keepout(self):
+        """What the framing cameras keep the aircraft out of
+        (``camera.Keepout``): the cockpit pictures with a gap round them, in
+        device units, as ``[overlay.inset] camera`` asks; None without
+        pictures."""
+        from flight_replay.scene.camera import Keepout
+
+        if self.insets is None:
+            return None
+        w, h = self.size[0] / self.u, self.size[1] / self.u
+        boxes = []
+        for _, b, _ in self.insets.boxes:
+            x0, y0, x1, y1 = _grow(b, SAFE_GAP)
+            boxes.append((2 * x0 / w - 1, 1 - 2 * y1 / h, 2 * x1 / w - 1, 1 - 2 * y0 / h))
+        return Keepout(tuple(boxes), self.config.inset.camera)
+
     def _strip(self) -> tuple[Strip | None, Readouts | None]:
         """The bottom strip of a duel and the readouts of its second system,
         or None where there is no duel of exactly two aircraft (a third would

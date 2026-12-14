@@ -195,6 +195,7 @@ class SceneRenderer:
         for ac in aircraft:
             self._add(ac)
         self.projector = Projector(aircraft, origin, size, self.view, self.tracks.keys)
+        self.projector.tracks = self.tracks
         self._coverage: CoveragePass | None = None
         self._cockpit = None  # CockpitPass, made at the first cockpit picture
         self._supersample = supersample

@@ -137,6 +137,7 @@ class Projector:
         if keys is None:
             keys = [a.key or str(i) for i, a in enumerate(aircraft)]
         self.keys = list(keys)
+        self.tracks = None  # the camera's Tracks, when the views come from them
         self._points = {}
         self._positions: dict[int, dict[float, np.ndarray]] = {}
 

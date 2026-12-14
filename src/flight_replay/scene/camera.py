@@ -19,6 +19,11 @@ A ``Director`` holds the shots: each runs from its ``start`` to the next
 one's, and may blend from the previous shot for ``blend`` seconds (see
 ``blend_views``). A blend keeps the aircraft of both shots in view unless
 told not to (``keep_in_view``).
+
+The framing can keep the aircraft out of parts of the picture that the
+overlay covers (``Keepout``, the cockpit pictures of ``[overlay.inset]``):
+``fit``, ``top`` and ``fixed`` with ``zoom`` frame them clear of those
+parts, and a blend keeps them clear as it keeps them in view.
 """
 
 from __future__ import annotations
@@ -133,11 +138,13 @@ def _tans(
     points: np.ndarray,
     radius: np.ndarray,
     aspect: float,
+    half: float = 1.0,
 ) -> np.ndarray:
     """tan(vertical fov / 2) each sphere needs to be inside the frame (no
     margin): eye (N, 3) or (3,), basis (N, 3) each, ``points`` (A, N, 3) with
     ``radius`` (A,) -> (A, N). Infinite when a sphere is not in front of the
-    camera, NaN where it has no position.
+    camera, NaN where it has no position. ``half``: only that share of the
+    frame's height about its middle counts.
 
     In the plane of the line of sight and one picture axis, a sphere is
     inside the edge plane at angle a when a >= its centre's angle plus
@@ -152,7 +159,7 @@ def _tans(
         ax = np.arctan2(x, z) + np.arcsin(np.clip(rad / np.maximum(np.hypot(x, z), 1e-9), 0, 1))
         ay = np.arctan2(y, z) + np.arcsin(np.clip(rad / np.maximum(np.hypot(y, z), 1e-9), 0, 1))
         tx = np.where(ax < np.pi / 2, np.tan(np.minimum(ax, np.pi / 2 - 1e-9)), np.inf) / aspect
-        ty = np.where(ay < np.pi / 2, np.tan(np.minimum(ay, np.pi / 2 - 1e-9)), np.inf)
+        ty = np.where(ay < np.pi / 2, np.tan(np.minimum(ay, np.pi / 2 - 1e-9)), np.inf) / half
     need = np.maximum(tx, ty)
     return np.where(np.isfinite(q).all(axis=-1), need, np.nan)
 
@@ -210,6 +217,9 @@ class Tracks:
             raise ValueError("the scene has no aircraft")
         self.subjects = tuple(subjects)
         self.aspect = float(aspect)
+        # Parts of the picture the framing keeps the aircraft out of: set by
+        # the scene once the overlay is known, before any view is asked for.
+        self.keepout: Keepout | None = None
         self.radius = np.array([s.radius for s in self.subjects])
         self.default = list(range(len(self.subjects))) if default is None else list(default)
 
@@ -257,6 +267,166 @@ class Tracks:
             nose = np.where(moving[:, None], track, nose)
         flat = np.linalg.norm(nose, axis=-1) < 1e-3
         return _unit(np.where(flat[:, None], NORTH, np.nan_to_num(nose)))
+
+
+Box = tuple[float, float, float, float]
+
+
+@dataclass(frozen=True)
+class Keepout:
+    """Parts of the picture the framing keeps the aircraft out of.
+
+    ``boxes`` are rectangles (x0, y0, x1, y1) in device units: -1 to 1
+    across the frame from left to right and up it from bottom to top. None
+    of them may hold the centre of the picture. ``mode``:
+
+    - ``above``: the aircraft stay above the highest of the boxes' top edges
+      across the whole width; the framing cameras put them in the middle of
+      the band between that line and the top of the frame. Where that line
+      is not below the middle of the frame, ``corners`` is used instead.
+    - ``corners``: the aircraft stay out of the boxes themselves.
+    - ``none``: the framing does not change (``scene check`` still says
+      when an aircraft passes under a box).
+    """
+
+    boxes: tuple[Box, ...]
+    mode: Literal["above", "corners", "none"] = "above"
+
+    @property
+    def floor(self) -> float:
+        """The top edge of the highest box, device units."""
+        return max(b[3] for b in self.boxes)
+
+    @property
+    def band(self) -> bool:
+        """Whether the aircraft are kept above the boxes (``above`` usable)."""
+        return self.mode == "above" and self.floor < 0
+
+    @property
+    def corners(self) -> bool:
+        """Whether the aircraft are kept out of the boxes themselves."""
+        return self.mode == "corners" or (self.mode == "above" and not self.band)
+
+    @property
+    def middle(self) -> float:
+        """Middle of the band above the boxes, device units (0 without one)."""
+        return (1.0 + self.floor) / 2 if self.band else 0.0
+
+    @property
+    def half(self) -> float:
+        """Half the band's height as a share of the frame's half height (1
+        without one)."""
+        return (1.0 - self.floor) / 2 if self.band else 1.0
+
+    def top(self, margin: float) -> float:
+        """Upper limit of the aircraft in the band less ``margin`` (a share of
+        the band's half height), device units."""
+        return self.middle + (1 - margin) * self.half
+
+    def bottom(self, margin: float) -> float:
+        """Lower limit of the aircraft in the band less ``margin``, device
+        units: above the floor by the same share."""
+        return self.middle - (1 - margin) * self.half
+
+    def tans(self, x: np.ndarray, y: np.ndarray, z: np.ndarray, radius: np.ndarray,
+             aspect: float) -> np.ndarray:  # fmt: skip
+        """tan(vertical fov / 2) each sphere needs to be clear of the boxes,
+        for a camera looking along its axis: ``x``, ``y`` (right, up) and
+        ``z`` (depth) of the spheres' centres in the camera's axes (A, N),
+        ``radius`` (A, 1). 0 where any field of view keeps it clear, infinite
+        where none does. A wider field of view draws everything nearer the
+        centre, so a sphere clear at this value is clear at any larger one.
+
+        A sphere is clear of a box when it is on the centre's side of one of
+        the box's edges that lie between the box and the centre (each edge
+        plane at tan = edge * the half width or height of the frame); on
+        that side by its radius when its angle from the axis plus
+        asin(radius / distance) is under the plane's angle."""
+
+        def beyond(c: np.ndarray, edge: float, scale: float) -> np.ndarray:
+            # tan needed to have the sphere on the centre's side of the edge plane
+            # (the edge's sign says which side of the centre the box lies)
+            side = 1.0 if edge > 0 else -1.0
+            with np.errstate(invalid="ignore", divide="ignore"):
+                a = np.arctan2(side * c, z) + np.arcsin(
+                    np.clip(radius / np.maximum(np.hypot(c, z), 1e-9), 0, 1)
+                )
+                t = np.where(a < np.pi / 2, np.tan(np.minimum(a, np.pi / 2 - 1e-9)), np.inf)
+            return np.maximum(t, 0.0) / (abs(edge) * scale)
+
+        if self.band:
+            return beyond(y, self.floor, 1.0)
+        need = np.zeros(np.broadcast_shapes(x.shape, radius.shape))
+        for box in self.boxes if self.corners else ():
+            ways = [beyond(x if axis == 0 else y, edge, aspect if axis == 0 else 1.0)
+                    for axis, edge in facing_edges(box)]  # fmt: skip
+            if ways:
+                need = np.maximum(need, np.minimum.reduce(ways))
+        return need
+
+
+def facing_edges(box: Box) -> list[tuple[int, float]]:
+    """The edges of ``box`` (device units) that lie between it and the
+    centre of the picture, as (axis: 0 across, 1 up, the edge's coordinate):
+    its left edge when it lies right of the centre, and so on."""
+    x0, y0, x1, y1 = box
+    out = []
+    if x0 > 0:
+        out.append((0, x0))
+    if x1 < 0:
+        out.append((0, x1))
+    if y0 > 0:
+        out.append((1, y0))
+    if y1 < 0:
+        out.append((1, y1))
+    return out
+
+
+def _camera_axes(eye, f, r, u, points) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Right, up and depth (A, N) of ``points`` (A, N, 3) for an eye (N, 3)
+    or (3,) with the basis f, r, u (N, 3) each."""
+    q = np.asarray(points, dtype=np.float64) - eye
+    return (np.einsum("anj,nj->an", q, r), np.einsum("anj,nj->an", q, u),
+            np.einsum("anj,nj->an", q, f))  # fmt: skip
+
+
+def _edge_tans(c: np.ndarray, z: np.ndarray, radius: np.ndarray) -> np.ndarray:
+    """tan of the angle from the axis to the far side of each sphere, on the
+    side where ``c`` is positive (``c`` its centre's coordinate across that
+    side, ``z`` its depth): at most 0 for a sphere wholly on the other side,
+    infinite where it reaches behind the camera's plane."""
+    with np.errstate(invalid="ignore"):
+        a = np.arctan2(c, z) + np.arcsin(np.clip(radius / np.maximum(np.hypot(c, z), 1e-9), 0, 1))
+        return np.where(a < np.pi / 2, np.tan(np.minimum(a, np.pi / 2 - 1e-9)), np.inf)
+
+
+def _needs(eye, f, r, u, points, radius, aspect, margin, keepout: Keepout | None,
+           centred: bool = False) -> np.ndarray:  # fmt: skip
+    """tan(vertical fov / 2) each sphere needs to be in frame less ``margin``
+    and clear of ``keepout``: (A, N), NaN where it has no position.
+
+    With a keep-out band, the spheres must lie between the band's floor and
+    its top less ``margin`` (``Keepout.top``), measured from this camera's
+    axis. With ``centred`` the camera is one that will look below them
+    (``lowered``): the band's height about the axis stands for the frame's
+    height, and ``Fixed`` checks the lowered view afterwards."""
+    points = np.asarray(points, dtype=np.float64)
+    rad = np.asarray(radius, dtype=np.float64)[:, None]
+    band = keepout is not None and keepout.band
+    x, y, z = _camera_axes(eye, f, r, u, points)
+    tx = _edge_tans(np.abs(x), z, rad) / aspect / (1 - margin)
+    if band and centred:
+        ty = _edge_tans(np.abs(y), z, rad) / (keepout.half * (1 - margin))
+    elif band:
+        up_limit = keepout.top(margin)
+        ty = np.maximum(np.maximum(_edge_tans(y, z, rad), 0.0) / up_limit,
+                        np.maximum(_edge_tans(-y, z, rad), 0.0) / -keepout.floor)  # fmt: skip
+    else:
+        ty = _edge_tans(np.abs(y), z, rad) / (1 - margin)
+    need = np.maximum(tx, ty)
+    if keepout is not None and keepout.corners:
+        need = np.maximum(need, keepout.tans(x, y, z, rad, aspect))
+    return np.where(np.isfinite(points).all(axis=-1), need, np.nan)
 
 
 # --- smoothing ---------------------------------------------------------------
@@ -473,10 +643,17 @@ class _Framing(CameraMode):
 
     def _framed(
         self, t: float, tracks: Tracks, away: Callable, up_of: Callable
-    ) -> tuple[np.ndarray, float, np.ndarray, np.ndarray]:
-        """Smoothed centre, distance and picture-up at ``t`` for a camera that
-        stands in direction ``away(times)`` (unit, from the centre) with the
-        picture's up ``up_of(times)``."""
+    ) -> tuple[np.ndarray, float, np.ndarray, np.ndarray, np.ndarray]:
+        """Smoothed centre, distance, direction, picture-up and a shift, at
+        ``t``, for a camera that stands in direction ``away(times)`` (unit,
+        from the centre) with the picture's up ``up_of(times)``.
+
+        With a keep-out band (``Keepout.band``) the group is framed in the
+        band's height, and the shift (added to both the eye and the point
+        looked at) moves the camera down the picture so that the centre
+        shows in the middle of the band; else it is zero. Moving the camera
+        rather than turning it keeps the bearing and height angle the shot
+        asks for, so blends into and out of the shot turn as before."""
         idx = tracks.select(self.aircraft)
         times, n = window(t, self.smooth, reach=3)
         centre = lowpass(self._centres(tracks, idx, times), n)  # at the middle 4n + 1 times
@@ -484,12 +661,32 @@ class _Framing(CameraMode):
         u, up = away(mid), up_of(mid)
         need = fit_distance(
             tracks.positions(idx, mid), centre, tracks.radius[idx], u, up,
-            self.margin, self.fov, tracks.aspect, self.share,
+            self.margin, self.fov, tracks.aspect, self.share, tracks.keepout,
         )  # fmt: skip
         dist = smooth_upper(need, n)[0]
         dist = float(np.clip(dist, self.min_range, self.max_range))
         k = 2 * n  # the sample at t
-        return centre[k], dist, (u[k] if u.ndim > 1 else u), (up[k] if up.ndim > 1 else up)
+        u, up = (u[k] if u.ndim > 1 else u), (up[k] if up.ndim > 1 else up)
+        shift = np.zeros(3)
+        kp = tracks.keepout
+        if kp is not None and kp.band and np.isfinite(centre[k]).all():
+            _, _, pic_up = _basis(-u, up)
+            shift = -kp.middle * math.tan(math.radians(self.fov) / 2) * dist * pic_up
+        return centre[k], dist, u, up, shift
+
+
+def lowered(
+    centre: np.ndarray, dist: float, forward: np.ndarray, up: np.ndarray, fov: float,
+    keepout: Keepout | None,
+) -> np.ndarray:  # fmt: skip
+    """The point to look at so that ``centre``, ``dist`` metres along
+    ``forward`` from an eye that stays where it is, shows in the middle of
+    the keep-out band (``Keepout.middle``): ``centre`` itself without a
+    band."""
+    if keepout is None or not keepout.band or not np.isfinite(centre).all():
+        return centre
+    _, _, pic_up = _basis(forward, up)
+    return centre - keepout.middle * math.tan(math.radians(fov) / 2) * dist * pic_up
 
 
 def fit_distance(
@@ -502,6 +699,7 @@ def fit_distance(
     fov: float,
     aspect: float,
     share: float = 1.0,
+    keepout: Keepout | None = None,
 ) -> np.ndarray:
     """Distance from ``centre`` at which a camera standing in direction
     ``away`` and looking at the centre sees every sphere (``points`` (A, N, 3)
@@ -515,21 +713,54 @@ def fit_distance(
     the point at depth z and off the axis by x, that is
     z >= |x| / tan a + r / sin a. Moving the camera back along the axis only
     adds depth, so any larger distance keeps them in frame too.
+
+    ``keepout``: with a band (``Keepout.band``) the camera will be moved
+    down the picture by ``Keepout.middle`` times the frame's half height at
+    the centre's distance (``_framed``), and the spheres must then lie in
+    the band less ``margin``, from its bottom to its top
+    (``Keepout.bottom``, ``Keepout.top``): solved exactly for each sphere's
+    depth, so nearer aircraft, which that move shifts more, stay inside;
+    else each box
+    adds the distance at which every sphere is on the centre's side of one
+    of the box's edges that face the centre (moving back draws everything
+    nearer the centre, so that too holds at any larger distance).
     """
     away = np.broadcast_to(away, centre.shape)
     f = -away
     r = _unit(np.cross(f, np.broadcast_to(up, centre.shape)))
     u = np.cross(r, f)
-    ty = (1 - margin) * math.tan(math.radians(fov) / 2)
-    tx = aspect * ty
+    full = math.tan(math.radians(fov) / 2)
+    band = keepout is not None and keepout.band
+    ty = (1 - margin) * full
+    tx = aspect * (1 - margin) * full
     q = points - centre[None]
     along = np.einsum("anj,nj->an", q, away)
-    x = np.abs(np.einsum("anj,nj->an", q, r))
-    y = np.abs(np.einsum("anj,nj->an", q, u))
+    xs = np.einsum("anj,nj->an", q, r)
+    ys = np.einsum("anj,nj->an", q, u)
+    x, y = np.abs(xs), np.abs(ys)
     rad = np.asarray(radius, dtype=np.float64)[:, None]
     dx = along + x / tx + rad * math.sqrt(1 + 1 / tx**2)
-    dy = along + y / ty + rad * math.sqrt(1 + 1 / ty**2)
+    if band:
+        # The caller moves the camera down the picture by k * distance
+        # (k = middle * full): a sphere then shows at (ys + k d) / (d - along)
+        # of the axis, which moves towards k as d grows; it is inside the
+        # band's top and bottom edge planes (tan hi and lo) from the d below on.
+        k, hi, lo = keepout.middle * full, keepout.top(margin) * full, keepout.bottom(margin) * full
+        d_hi = (ys + hi * along + rad * math.sqrt(1 + hi**2)) / (hi - k)
+        d_lo = (rad * math.sqrt(1 + lo**2) - ys - lo * along) / (k - lo)
+        dy = np.maximum(d_hi, d_lo)
+    else:
+        dy = along + y / ty + rad * math.sqrt(1 + 1 / ty**2)
     need = np.maximum(dx, dy)
+    for x0, y0, x1, y1 in keepout.boxes if keepout is not None and keepout.corners else ():
+        ways = []  # the box's edges that face the centre: clear of any one is enough
+        for axis, edge in facing_edges((x0, y0, x1, y1)):
+            c, t_full = (xs, aspect * full) if axis == 0 else (ys, full)
+            side = 1.0 if edge > 0 else -1.0
+            sl = abs(edge) * t_full
+            ways.append(along + (side * c + rad * math.sqrt(1 + sl**2)) / sl)
+        if ways:
+            need = np.maximum(need, np.minimum.reduce(ways))
     finite = np.isfinite(need).any(axis=0)
     out = np.full(need.shape[1], np.nan)
     if share >= 1.0:
@@ -571,22 +802,27 @@ class Fit(_Framing):
 
     def view(self, t: float, tracks: Tracks) -> View:
         u = direction(self.bearing, self.elevation)
-        centre, dist, _, _ = self._framed(t, tracks, lambda times: u, lambda times: UP)
-        eye = centre + dist * u
+        centre, dist, _, _, shift = self._framed(t, tracks, lambda times: u, lambda times: UP)
+        target = centre + shift
+        eye = target + dist * u
         if eye[2] > -GROUND_CLEARANCE_M:
-            eye = self._on_the_ground(t, tracks, centre, eye)
-        return self._or_held(t, tracks, View(eye, centre, UP, self.fov))
+            eye = self._on_the_ground(t, tracks, target, eye)
+        return self._or_held(t, tracks, View(eye, target, UP, self.fov))
 
     def _on_the_ground(
         self, t: float, tracks: Tracks, centre: np.ndarray, eye: np.ndarray
     ) -> np.ndarray:
         """The eye where the ground stops it: at the lowest height, on the
-        bearing, and as far from the centre as the frame at ``t`` needs.
+        bearing, and as far from ``centre`` (the point looked at) as the
+        frame at ``t`` needs.
 
         Raising the eye turns the line of sight, so the distance worked out
         along the height angle no longer frames the aircraft; this moves the
         eye out along the ground until they are in frame less the margin
-        again (``share`` of them), never nearer than where it was put."""
+        again (``share`` of them; with a keep-out band, between its floor
+        and its top), never nearer than where it was put. Where the eye just
+        touches the ground the framing already holds, so the eye does not
+        jump as it starts to slide."""
         if not np.isfinite(eye).all():
             return eye
         flat = (eye - centre) * np.array([1.0, 1.0, 0.0])
@@ -595,7 +831,7 @@ class Fit(_Framing):
         h = flat / np.linalg.norm(flat)
         idx = tracks.select(self.aircraft)
         points = tracks.positions(idx, np.array([t]))
-        cap = math.tan(math.radians(self.fov) / 2) * (1 - self.margin)
+        cap = math.tan(math.radians(self.fov) / 2)
 
         def at(d: float) -> np.ndarray:
             return np.array([centre[0] + d * h[0], centre[1] + d * h[1], -GROUND_CLEARANCE_M])
@@ -603,7 +839,8 @@ class Fit(_Framing):
         def fits(d: float) -> bool:
             e = at(d)
             f, r, u = (b[None] for b in _basis(centre - e, UP))
-            need = _tans(e, f, r, u, points, tracks.radius[idx], tracks.aspect)[:, 0]
+            need = _needs(e, f, r, u, points, tracks.radius[idx], tracks.aspect,
+                          self.margin, tracks.keepout)[:, 0]  # fmt: skip
             need = need[~np.isnan(need)]
             if len(need) == 0:
                 return True
@@ -659,8 +896,9 @@ class Top(_Framing):
             def up_of(times: np.ndarray) -> np.ndarray:
                 return heading
 
-        centre, dist, _, up = self._framed(t, tracks, lambda times: UP, up_of)
-        return self._or_held(t, tracks, View(centre + dist * UP, centre, up, self.fov))
+        centre, dist, _, up, shift = self._framed(t, tracks, lambda times: UP, up_of)
+        view = View(centre + dist * UP + shift, centre + shift, up, self.fov)
+        return self._or_held(t, tracks, view)
 
 
 @register
@@ -824,10 +1062,38 @@ class Fixed(CameraMode):
         if not self.zoom:
             return self._or_held(t, tracks, View(eye, aim[0], UP, self.fov))
         mid = slice(n, len(times) - n)
-        need = fov_needed(eye, aim, p[:, mid], tracks.radius[idx], self.margin, tracks.aspect)
+        need = fov_needed(eye, aim, p[:, mid], tracks.radius[idx], self.margin, tracks.aspect,
+                          tracks.keepout)  # fmt: skip
         tan_half = smooth_upper(need, n)[0]
         fov = math.degrees(2 * math.atan(tan_half)) if np.isfinite(tan_half) else self.fov_max
-        v = View(eye, aim[2 * n], UP, float(np.clip(fov, self.fov_min, self.fov_max)))
+        fov = float(np.clip(fov, self.fov_min, self.fov_max))
+        centre = aim[2 * n]
+        kp = tracks.keepout
+
+        def looking(fov: float) -> View:
+            at = lowered(centre, float(np.linalg.norm(centre - eye)), centre - eye, UP, fov, kp)
+            return View(eye, at, UP, fov)
+
+        v = looking(fov)
+        if kp is not None and kp.band and v.finite:
+            # Looking below the group turns the picture, which moves the aircraft
+            # nearer an edge than the field of view worked out about the group
+            # allows: the narrowest field of view up to fov_max whose own turned
+            # view holds them (fov_max where none does).
+            now = tracks.positions(idx, np.array([t]))[:, 0]
+
+            def holds(f: float) -> bool:
+                need = tan_needed(looking(f), now, tracks.radius[idx], tracks.aspect,
+                                  self.margin, kp)  # fmt: skip
+                return bool(need <= math.tan(math.radians(f) / 2) * (1 + 1e-9))
+
+            if not holds(fov):
+                lo, hi = fov, self.fov_max
+                if holds(hi):
+                    for _ in range(40):
+                        mid = (lo + hi) / 2
+                        lo, hi = (lo, mid) if holds(mid) else (mid, hi)
+                v = looking(hi)
         return self._or_held(t, tracks, v)
 
 
@@ -838,15 +1104,18 @@ def fov_needed(
     radius: np.ndarray,
     margin: float,
     aspect: float,
+    keepout: Keepout | None = None,
 ) -> np.ndarray:
     """tan(vertical fov / 2) that keeps the spheres ``points`` (A, N, 3) with
     ``radius`` (A,) in frame less ``margin``, for an eye looking at ``aims``
     (N, 3) with the world's up at the top of the picture (the picture's
     basis as ``View.basis``, so also straight up). Infinite when one is
     behind the camera; aircraft without a position are left out (NaN when
-    none has one)."""
+    none has one). With ``keepout`` they are also kept clear of it; with a
+    band, in the band's height, for a camera that then looks below the
+    aims (``lowered``)."""
     f, r, u = _basis_many(aims - eye, UP)
-    need = _tans(eye, f, r, u, points, radius, aspect) / (1 - margin)
+    need = _needs(eye, f, r, u, points, radius, aspect, margin, keepout, centred=True)
     out = np.full(need.shape[1], np.nan)
     some = np.isfinite(points).all(axis=-1).any(axis=0)
     out[some] = np.nanmax(need[:, some], axis=0)
@@ -1015,20 +1284,25 @@ BLEND_TURN_STEP_S = 0.05  # flight time between the samples of a blend's turn
 
 
 def tan_needed(
-    view: View, points: np.ndarray, radius: np.ndarray, aspect: float, margin: float = KEEP_MARGIN
+    view: View,
+    points: np.ndarray,
+    radius: np.ndarray,
+    aspect: float,
+    margin: float = KEEP_MARGIN,
+    keepout: Keepout | None = None,
 ) -> float:
     """tan(vertical fov / 2) that a camera with this eye, target and up needs
     to show every sphere (``points`` (A, 3), ``radius`` (A,)) inside the frame
-    less ``margin``. Infinite when a sphere is not in front of the camera;
-    spheres without a position are left out."""
+    less ``margin`` and clear of ``keepout``. Infinite when a sphere is not
+    in front of the camera; spheres without a position are left out."""
     points = np.atleast_2d(points)
     ok = np.isfinite(points).all(axis=-1)
     if not ok.any():
         return 0.0
     f, r, u = (b[None] for b in view.basis())
     rad = np.asarray(radius, dtype=np.float64)[ok]
-    need = _tans(view.eye, f, r, u, points[ok][:, None], rad, aspect)
-    return float(np.max(need) / (1 - margin))
+    need = _needs(view.eye, f, r, u, points[ok][:, None], rad, aspect, margin, keepout)
+    return float(np.max(need))
 
 
 def keep_weights(e: float, in_a: Sequence[bool], in_b: Sequence[bool]) -> np.ndarray:
@@ -1054,10 +1328,11 @@ def keep_in_view(
     margin: float = KEEP_MARGIN,
     slack: float = 1.0,
     at_least: float = 0.0,
+    keepout: Keepout | None = None,
 ) -> View:
     """``view`` (a blend between two shots) changed just enough to show the
-    spheres ``points`` with ``radius``, each kept by its ``weight``, and
-    moved back at least ``at_least`` (``Director.pulls``).
+    spheres ``points`` with ``radius``, each kept by its ``weight``, clear of
+    ``keepout``, and moved back at least ``at_least`` (``Director.pulls``).
 
     A sphere kept partly (weight w below 1) stands in for one a share w of
     the way from the point looked at to the aircraft, w times its size: as
@@ -1085,11 +1360,11 @@ def keep_in_view(
     def pulled(d: float) -> View:
         return View(above_ground(view.eye - f * d), view.target, view.up, cap_deg)
 
-    if not tan_needed(view, points, radius, aspect, margin) > cap:
+    if not tan_needed(view, points, radius, aspect, margin, keepout) > cap:
         return view if at_least <= 0 else pulled(at_least)
 
     def fits(d: float) -> bool:
-        return tan_needed(pulled(d), points, radius, aspect, margin) <= cap
+        return tan_needed(pulled(d), points, radius, aspect, margin, keepout) <= cap
 
     reach = float(np.nanmax(np.linalg.norm(points - view.eye, axis=-1)))
     hi = max(reach, 1.0)
@@ -1100,7 +1375,7 @@ def keep_in_view(
         mid = (lo + hi) / 2
         lo, hi = (lo, mid) if fits(mid) else (mid, hi)
     v = pulled(max(hi, at_least))
-    need = tan_needed(v, points, radius, aspect, margin)
+    need = tan_needed(v, points, radius, aspect, margin, keepout)
     if need > cap:  # the ground stopped the eye
         limit = math.tan(math.radians(KEEP_FOV_LIMIT) / 2)
         widest = math.degrees(2 * math.atan(min(need / slack, limit)))
@@ -1308,13 +1583,14 @@ class Director:
 
             def fullness(end: View, cam: CameraMode) -> float:
                 own = [k for k, j in enumerate(idx) if j in cam.framed(tracks)]
-                need = tan_needed(end, points[own], tracks.radius[idx][own], tracks.aspect, margin)
+                need = tan_needed(end, points[own], tracks.radius[idx][own], tracks.aspect, margin,
+                                  tracks.keepout)  # fmt: skip
                 return max(1.0, need / math.tan(math.radians(end.fov) / 2))
 
             ka, kb = fullness(a, cam_a), fullness(b, cam_b)
             slack = max(ka, kb) if math.isinf(ka) or math.isinf(kb) else ka + e * (kb - ka)
             v = keep_in_view(v, points, tracks.radius[idx], w, tracks.aspect, margin, slack,
-                             at_least)  # fmt: skip
+                             at_least, tracks.keepout)  # fmt: skip
         return v
 
     def pulls(self, i: int, tracks: Tracks) -> tuple[np.ndarray, np.ndarray]:
