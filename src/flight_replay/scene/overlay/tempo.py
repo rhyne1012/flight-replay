@@ -258,7 +258,8 @@ class TempoCue:
                     pen.plate(outer, PLATE, GLASS, u)
                 pen.tab(scale_rect(box, u), (*rgb, 255), outer, GLASS, u)
                 ink = (*TAB_INK, 255)
-            pen.write(right * u, bl * u, text, face, ink, "right", outline=0.0)
+            cx = (box[0] + box[2]) / 2  # one width for every rate and FREEZE: centred in it
+            pen.write(cx * u, bl * u, text, face, ink, "center", outline=0.0)
             pen.flush()
 
     def _shadow(self, u: float, k: float) -> Shadow | None:
