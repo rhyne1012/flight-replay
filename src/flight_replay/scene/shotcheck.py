@@ -171,7 +171,7 @@ def lost_aircraft(
             idx, weight = director.kept(i, share, tracks)
             idx = [j for j, wt in zip(idx, weight, strict=True) if wt >= 1.0]
         view = director.view(t, tracks)
-        points = tracks.positions(idx, np.array([t]))[:, 0]
+        points = tracks.present(idx, np.array([t]))[:, 0]  # not one whose data has ended
         f = view.basis()[0]
         depth = (points - view.eye) @ f
         xy, _ = view.project(points, w / h)

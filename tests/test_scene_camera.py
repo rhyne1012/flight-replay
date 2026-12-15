@@ -367,6 +367,28 @@ def test_positions_hold_outside_the_data():
     assert p[0] == pytest.approx(p[1]) and p[2] == pytest.approx(p[3])
 
 
+@pytest.mark.parametrize("mode", ["fit", "top", "follow", "fixed"])
+def test_group_framing_leaves_out_an_aircraft_whose_data_ended(mode):
+    """Once one aircraft's data ends, the cameras that frame the group look
+    at the other alone, not at the place the first was last seen; while
+    neither has data, both are held."""
+    from flight_replay.scene.camera import Fit, Fixed, Follow, Top
+
+    a = straight("a", start=(0.0, 0.0), heading_deg=90.0, speed=20.0)
+    b = straight("b", start=(300.0, 0.0), heading_deg=90.0, speed=20.0)
+    tracks = Tracks([Subject("a", a.pose, 2.0, (0.0, 30.0)),
+                     Subject("b", b.pose, 2.0, (0.0, 5.0))], 16 / 9)  # fmt: skip
+    fixed = Fixed(north=-400.0, east=0.0, height=200.0, zoom=True, smooth=1.0)
+    cam = {"fit": Fit(smooth=1.0), "top": Top(smooth=1.0), "follow": Follow(smooth=1.0),
+           "fixed": fixed}[mode]  # fmt: skip
+    p = tracks.present([0, 1], np.array([3.0, 20.0, 40.0]))
+    assert np.isfinite(p[:, 0]).all() and np.isnan(p[1, 1]).all() and np.isfinite(p[:, 2]).all()
+    v = cam.view(20.0, tracks)
+    here = a.pose(np.array([20.0]))[0][0]
+    xy, _ = v.project(np.array([here]), 16 / 9)
+    assert np.abs(xy[0]).max() < 0.35  # near the middle of the picture, alone
+
+
 # --- the list of modes ---------------------------------------------------------------
 
 

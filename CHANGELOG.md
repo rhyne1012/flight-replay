@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
 ### Added
 
@@ -23,6 +23,11 @@
   frame when split) and leaves out shots with the cockpit large.
 - `scene direct` refuses scenes with these layouts: it plans the outside
   view.
+- The cameras that frame a group (`fit`, `top`, `follow`, `fixed` with
+  zoom, and blends that keep aircraft in view) leave out an aircraft whose
+  data has not started or has ended while another they frame still has
+  data (`Tracks.present`), instead of keeping its last position in frame;
+  `scene check` no longer reports it lost then.
 
 ## 0.8.0
 

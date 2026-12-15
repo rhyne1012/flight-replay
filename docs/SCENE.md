@@ -247,6 +247,11 @@ eye moves out along the ground until the aircraft are in frame less the
 margin again. When none of the aircraft a shot frames has a position (a
 fleet's aircraft that are not drawn), the shot holds its view of the
 nearest time when one has; zoom and framing leave such aircraft out.
+Likewise `fit`, `top`, `follow` and `fixed` (and a blend keeping aircraft in
+view) leave out an aircraft before its data starts or after it ends while
+another they frame still has data, so the camera does not keep looking at
+where it was last seen; `scene check` does not count it lost then (since
+0.9.0; before, it was held at its last position).
 Rendering is
 offline, so `fit`, `chase`, `fixed` and `top` look ahead: what they follow
 is smoothed by a zero-phase low-pass over `smooth` seconds (a Hann-weighted
