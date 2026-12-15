@@ -416,6 +416,15 @@ still in a hold, while a gap of the hold's length passes the index), or
 bottom of the safe area in the clock's face; labels keep off them, off
 the readout and off the tape.
 
+The rate's own look is `readout_style` (chosen from sample frames on
+2026-12-15, since the thin cyan text was hard to see over the sky; all
+kept): `tab` (the default: the rate dark on a solid tab of `color`, joined
+to a glass plate under the clock, as a callsign's tab is joined to its
+tag), `text` (the clock's face, as before), `large` (bold, half as big
+again, a heavier edge) or `plate` (bold in `color` on a glass plate of its
+own). The tab and plate keep one width for every rate and `FREEZE`, with
+the text centred, and ease in and out with the cue.
+
 **Command line over the file.** An option given on the command line wins
 over the file, which wins over the built-in default. `--size`, `--fps`,
 `--speed`, `--from`, `--to`, `--background`, `--ground` and the ACMI argument
@@ -475,6 +484,7 @@ style = "shadow"               # flight time mm:ss.s, top right, level with the 
 [overlay.tempo]                # only drawn in a scene with [[tempo]] or [[hold]]
 style = "readout"              # readout | boxed | bars | desaturate | vignette | tape | none
 format = "fraction"            # 1/4× or ×0.25
+readout_style = "tab"          # tab (chosen) | text | large | plate: how the rate stands out
 captions = true                # the caption lines of [[tempo]] and [[hold]]
 
 [overlay.label]

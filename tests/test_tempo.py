@@ -647,3 +647,47 @@ def test_rate_readout_colour_is_an_option():
     assert rgba(TempoOptions(color="#fff").color)[:3] == (255, 255, 255)
     with pytest.raises(ValidationError):
         TempoOptions(color="cyan")
+
+
+@pytest.mark.parametrize("readout_style", ["tab", "text", "large", "plate"])
+def test_every_readout_style_draws_by_the_clock(tmp_path, readout_style):
+    """Each look of the rate is drawn left of the clock while slowed and
+    not before; the tab's plate reaches under the clock, which stays drawn
+    over it (white on the dark glass); labels keep off what it covers."""
+    pytest.importorskip("trimesh")
+    extra = f'[overlay.tempo]\nreadout_style = "{readout_style}"\n'
+    s = _scene(tmp_path, TEMPO + FRAME_SCENE + extra)
+    ov = s.overlay(None)
+    tm, u = s.tempo, ov.u
+    sky = np.zeros((s.size[1], s.size[0], 4), np.uint8)
+    sky[..., :3], sky[..., 3] = (120, 160, 210), 255
+
+    def frame(t):
+        f = sky.copy()
+        ov.draw(f, tm.pace(t))
+        return f[..., :3].astype(int)
+
+    cue = ov.cue
+    box = cue._readout_box(ov.safe[2], ov.clock_y0, True)
+    clock = ov.clock.box(ov.safe[2], ov.clock_y0)
+    assert box[2] <= clock[0] or readout_style == "tab"
+    x0, y0, x1, y1 = (round(v * u) for v in box)
+    region = (slice(y0, y1), slice(x0, min(x1, round(clock[0] * u) - 1)))
+    before, slowed = frame(1.0), frame(4.5)
+    assert np.array_equal(before[region], sky[region][..., :3].astype(int))
+    assert not np.array_equal(slowed[region], before[region])
+    assert box in cue.boxes(ov.safe, (0, 0, *ov.size), ov.clock_y0, True) or readout_style in (
+        "text", "large")  # fmt: skip
+    if readout_style == "tab":
+        assert box[2] > clock[2]  # the plate reaches past the clock's right
+        cy = round((clock[1] + clock[3]) / 2 * u)
+        row = slowed[cy, round(clock[0] * u) : round(clock[2] * u)]
+        assert row.max(axis=1).max() > 230  # the clock's white, over the plate
+        bright = int(sky[0, 0, :3].astype(int).sum())
+        assert row.sum(axis=1).min() < 0.6 * bright  # the dark glass under it
+
+
+def test_tab_is_the_default_readout_style():
+    from flight_replay.scene.overlay.config import TempoOptions
+
+    assert TempoOptions().readout_style == "tab"

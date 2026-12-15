@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The slow-motion rate by the clock stands out: `[overlay.tempo]
+  readout_style`, default `tab` (the rate dark on a cyan tab joined to a
+  glass plate under the clock). `text` (as before), `large` and `plate`
+  are kept. The tempo cue is now drawn before the clock, so the clock sits
+  on the tab's plate.
+
 ## 0.9.0
 
 ### Added
