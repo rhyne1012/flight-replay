@@ -249,8 +249,22 @@ class Tracks:
         return np.asarray(ned, dtype=np.float64), np.asarray(rot, dtype=np.float64)
 
     def positions(self, indices: Sequence[int], times: np.ndarray) -> np.ndarray:
-        """Positions (len(indices), N, 3) NED."""
+        """Positions (len(indices), N, 3) NED, each held at its first or last
+        position outside its data (``Subject.span``)."""
         return np.stack([self.poses(i, times)[0] for i in indices])
+
+    def present(self, indices: Sequence[int], times: np.ndarray) -> np.ndarray:
+        """Positions as ``positions``, but NaN for an aircraft outside its
+        data while another of ``indices`` is inside its own: what a camera
+        framing a group keeps in view, so that it does not keep looking at
+        where an aircraft was before it ended (or will be once it starts).
+        Where none of them has data, all are held as in ``positions``."""
+        times = np.asarray(times, dtype=np.float64)
+        p = self.positions(indices, times)
+        inside = np.stack([(times >= self.subjects[i].span[0]) & (times <= self.subjects[i].span[1])
+                           for i in indices])  # fmt: skip
+        p[~inside & inside.any(axis=0)[None]] = np.nan
+        return p
 
     def headings(self, i: int, times: np.ndarray, reference: str = "heading") -> np.ndarray:
         """Horizontal unit vectors (N, 3): where the nose points (``heading``)
@@ -639,7 +653,7 @@ class _Framing(CameraMode):
 
     def _centres(self, tracks: Tracks, idx: list[int], times: np.ndarray) -> np.ndarray:
         """The point looked at at each time (N, 3): see ``centre``."""
-        return group_centre(tracks.positions(idx, times), self.centre)
+        return group_centre(tracks.present(idx, times), self.centre)
 
     def _framed(
         self, t: float, tracks: Tracks, away: Callable, up_of: Callable
@@ -660,7 +674,7 @@ class _Framing(CameraMode):
         mid = times[n : len(times) - n]
         u, up = away(mid), up_of(mid)
         need = fit_distance(
-            tracks.positions(idx, mid), centre, tracks.radius[idx], u, up,
+            tracks.present(idx, mid), centre, tracks.radius[idx], u, up,
             self.margin, self.fov, tracks.aspect, self.share, tracks.keepout,
         )  # fmt: skip
         dist = smooth_upper(need, n)[0]
@@ -830,7 +844,7 @@ class Fit(_Framing):
             flat = direction(self.bearing, 0.0)
         h = flat / np.linalg.norm(flat)
         idx = tracks.select(self.aircraft)
-        points = tracks.positions(idx, np.array([t]))
+        points = tracks.present(idx, np.array([t]))
         cap = math.tan(math.radians(self.fov) / 2)
 
         def at(d: float) -> np.ndarray:
@@ -949,15 +963,15 @@ class Follow(CameraMode):
     def view_at(self, t: float, video: float, tracks: Tracks) -> View:
         idx = tracks.select(self.aircraft)
         times, n = window(t, self.smooth)
-        raw = group_centre(tracks.positions(idx, times), self.centre)
+        raw = group_centre(tracks.present(idx, times), self.centre)
         centre = lowpass(raw, n)[0]
         if not np.isfinite(centre).all():  # nothing drawn in the window: hold the nearest
             centre = _nearest_finite(tracks, idx, t, self.centre)
         ahead = np.array([1.0, 0.0, 0.0])
         if self.bearing_from == "track" or np.any(self.offset):
             dt = max(self.smooth / 2, TRACK_DT_S)
-            a = group_centre(tracks.positions(idx, times + dt), self.centre)
-            b = group_centre(tracks.positions(idx, times - dt), self.centre)
+            a = group_centre(tracks.present(idx, times + dt), self.centre)
+            b = group_centre(tracks.present(idx, times - dt), self.centre)
             d = lowpass((a - b) * np.array([1.0, 1.0, 0.0]), n)[0]
             if np.isfinite(d).all() and np.linalg.norm(d) > 1e-3:
                 ahead = d / np.linalg.norm(d)
@@ -1057,7 +1071,7 @@ class Fixed(CameraMode):
         eye = np.array([self.north, self.east, -self.height])
         idx = tracks.select(self.aircraft)
         times, n = window(t, self.smooth, reach=3 if self.zoom else 1)
-        p = tracks.positions(idx, times)
+        p = tracks.present(idx, times)
         aim = lowpass(group_centre(p), n)
         if not self.zoom:
             return self._or_held(t, tracks, View(eye, aim[0], UP, self.fov))
@@ -1080,7 +1094,7 @@ class Fixed(CameraMode):
             # nearer an edge than the field of view worked out about the group
             # allows: the narrowest field of view up to fov_max whose own turned
             # view holds them (fov_max where none does).
-            now = tracks.positions(idx, np.array([t]))[:, 0]
+            now = tracks.present(idx, np.array([t]))[:, 0]
 
             def holds(f: float) -> bool:
                 need = tan_needed(looking(f), now, tracks.radius[idx], tracks.aspect,
@@ -1576,7 +1590,7 @@ class Director:
         v = blend_views(a, b, e, near, roll)
         if self.shots[i].keep and 0 < s < 1:
             idx, w = self.kept(i, s, tracks)
-            points = tracks.positions(idx, np.array([t]))[:, 0]
+            points = tracks.present(idx, np.array([t]))[:, 0]
             ma = getattr(cam_a, "margin", KEEP_MARGIN)
             mb = getattr(cam_b, "margin", KEEP_MARGIN)
             margin = ma + e * (mb - ma)
