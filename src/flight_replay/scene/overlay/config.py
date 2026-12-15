@@ -90,7 +90,7 @@ class TempoOptions(_Opts):
         description=(
             "how the rate stands out: tab (dark on a solid tab of its colour, joined to a "
             "glass plate under the clock, like a callsign's tab; chosen 2026-12-15); text (the "
-            "clock's face, as before 0.10); large (bold, half "
+            "clock's face, as before 0.9.1); large (bold, half "
             "as big again, a heavier edge); plate (bold on a glass plate of its own, like the "
             "tags)"
         ),
@@ -494,7 +494,7 @@ class OverlayConfig(_Opts):
             "(chosen 2026-12-15) is light frosted glass (what is under it blurred and its colour "
             "a little richer, a light tint, rounded corners, a light rim, a soft shadow under "
             "its text; coloured tabs with a soft light from the top); glass is the darker frosted "
-            "glass of 0.6.1 to 0.9 (more tint, less blur); flat is translucent with square "
+            "glass of 0.6.1 to 0.9.0 (more tint, less blur); flat is translucent with square "
             "corners, as in 0.6"
         ),
     )
