@@ -9,6 +9,10 @@
   glass plate under the clock). `text` (as before), `large` and `plate`
   are kept. The tempo cue is now drawn before the clock, so the clock sits
   on the tab's plate.
+- Plates are lighter by default: `[overlay] plate = "clear"` (light
+  frosted glass: 30 % tint instead of 55 %, twice the blur, the colour
+  under it a little richer, a soft shadow under its text). The darker
+  glass of 0.6.1 to 0.9 is `plate = "glass"`; `flat` is kept.
 
 ## 0.9.0
 

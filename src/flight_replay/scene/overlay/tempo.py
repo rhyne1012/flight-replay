@@ -68,8 +68,10 @@ class TempoCue:
     """The tempo cue of one scene: ``options`` ([overlay.tempo]), the
     scene's ``TimeMap``, and the clock it stands next to."""
 
-    def __init__(self, options, tempo: TimeMap, clock, style) -> None:
+    def __init__(self, options, tempo: TimeMap, clock, style, glass=GLASS) -> None:
+        """``glass``: the plates' glass ([overlay] plate), or None for flat."""
         self.o = options
+        self.glass = glass
         self.tempo = tempo
         self.clock = clock
         self.style = style
@@ -250,13 +252,13 @@ class TempoCue:
         pen.flush()
         with pen.opacity(k):  # the plate eases in with the cue, as the text does
             if rs == "plate":
-                pen.plate(scale_rect(box, u), PLATE, GLASS, u)
+                pen.plate(scale_rect(box, u), PLATE, self.glass, u)
                 ink = (*rgb, 255)
             else:
                 outer = scale_rect(joined or box, u)
                 if joined is not None:
-                    pen.plate(outer, PLATE, GLASS, u)
-                pen.tab(scale_rect(box, u), (*rgb, 255), outer, GLASS, u)
+                    pen.plate(outer, PLATE, self.glass, u)
+                pen.tab(scale_rect(box, u), (*rgb, 255), outer, self.glass, u)
                 ink = (*TAB_INK, 255)
             cx = (box[0] + box[2]) / 2  # one width for every rate and FREEZE: centred in it
             pen.write(cx * u, bl * u, text, face, ink, "center", outline=0.0)

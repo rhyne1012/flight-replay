@@ -684,10 +684,40 @@ def test_every_readout_style_draws_by_the_clock(tmp_path, readout_style):
         row = slowed[cy, round(clock[0] * u) : round(clock[2] * u)]
         assert row.max(axis=1).max() > 230  # the clock's white, over the plate
         bright = int(sky[0, 0, :3].astype(int).sum())
-        assert row.sum(axis=1).min() < 0.6 * bright  # the dark glass under it
+        assert row.sum(axis=1).min() < 0.85 * bright  # the glass under it, darker than the sky
 
 
 def test_tab_is_the_default_readout_style():
     from flight_replay.scene.overlay.config import TempoOptions
 
     assert TempoOptions().readout_style == "tab"
+
+
+def test_clear_plates_are_lighter_and_the_default(tmp_path):
+    """[overlay] plate: clear (the default) darkens what is under a plate
+    less than glass does; flat draws no glass. Measured on the tempo tab's
+    plate under the clock, over a plain sky."""
+    pytest.importorskip("trimesh")
+    from flight_replay.scene.overlay.config import OverlayConfig
+
+    assert OverlayConfig().plate == "clear"
+    sky = np.zeros((180, 320, 4), np.uint8)
+    sky[..., :3], sky[..., 3] = (120, 160, 210), 255
+
+    def plate_level(plate):
+        extra = FRAME_SCENE.replace("[overlay]\n", f'[overlay]\nplate = "{plate}"\n')
+        s = _scene(tmp_path, TEMPO + extra)
+        ov = s.overlay(None)
+        f = np.zeros((s.size[1], s.size[0], 4), np.uint8)
+        f[..., :3], f[..., 3] = (120, 160, 210), 255
+        ov.draw(f, s.tempo.pace(4.5))
+        u = ov.u
+        clock = ov.clock.box(ov.safe[2], ov.clock_y0)
+        _, joined = ov.cue._chip(ov.safe[2], ov.clock_y0, True)
+        # a thin column of the plate right of the clock's text: glass only, no text
+        x = round((clock[2] + joined[2]) / 2 * u)
+        ys = slice(round(joined[1] * u) + 2, round(joined[3] * u) - 2)
+        return f[ys, x, :3].astype(float).mean()
+
+    clear, glass = plate_level("clear"), plate_level("glass")
+    assert glass < clear < sky[0, 0, :3].astype(float).mean()

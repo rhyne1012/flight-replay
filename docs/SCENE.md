@@ -471,7 +471,7 @@ sizes are pixels of a frame 1080 lines high and scale with the frame.
 units = "aviation"             # aviation: KT, FT; metric: KM/H, M
 range_unit = "auto"            # range: auto (ft with aviation, m with metric) | m | ft
 digit_rate = 4.0               # digits change at most this often a second
-plate = "glass"                # plates: glass (frosted, rounded) | flat (as in 0.6)
+plate = "clear"                # plates: clear (light frosted, chosen) | glass (darker, 0.6.1-0.9) | flat (0.6)
 
 [overlay.title]
 text = "Policy v2 vs scripted pilot"   # any language; Chinese uses the bundled Noto Sans TC
@@ -646,7 +646,14 @@ tinted dark (#0B0F14 at 55 %, so white text keeps its contrast over a bright
 sky), its corners are rounded, a soft light falls from its top and a thin rim,
 brighter at the top, edges it. The coloured tabs are cut to the rounded
 corners and lit from the top as well, so they stay solid in the aircraft's
-colour. `plate = "flat"` keeps the square translucent plates of 0.6. The
+colour. Since 0.10 the default is lighter (`plate = "clear"`, chosen from
+sample frames and a clip on 2026-12-15, closer to the frosted materials of
+phone interfaces): a lighter tint (#0B0F14 at 30 %), twice the blur (sigma
+20 px at 1080 lines), the colour under the plate a little richer
+(saturation 1.5), a brighter rim, and a soft dark shadow under the text on
+it, which keeps it legible where the plate no longer darkens enough on its
+own. `plate = "glass"` keeps the darker glass described above;
+`plate = "flat"` keeps the square translucent plates of 0.6. The
 designator round the aircraft being scored on is four rounded corner
 brackets that leave the aircraft clear (`[overlay.designator] style =
 "square"`: the plain square). When the zone takes the aircraft the brackets
