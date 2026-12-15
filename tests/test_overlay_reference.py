@@ -40,9 +40,9 @@ AS_IN_0_5 = {
 }
 
 SHOTS = {
-    # The chosen look (2026-12-13, corner brackets 2026-12-14, light glass 2026-12-15): tags with AIM,
-    # the bottom strip in kt and ft with m/s and m under them, history dots, shadow title and
-    # clock.
+    # The chosen look (2026-12-13, corner brackets 2026-12-14, light glass 2026-12-15): tags with
+    # AIM, the bottom strip in kt and ft with m/s and m under them, history dots, shadow title
+    # and clock.
     "tag-scoring": (7.2, {"title": TITLE, "scoring": SCORING}),
     "tag-apart": (3.0, {"title": TITLE, "scoring": SCORING}),
     # The darker glass plates of 0.6.1 to 0.9 (kept as plate = "glass"; light glass is the default
