@@ -85,6 +85,15 @@ class TempoOptions(_Opts):
         ),
     )
     readout: bool = True  # the rate next to the clock (all styles but none)
+    readout_style: Literal["text", "large", "plate", "tab"] = Field(
+        "text",
+        description=(
+            "how the rate stands out: text (the clock's face, as before 0.10); large (bold, half "
+            "as big again, a heavier edge); plate (bold on a glass plate of its own, like the "
+            "tags); tab (dark on a solid tab of its colour, joined to a glass plate under the "
+            "clock, like a callsign's tab)"
+        ),
+    )
     format: Literal["fraction", "decimal"] = "fraction"  # rate as 1/4 or as 0.25, with a times sign
     hold_text: str = "FREEZE"  # the readout during a hold
     color: str = Field(

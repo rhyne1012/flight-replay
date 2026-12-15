@@ -1015,11 +1015,12 @@ class Overlay:
         x0, y0, x1, _ = self.safe
         if cfg.title.show and not self.title.empty:
             self.title.draw(pen, u, x0, y0)
-        if cfg.clock.show:
-            self.clock.draw(pen, u, x1, self.clock_y0, p.t)
-        if self.cue is not None:
+        if self.cue is not None:  # first: its tab's plate goes under the clock
             self.cue.draw(pen, u, p.pace, self.safe, x1, self.clock_y0 if cfg.clock.show else y0,
                           cfg.clock.show)  # fmt: skip
+            pen.flush()
+        if cfg.clock.show:
+            self.clock.draw(pen, u, x1, self.clock_y0, p.t)
         pen.flush()
         return frame
 

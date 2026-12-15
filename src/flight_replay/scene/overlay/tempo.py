@@ -39,7 +39,7 @@ import numpy as np
 from flight_replay.hud.draw import Pen, Rect, Shadow
 from flight_replay.hud.typeset import Face
 from flight_replay.scene.overlay.elements import rgba, scale_rect
-from flight_replay.scene.overlay.look import PLATE
+from flight_replay.scene.overlay.look import GLASS, PLATE
 from flight_replay.scene.tempo import TimeMap, rate_text
 
 WHITE = (255, 255, 255)
@@ -56,6 +56,12 @@ TAPE_PX_PER_S = 150.0  # px at 1080 lines per second of video at speed 1
 TAPE_FROM_BOTTOM = 46.0  # its line above the bottom of the safe area
 TAPE_PLATE = (-14.0, -24.0, 14.0, 44.0)  # its plate round the line: left, top, right, bottom
 CAPTION_GAP = 16.0  # between a caption and the tape's plate under it
+BOLD = "B612-Bold.ttf"
+LARGE = 1.5  # readout_style = "large": cap height times this
+LARGE_EDGE = 2.2  # and its outline, px at 1080 lines
+CHIP_PAD_X = 14.0  # plate and tab: each side of the rate
+CHIP_PAD_Y = 10.0  # above and below the rate's caps
+TAB_INK = (11, 15, 20)  # the rate on its tab: the plates' dark
 
 
 class TempoCue:
@@ -70,7 +76,9 @@ class TempoCue:
         self.lift = 0.0  # captions and tape this far above the bottom of the safe area, ref px
         look = clock.look
         self.look = look
-        self.face = Face(look.font, options.cap, tabular=True)
+        rs = options.readout_style
+        cap = options.cap * (LARGE if rs == "large" else 1.0)
+        self.face = Face(look.font if rs == "text" else BOLD, cap, tabular=True)
         self.caption_face = Face(look.font, options.caption_cap)
         self.tick_face = Face("B612-Regular.ttf", 15.0, tabular=True)
         texts = [rate_text(tp.rate, options.format) for tp in tempo.tempos]
@@ -92,7 +100,33 @@ class TempoCue:
     def _readout_right(self, x1: float, clock_shown: bool) -> float:
         if not clock_shown:
             return x1
-        return self.clock.box(x1, 0.0)[0] - READOUT_GAP
+        right = self.clock.box(x1, 0.0)[0] - READOUT_GAP
+        if self.o.readout_style in ("plate", "tab"):
+            right -= CHIP_PAD_X  # the text's right; the plate reaches a pad further
+        return right
+
+    def _chip(self, x1: float, y0: float, clock_shown: bool) -> tuple[Rect, Rect | None]:
+        """Plate and tab styles: the rate's own box (its plate, or its tab),
+        and the glass plate the tab is joined to (tab: from the tab to the
+        clock; None for plate), centred on the clock's caps (ref px)."""
+        right = self._readout_right(x1, clock_shown)
+        bl = self._baseline(y0)
+        mid = bl - self.clock.face.cap / 2 if clock_shown else bl - self.face.cap / 2
+        h = self.face.cap + 2 * CHIP_PAD_Y
+        box = (right - self.width - CHIP_PAD_X, mid - h / 2, right + CHIP_PAD_X, mid + h / 2)
+        if self.o.readout_style != "tab" or not clock_shown:
+            return box, None
+        end = self.clock.box(x1, y0)[2] + CHIP_PAD_X
+        return box, (box[0], box[1], end, box[3])
+
+    def _readout_box(self, x1: float, y0: float, clock_shown: bool) -> Rect:
+        """What the readout covers (ref px)."""
+        if self.o.readout_style in ("plate", "tab"):
+            box, joined = self._chip(x1, y0, clock_shown)
+            return joined or box
+        right = self._readout_right(x1, clock_shown)
+        bl = self._baseline(y0)
+        return (right - self.width, bl - self.face.cap, right, bl)
 
     def _baseline(self, y0: float) -> float:
         """The clock's baseline (the readout shares it)."""
@@ -119,8 +153,7 @@ class TempoCue:
         """What labels must keep off: the readout, the tape, the captions."""
         out = []
         if self.readout:
-            right = self._readout_right(safe[2], clock_shown)
-            out.append((right - self.width, y0, right, self._baseline(y0)))
+            out.append(self._readout_box(safe[2], y0, clock_shown))
         if self.o.style == "tape":
             out.append(self._tape_plate(safe, frame))
         captions = [x.caption for x in (*self.tempo.tempos, *self.tempo.holds) if x.caption]
@@ -182,13 +215,7 @@ class TempoCue:
         if k > 1e-3 and self.o.style != "none":
             if self.readout:
                 text = self.o.hold_text if cue.rate == 0 else rate_text(cue.rate, self.o.format)
-                right = self._readout_right(x1, clock_shown)
-                rgb = rgba(self.o.color)[:3]
-                face = self.face.with_cap(self.face.cap * u)
-                bl = self._baseline(y0)
-                pen.write(right * u, bl * u, text, face, _alpha(rgb, k), "right",
-                          outline=self.look.outline * u, edge=(0, 0, 0, round(200 * k)),
-                          shadow=self._shadow(u, k))  # fmt: skip
+                self._draw_readout(pen, u, k, text, x1, y0, clock_shown)
             if self.o.style == "boxed" and clock_shown:
                 b = self.clock.box(x1, y0)
                 box = (b[0] - BOX_PAD, b[1] - BOX_PAD, b[2] + BOX_PAD, b[3] + BOX_PAD)
@@ -205,6 +232,34 @@ class TempoCue:
                 pen.write(cx * u, bl * u, text, face, _alpha(WHITE, alpha), "center",
                           outline=self.look.outline * u, edge=(0, 0, 0, round(200 * alpha)),
                           shadow=self._shadow(u, alpha))  # fmt: skip
+
+    def _draw_readout(self, pen: Pen, u: float, k: float, text: str, x1: float, y0: float,
+                      clock_shown: bool) -> None:  # fmt: skip
+        rs = self.o.readout_style
+        rgb = rgba(self.o.color)[:3]
+        face = self.face.with_cap(self.face.cap * u)
+        right = self._readout_right(x1, clock_shown)
+        if rs in ("text", "large"):
+            edge = self.look.outline if rs == "text" else max(self.look.outline, LARGE_EDGE)
+            pen.write(right * u, self._baseline(y0) * u, text, face, _alpha(rgb, k), "right",
+                      outline=edge * u, edge=(0, 0, 0, round(200 * k)),
+                      shadow=self._shadow(u, k))  # fmt: skip
+            return
+        box, joined = self._chip(x1, y0, clock_shown)
+        bl = (box[1] + box[3]) / 2 + self.face.cap / 2
+        pen.flush()
+        with pen.opacity(k):  # the plate eases in with the cue, as the text does
+            if rs == "plate":
+                pen.plate(scale_rect(box, u), PLATE, GLASS, u)
+                ink = (*rgb, 255)
+            else:
+                outer = scale_rect(joined or box, u)
+                if joined is not None:
+                    pen.plate(outer, PLATE, GLASS, u)
+                pen.tab(scale_rect(box, u), (*rgb, 255), outer, GLASS, u)
+                ink = (*TAB_INK, 255)
+            pen.write(right * u, bl * u, text, face, ink, "right", outline=0.0)
+            pen.flush()
 
     def _shadow(self, u: float, k: float) -> Shadow | None:
         sh = self.look.shadow
