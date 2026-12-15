@@ -487,13 +487,15 @@ class OverlayConfig(_Opts):
         description="deprecated: [scoring] pair, the ACMI ids of the duel's two aircraft",
     )
     digit_rate: float = Field(4.0, gt=0, le=30)  # most changes of a readout's digits per second
-    plate: Literal["glass", "clear", "flat"] = Field(
-        "glass",
+    plate: Literal["clear", "glass", "flat"] = Field(
+        "clear",
         description=(
-            "the plates of tags, the strip, blocks and the range readout: glass is frosted (what "
-            "is under it blurred, rounded corners, a light rim; coloured tabs with a soft light "
-            "from the top); clear is lighter glass (less tint, more blur, richer colour under "
-            "it, a soft shadow under its text); flat is translucent with square corners, as in 0.6"
+            "the plates of tags, the strip, blocks, the range readout and the tempo tab: clear "
+            "(chosen 2026-12-15) is light frosted glass (what is under it blurred and its colour "
+            "a little richer, a light tint, rounded corners, a light rim, a soft shadow under "
+            "its text; coloured tabs with a soft light from the top); glass is the darker frosted "
+            "glass of 0.6.1 to 0.9 (more tint, less blur); flat is translucent with square "
+            "corners, as in 0.6"
         ),
     )
     title: TitleOptions = Field(default_factory=TitleOptions)  # [overlay.title]
