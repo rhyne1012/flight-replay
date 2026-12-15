@@ -56,6 +56,9 @@ from flight_replay.scene.overlay.elements import (
 from flight_replay.scene.overlay.look import (
     BLOCK_LOOKS,
     CHIP,
+    CLEAR_GLASS,
+    CLEAR_TEXT_SHADOW,
+    GLASS,
     INSET,
     READOUT_LOOKS,
     SAFE_GAP,
@@ -270,7 +273,8 @@ class Overlay:
         self.clock = Clock(clock_look(c.style, c.font), c.cap, c.decimals)
         self.cue = None  # the tempo cue: only in a scene with slow motion or holds
         if config.tempo.show and not self.tempo.identity:
-            self.cue = TempoCue(config.tempo, self.tempo, self.clock, self.style)
+            glass = {"glass": GLASS, "clear": CLEAR_GLASS}.get(config.plate)
+            self.cue = TempoCue(config.tempo, self.tempo, self.clock, self.style, glass)
         self.keepouts = []
         x0, y0, x1, _ = self.safe
         if t.show and not self.title.empty:
@@ -331,7 +335,9 @@ class Overlay:
         """``look`` with the plate ``[overlay] plate`` asks for."""
         if self.config.plate == "glass" or getattr(look, "glass", None) is None:
             return look
-        return dataclasses.replace(look, glass=None)
+        return dataclasses.replace(
+            look, glass=CLEAR_GLASS if self.config.plate == "clear" else None
+        )
 
     def _locked(self, i: int, t: float, p: float) -> float:
         """How far aircraft ``i``'s designator has closed in at pace ``p``:
@@ -963,6 +969,8 @@ class Overlay:
         if p.trails:
             self._trails(canvas, p.t, p.trails, coverage, plates)
         pen = Pen(canvas, self.style)
+        if self.config.plate == "clear":
+            pen.plain_shadow = CLEAR_TEXT_SHADOW
         if self.main_symbols is not None and self.layout.cockpit_at(p.pace):  # the HUD
             self._main_symbols(canvas, p.t, (0, 0), self.size)
         if p.seg is not None:

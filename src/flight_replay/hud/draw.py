@@ -60,6 +60,7 @@ class Glass:
     rim_top: float = 0.38  # rim's white at the top edge
     rim_bottom: float = 0.10  # and at the bottom edge
     tab_sheen: float = 0.22  # white at the top of a coloured tab, gone at 60 % of its height
+    saturation: float = 1.0  # colour of what is under it, times this (1: as it is)
 
 
 @dataclass
@@ -92,6 +93,9 @@ class Pen:
         self._clip: skia.Rect | skia.Path | None = None
         self._fonts: dict[float, skia.Font] = {}
         self._opacity = 1.0
+        # a soft shadow for text written with no edge (outline 0, no shadow):
+        # set where light plates need it to keep text legible over bright ground
+        self.plain_shadow: Shadow | None = None
 
     # --- state ------------------------------------------------------------
 
@@ -369,7 +373,8 @@ class Pen:
             self._prims.append(
                 _Prim(
                     "text", None, color or self.style.primary, 0.0, None, self._clip, blob=blob,
-                    pos=(x, baseline), outline=outline, edge=edge, shadow=shadow,
+                    pos=(x, baseline), outline=outline, edge=edge,
+                    shadow=shadow if shadow is not None or outline != 0.0 else self.plain_shadow,
                 )
             )  # fmt: skip
         return width
@@ -431,7 +436,7 @@ class Pen:
             return
         k = scale
         g = Glass(glass.tint, glass.radius * k, glass.blur * k, glass.sheen, glass.rim * k,
-                  glass.rim_top, glass.rim_bottom, glass.tab_sheen)  # fmt: skip
+                  glass.rim_top, glass.rim_bottom, glass.tab_sheen, glass.saturation)  # fmt: skip
         self._prims.append(
             _Prim(
                 "glass",
@@ -625,6 +630,11 @@ def _draw_glass(canvas: skia.Canvas, p: _Prim, opacity: float) -> None:
     paint = skia.Paint()
     paint.setAlphaf(opacity)
     blur = skia.ImageFilters.Blur(g.blur, g.blur)
+    if g.saturation != 1.0:  # richer colour under the glass, as a vibrant material has
+        s = g.saturation
+        lr, lg, lb = 0.2126 * (1 - s), 0.7152 * (1 - s), 0.0722 * (1 - s)
+        matrix = [lr + s, lg, lb, 0, 0, lr, lg + s, lb, 0, 0, lr, lg, lb + s, 0, 0, 0, 0, 0, 1, 0]
+        blur = skia.ImageFilters.ColorFilter(skia.ColorFilters.Matrix(matrix), blur)
     record = skia.Canvas.SaveLayerRec(r, paint, blur, 0)  # kept alive while the layer is open
     canvas.save()
     canvas.clipPath(p.path, doAntiAlias=True)
