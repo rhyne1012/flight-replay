@@ -646,7 +646,7 @@ tinted dark (#0B0F14 at 55 %, so white text keeps its contrast over a bright
 sky), its corners are rounded, a soft light falls from its top and a thin rim,
 brighter at the top, edges it. The coloured tabs are cut to the rounded
 corners and lit from the top as well, so they stay solid in the aircraft's
-colour. Since 0.10 the default is lighter (`plate = "clear"`, chosen from
+colour. Since 0.9.1 the default is lighter (`plate = "clear"`, chosen from
 sample frames and a clip on 2026-12-15, closer to the frosted materials of
 phone interfaces): a lighter tint (#0B0F14 at 30 %), twice the blur (sigma
 20 px at 1080 lines), the colour under the plate a little richer

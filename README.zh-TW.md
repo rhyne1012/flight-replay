@@ -4,9 +4,9 @@
 
 [English](https://github.com/rhyne1012/flight-replay/blob/main/README.md)
 
-![模擬一對一纏鬥之導演剪輯：自攻擊方肩後以四分之一速度呈現其計分過程，攝影機連續上升至俯視，再下降回到攻擊方後方，最後凍結勝負瞬間，同時攝影機環繞並推近](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-glass-directed.webp)
+![模擬一對一纏鬥之導演剪輯：自攻擊方肩後以四分之一速度呈現其計分過程，攝影機連續上升至俯視，再下降回到攻擊方後方，最後凍結勝負瞬間，同時攝影機環繞並推近](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-clear-directed.webp)
 
-*依一份簡短場景檔導演之模擬一對一纏鬥：A 肩後視角下以四分之一速度呈現其計分過程；
+*依一份簡短場景檔導演之模擬一對一纏鬥：A 肩後視角下以四分之一速度呈現其計分過程（播放倍率以青色標籤顯示於時鐘旁）；
 攝影機連續上升至俯視，再連續下降回到 A 後方；最後定格於勝負瞬間，攝影機同時環繞該機。*
 
 `flight-replay` 依據 PX4 飛行紀錄，於機上影片疊加儀表；依據 ACMI 檔，以三維方式重播一對一纏鬥；
@@ -52,23 +52,23 @@ uv run flight-replay hud clip tests/anchors/stab-30s/flight.ulg --from 10 --to 1
 每架飛機附標籤，顯示其鎖定對方之時間；畫面下緣之對照條比較兩機之速度、高度、負載因數、
 偏離角、距離與接近率（以節與英尺為主，公制以小字列於其下）；目標進入計分錐時錐體變色，一方持續鎖定對方達規定時間即判定勝方。
 
-![模擬一對一纏鬥之三維畫面：攻擊方之計分錐籠罩另一架飛機，各機旁之標籤顯示其鎖定時間，畫面下緣之對照條比較兩機](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-glass.jpg)
+![模擬一對一纏鬥之三維畫面：攻擊方之計分錐籠罩另一架飛機，各機旁之標籤顯示其鎖定時間，畫面下緣之對照條比較兩機](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-clear.jpg)
 
 *模擬一對一纏鬥中 A 計分之瞬間：A 之計分錐（機鼻偏離 10° 以內、距離 20 至 40 公尺）涵蓋 B，
 A 之標籤以綠色累計其鎖定時間。畫面下緣之對照條比較兩機，中央為距離 R 與接近率 VC。*
 
-![越過攻擊方肩後拍攝其首次進入計分，隨後攝影機連續上升至俯視畫面](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-glass-scoring.webp)
+![越過攻擊方肩後拍攝其首次進入計分，隨後攝影機連續上升至俯視畫面](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-clear-scoring.webp)
 
 *A 計分前後 5.5 秒：越過 A 之肩後拍攝，隨後攝影機連續上升至俯視。*
 
-![勝負判定瞬間：籠罩 B 之計分錐及其邊緣、受鎖定飛機四周之圓角角括號、A 標籤中綠色之 WIN 及其時間 1.0 s，以及畫面下緣之對照條](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-glass-win.jpg)
+![勝負判定瞬間：籠罩 B 之計分錐及其邊緣、受鎖定飛機四周之圓角角括號、A 標籤中綠色之 WIN 及其時間 1.0 s，以及畫面下緣之對照條](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-clear-win.jpg)
 
 *勝負判定瞬間：計分錐，以及受鎖定飛機四周之角括號（計分錐涵蓋該機時向內收合）；
 A 之鎖定時間達到判勝時間時，其標籤顯示 WIN。標籤與對照條皆置於毛玻璃底板之上。
 遭鎖定之時間無須另列，即為對方之 AIM。對照條中各數值以節與英尺為主，
 公尺每秒與公尺以小字列於其下。*
 
-![同一瞬間開啟座艙小畫面：各機對照條上方為該機座艙視角，疊有地平線、俯仰刻度、航跡標記與機頭符號，自身計分錐呈現為環繞機頭之圓環；B 位於 A 之圓環內](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-inset.jpg)
+![同一瞬間開啟座艙小畫面：各機對照條上方為該機座艙視角，疊有地平線、俯仰刻度、航跡標記與機頭符號，自身計分錐呈現為環繞機頭之圓環；B 位於 A 之圓環內](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-clear-inset.jpg)
 
 *設定 `[overlay.inset] show = true` 後，各機對照條上方顯示其座艙視角：畫面中心即機頭指向，
 疊有機上 HUD 之部分符號；自身計分錐自內部觀之為環繞機頭之圓環。圖中 B 位於 A 之圓環內。

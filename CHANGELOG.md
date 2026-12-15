@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.1
 
 ### Changed
 
@@ -12,7 +12,10 @@
 - Plates are lighter by default: `[overlay] plate = "clear"` (light
   frosted glass: 30 % tint instead of 55 %, twice the blur, the colour
   under it a little richer, a soft shadow under its text). The darker
-  glass of 0.6.1 to 0.9 is `plate = "glass"`; `flat` is kept.
+  glass of 0.6.1 to 0.9.0 is `plate = "glass"`; `flat` is kept.
+- README pictures show the light glass and the tempo tab
+  (`docs/images/duel-clear*`); the `duel-glass*` and `duel-inset.jpg`
+  pictures stay for the earlier releases' pages.
 
 ## 0.9.0
 
