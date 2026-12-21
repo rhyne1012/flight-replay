@@ -10,6 +10,9 @@
   aircraft's tracks; with `range` left out, the distance is the nearest
   that keeps their tracks over `span` (default: all their data) in frame
   less `margin`, clear of the overlay's pictures.
+- `[environment] haze_distance` and `cloud_cover` set the haze and the
+  clouds over the palette's own (the default); the shared palettes, which
+  the HUD's background also uses, are not changed.
 
 ## 0.9.1
 

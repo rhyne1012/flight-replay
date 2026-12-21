@@ -166,6 +166,8 @@ interpolation = "smooth"       # poses between samples: smooth (chosen) | linear
 [environment]
 palette = "clear"              # clear, bright, overcast, dusk ... (the HUD background palettes)
 ground = 0.0                   # ground level, m AMSL (default: the file's reference, 0)
+# haze_distance = 1500.0       # metres over which the ground fades into the haze (default: the palette's)
+# cloud_cover = 0.2            # share of the sky with clouds, 0 to 1 (default: the palette's)
 
 [models.fighter]               # any number of named models
 file = "models/fighter.glb"    # omitted: the built-in placeholder (then `span` applies)

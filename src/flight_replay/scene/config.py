@@ -16,6 +16,7 @@ Steps 1 to 3 need no GPU; ``Scene.load_models`` needs ``trimesh`` and
 
 from __future__ import annotations
 
+import dataclasses
 import difflib
 import re
 import tomllib
@@ -36,7 +37,7 @@ from pydantic import (
     model_validator,
 )
 
-from flight_replay.hud.background import PALETTES
+from flight_replay.hud.background import PALETTES, Palette
 from flight_replay.scene.camera import CAMERAS, CameraMode, Director, Orbit, Shot
 from flight_replay.scene.overlay.config import OverlayConfig
 
@@ -177,6 +178,18 @@ class EnvironmentConfig(_Table):
         "a metric grid ([environment.grid])",
     )
     grid: GridConfig = Field(default_factory=GridConfig)  # [environment.grid]
+    haze_distance: float | None = Field(
+        None,
+        gt=0,
+        description="metres of slant range over which the ground fades 63 % of the way into the "
+        "haze (default: the palette's; clear 2500)",
+    )
+    cloud_cover: float | None = Field(
+        None,
+        ge=0,
+        le=1,
+        description="share of the sky with clouds, 0 to 1 (default: the palette's; clear 0.35)",
+    )
 
     @field_validator("palette")
     @classmethod
@@ -184,6 +197,23 @@ class EnvironmentConfig(_Table):
         if v not in PALETTES:
             raise ValueError(f"unknown palette {v!r}; choose from {', '.join(PALETTES)}")
         return v
+
+    def colours(self) -> Palette:
+        """The palette with what this table sets over it (the palette itself
+        when it sets nothing)."""
+        pal = PALETTES[self.palette]
+        over = {k: getattr(self, k) for k in ("haze_distance", "cloud_cover")}
+        over = {k: v for k, v in over.items() if v is not None}
+        return dataclasses.replace(pal, **over) if over else pal
+
+    def palette_text(self) -> str:
+        """The palette's name, with what this table sets over it."""
+        over = []
+        if self.haze_distance is not None:
+            over.append(f"haze {self.haze_distance:g} m")
+        if self.cloud_cover is not None:
+            over.append(f"clouds {self.cloud_cover:g}")
+        return self.palette + (f" ({', '.join(over)})" if over else "")
 
 
 class ScoringConfig(_Table):
@@ -1045,7 +1075,7 @@ class Scene:
         env = self.config.environment
         layout = self.layout()
         renderer = SceneRenderer(
-            aircraft, self.origin, layout.picture_size(self.size), self.palette, self.director(),
+            aircraft, self.origin, layout.picture_size(self.size), env.colours(), self.director(),
             supersample=supersample,
             sun_azimuth=env.sun_azimuth, sun_elevation=env.sun_elevation,
             shadow_strength=env.shadow, shadow_softness=env.shadow_softness,
@@ -1161,7 +1191,7 @@ class Scene:
             f"motion    {self.config.output.interpolation} between samples ("
             + ", ".join(_rates(a.object.flight) for a in self.aircraft)
             + ")",
-            f"palette   {self.palette}",
+            f"palette   {self.config.environment.palette_text()}",
             "aircraft  (id, name, colour, model, trail; first position north/east/height, m)",
         ]
         for a in self.aircraft:
