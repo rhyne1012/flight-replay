@@ -31,12 +31,13 @@ from __future__ import annotations
 import bisect
 import itertools
 import math
+import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import ClassVar, Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 NORTH = np.array([1.0, 0.0, 0.0])
 EAST = np.array([0.0, 1.0, 0.0])
@@ -1109,6 +1110,112 @@ class Fixed(CameraMode):
                         lo, hi = (lo, mid) if holds(mid) else (mid, hi)
                 v = looking(hi)
         return self._or_held(t, tracks, v)
+
+
+WORLD_STEP_S = 0.1  # flight time between the samples a world camera is framed on
+WORLD_SAMPLES = 4000  # at most this many samples (longer spans are sampled more thinly)
+
+
+@register
+class World(CameraMode):
+    """A camera fixed in the world: it looks at a fixed point from a fixed bearing,
+    height angle and distance, and never moves.
+
+    The point looked at is given in metres east and north of the scene's
+    origin and above the ground; a coordinate left out is the middle of the
+    chosen aircraft's bounding box over ``span``. With ``range`` left out,
+    the distance is the nearest at which those aircraft stay in frame less
+    ``margin`` over the whole span (padded by their drawn size, and clear of
+    the overlay's pictures as ``fit`` keeps them), worked out once; a given
+    ``range`` places the camera exactly as written.
+    """
+
+    name: ClassVar[str] = "world"
+
+    east: float | None = None  # point looked at, metres east of the origin (default: framed)
+    north: float | None = None  # point looked at, metres north of the origin (default: framed)
+    height: float | None = None  # point looked at, metres above the ground (default: framed)
+    bearing: float = 200.0  # where the camera stands, seen from the point: degrees from north
+    elevation: float = Field(30.0, ge=-89, le=89.9)  # height angle above the point, degrees
+    range_m: float | None = Field(
+        None,
+        gt=0,
+        alias="range",
+        description="distance from the point looked at, metres (default: the nearest that keeps "
+        "the aircraft in frame less margin over span)",
+    )
+    fov: float = Field(40.0, ge=1, le=150)  # vertical field of view, degrees
+    aircraft: list[str] | None = None  # ACMI ids of the aircraft it frames (default: all)
+    margin: float = Field(0.25, ge=0, lt=1)  # framing: share of the frame's width and height free
+    span: tuple[float, float] | None = Field(
+        None,
+        description="framing: flight seconds [from, to] the aircraft are kept in frame over "
+        "(default: all of their data)",
+    )
+
+    _views: dict = PrivateAttr(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _span(self):
+        if self.span is not None and not self.span[0] < self.span[1]:
+            raise ValueError("span must be [from, to] with from earlier than to")
+        return self
+
+    def framed(self, tracks: Tracks) -> list[int]:
+        return tracks.select(self.aircraft)
+
+    def view(self, t: float, tracks: Tracks) -> View:
+        key = (id(tracks), tracks.aspect, tracks.keepout)
+        if key not in self._views:
+            self._views[key] = self._placed(tracks)
+        return self._views[key]
+
+    def _samples(self, tracks: Tracks, idx: list[int]) -> np.ndarray:
+        if self.span is not None:
+            t0, t1 = self.span
+        else:
+            t0 = min(tracks.subjects[i].span[0] for i in idx)
+            t1 = max(tracks.subjects[i].span[1] for i in idx)
+        if not (math.isfinite(t0) and math.isfinite(t1)):
+            raise ValueError(
+                "a world camera without east, north, height or range needs a span: the "
+                "aircraft it frames have no end to their data"
+            )
+        n = min(WORLD_SAMPLES, max(2, math.ceil((t1 - t0) / WORLD_STEP_S) + 1))
+        return np.linspace(t0, t1, n)
+
+    def _placed(self, tracks: Tracks) -> View:
+        given = (self.north, self.east, self.height)
+        points = None
+        idx = tracks.select(self.aircraft)
+        if None in given or self.range_m is None:
+            points = tracks.present(idx, self._samples(tracks, idx))
+        if None in given:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)  # samples without any aircraft
+                flat = points.reshape(-1, 3)
+                middle = (np.nanmin(flat, axis=0) + np.nanmax(flat, axis=0)) / 2
+            if not np.isfinite(middle).all():
+                middle = np.zeros(3)
+            given = tuple(
+                float(m) if g is None else g
+                for g, m in zip(given, (middle[0], middle[1], -middle[2]), strict=True)
+            )
+        at = np.array([given[0], given[1], -given[2]])
+        u = direction(self.bearing, self.elevation)
+        if self.range_m is not None:
+            return View(above_ground(at + self.range_m * u), at, UP, self.fov)
+        centre = np.broadcast_to(at, (points.shape[1], 3))
+        need = fit_distance(points, centre, tracks.radius[idx], u, UP, self.margin, self.fov,
+                            tracks.aspect, 1.0, tracks.keepout)  # fmt: skip
+        dist = float(np.nanmax(need)) if np.isfinite(need).any() else 200.0
+        dist = max(dist, 1.0)
+        shift = np.zeros(3)
+        kp = tracks.keepout
+        if kp is not None and kp.band:  # as fit: move down the picture, framed in the band
+            _, _, pic_up = _basis(-u, UP)
+            shift = -kp.middle * math.tan(math.radians(self.fov) / 2) * dist * pic_up
+        return View(above_ground(at + shift + dist * u), at + shift, UP, self.fov)
 
 
 def fov_needed(

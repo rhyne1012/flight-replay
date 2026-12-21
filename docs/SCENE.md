@@ -240,8 +240,27 @@ view, padded by each aircraft's drawn size), `chase` (behind and above one
 aircraft, turning with its heading or track), `fixed` (stands at a ground
 point given in metres north and east of the origin, looks at one aircraft or
 the centre of several, optional zoom to keep them in frame, also straight
-overhead) and `top` (straight down, framed like `fit`; `up` puts north, an aircraft's
-heading or track, or a fixed bearing in degrees at the top of the picture).
+overhead), `top` (straight down, framed like `fit`; `up` puts north, an aircraft's
+heading or track, or a fixed bearing in degrees at the top of the picture)
+and `world` (a camera fixed in the world: it looks at a point given in
+metres east and north of the origin and above the ground, from a bearing,
+height angle and distance, and never moves; a coordinate left out is the
+middle of the chosen aircraft's tracks, and with `range` left out the
+distance is the nearest that keeps their tracks over `span`, by default
+all their data, in frame less `margin`, clear of the overlay's pictures
+as `fit` keeps them, worked out once).
+
+```toml
+[[shot]]
+from = 12.0
+camera = "world"               # fixed in the world: an overview that never moves
+bearing = 180
+elevation = 15
+# east = 0, north = 0, height = 100   # the point looked at (default: the middle of the tracks)
+# range = 400                  # metres (default: framed on the tracks over span, less margin)
+# span = [0.0, 20.0]           # flight seconds the framing covers (default: all the data)
+```
+
 Where the ground stops a `fit` camera (a low or negative height angle), the
 eye moves out along the ground until the aircraft are in frame less the
 margin again. When none of the aircraft a shot frames has a position (a

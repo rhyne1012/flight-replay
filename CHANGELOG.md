@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Camera mode `world`: a camera fixed in the world, looking at a point
+  (`east`, `north`, `height`) from a `bearing`, `elevation` and `range`,
+  never moving. A coordinate left out is the middle of the chosen
+  aircraft's tracks; with `range` left out, the distance is the nearest
+  that keeps their tracks over `span` (default: all their data) in frame
+  less `margin`, clear of the overlay's pictures.
+
 ## 0.9.1
 
 ### Changed

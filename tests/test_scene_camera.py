@@ -26,6 +26,7 @@ from flight_replay.scene.camera import (
     Top,
     Tracks,
     View,
+    World,
     blend_views,
     describe_cameras,
     ease,
@@ -389,12 +390,64 @@ def test_group_framing_leaves_out_an_aircraft_whose_data_ended(mode):
     assert np.abs(xy[0]).max() < 0.35  # near the middle of the picture, alone
 
 
+# --- a camera fixed in the world ------------------------------------------------------
+
+
+def test_world_camera_stands_where_it_is_told_and_never_moves():
+    tracks = duel()
+    cam = World.model_validate({"east": 10, "north": -20, "height": 50, "bearing": 180,
+                                "elevation": 30, "range": 200, "fov": 35})  # fmt: skip
+    v = cam.view(0.0, tracks)
+    assert v.target == pytest.approx([-20.0, 10.0, -50.0])
+    c = math.cos(math.radians(30))
+    assert v.eye == pytest.approx([-20.0 - 200 * c, 10.0, -50.0 - 100.0], abs=1e-9)
+    assert v.fov == 35.0
+    for t in (3.0, 11.0, 50.0):
+        w = cam.view(t, tracks)
+        assert np.array_equal(w.eye, v.eye) and np.array_equal(w.target, v.target)
+
+
+@pytest.mark.parametrize("aspect", [16 / 9, 9 / 16])
+def test_world_camera_frames_the_tracks_over_its_span(aspect):
+    a = straight("a", start=(0.0, -150.0), heading_deg=90.0, speed=20.0, alt=80.0)
+    b = straight("b", start=(120.0, 200.0), heading_deg=-90.0, speed=15.0, alt=140.0)
+    tracks = Tracks([Subject("a", a.pose, 3.0, (0.0, 15.0)),
+                     Subject("b", b.pose, 2.0, (0.0, 15.0))], aspect)  # fmt: skip
+    cam = World(bearing=200.0, elevation=20.0, margin=0.2)
+    v = cam.view(7.0, tracks)
+    times = np.linspace(0.0, 15.0, 301)
+    p = tracks.positions([0, 1], times)
+    slack = np.array([inside(v, p[:, k], tracks.radius, aspect, 0.2) for k in range(len(times))])
+    assert (slack > -1e-6).all()
+    assert slack.min() == pytest.approx(0.0, abs=0.05)  # as near as that allows
+    # the point looked at is the middle of the box the tracks fill
+    lo, hi = p.reshape(-1, 3).min(axis=0), p.reshape(-1, 3).max(axis=0)
+    assert v.target == pytest.approx((lo + hi) / 2)
+    # a shorter span frames less of the tracks, so the camera stands nearer
+    at = {"east": 0.0, "north": 60.0, "height": 110.0, "bearing": 200.0, "elevation": 20.0}
+    whole = World.model_validate(at).view(0.0, tracks)
+    near = World.model_validate({**at, "span": [6.0, 9.0]}).view(0.0, tracks)
+    assert np.linalg.norm(near.eye - near.target) < 0.8 * np.linalg.norm(whole.eye - whole.target)
+    # a coordinate given is kept, the others are framed
+    part = World(height=10.0, bearing=200.0, elevation=20.0).view(0.0, tracks)
+    assert part.target[2] == pytest.approx(-10.0)
+
+
+def test_world_camera_framing_needs_an_end_to_the_data():
+    with pytest.raises(ValueError, match="span"):
+        World().view(0.0, duel())
+    assert World(span=(0.0, 10.0)).view(0.0, duel()).finite
+    with pytest.raises(ValueError, match="earlier"):
+        World(span=(5.0, 5.0))
+
+
 # --- the list of modes ---------------------------------------------------------------
 
 
 def test_every_camera_option_has_help():
     items = {c["camera"]: c for c in describe_cameras()}
-    assert set(items) == set(CAMERAS) == {"orbit", "fit", "chase", "fixed", "top", "follow"}
+    modes = {"orbit", "fit", "chase", "fixed", "top", "follow", "world"}
+    assert set(items) == set(CAMERAS) == modes
     for item in items.values():
         assert item["summary"], item["camera"]
         for o in item["options"]:
