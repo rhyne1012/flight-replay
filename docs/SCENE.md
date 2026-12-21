@@ -88,7 +88,7 @@ src/flight_replay/
     environment.py       sky dome, ground, haze; palettes from hud/background.py
     shadow.py            the aircraft's shadows on the ground
     track.py             the trail behind an aircraft
-    camera.py            camera modes (orbit, fit, chase, fixed, top, follow), shots, blends
+    camera.py            camera modes (orbit, fit, chase, fixed, top, follow, world), shots, blends
                          and keeping both shots' aircraft in view during a blend
     shotcheck.py         `scene check` warnings: fast blends, aircraft a shot loses
     events.py            `scene events`: facts of the fight for planning shots
