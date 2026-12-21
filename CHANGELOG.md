@@ -13,13 +13,15 @@
 - `scene events`: turns are measured on the grid's usual step, so an
   aircraft appearing just after the start no longer hides every turn.
 - A tile source's `url` must contain `{z}`, `{x}` and `{y}` and no other
-  placeholder (a `{s}` subdomain is written out in full): such a URL is a
-  layout error, not a crash in `hud tiles`. A source `name` of only dots is
-  refused (it would put tiles outside the tile cache), and `tile_size` is
-  256 or 512 and only records the source's size.
+  placeholder (a `{s}` subdomain is written out in full; an integer format
+  such as `{z:02d}` is fine): such a URL is a layout error, not a crash in
+  `hud tiles`. A source `name` of only dots is refused (it would put tiles
+  outside the tile cache), and `tile_size` is a positive size that only
+  records the source's (every tile is drawn on the 256-pixel grid).
 - The `--jobs` hint keeps the case of its words ("GPU memory", "MB").
 - `model convert`: the help and docs name where the model goes without
-  `FLIGHT_REPLAY_DATA` (`~/.cache/flight-replay/models/<name>/`).
+  `FLIGHT_REPLAY_DATA` (`~/.cache/flight-replay/models/<name>/`, or under
+  `$XDG_CACHE_HOME`).
 
 ## 0.10.0
 

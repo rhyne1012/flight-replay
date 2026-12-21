@@ -239,6 +239,7 @@ def test_model_convert_help_names_both_default_folders():
     out = next(p for p in convert.params if p.name == "out")
     assert "$FLIGHT_REPLAY_DATA/models/<name>/" in out.help
     assert "~/.cache/flight-replay/models/<name>/" in out.help  # without the variable
+    assert "$XDG_CACHE_HOME" in out.help
 
 
 def test_hud_clip_prints_the_jobs_note(tmp_path):

@@ -11,8 +11,9 @@ Any other tile service can be given as a source table in a layout
 (`background = {name = ..., url = ..., attribution = ..., max_zoom = ...}`),
 at the user's own responsibility for its terms. The URL contains `{z}`,
 `{x}` and `{y}` and no other placeholder: a subdomain (`{s}` in many tile
-URLs) is written out in full. `tile_size` (256 or 512) only records the
-source's tile size: every tile is drawn scaled to the 256-pixel grid.
+URLs) is written out in full; an integer format such as `{z:02d}` is
+fine. `tile_size` only records the source's tile size: every tile is
+drawn scaled to the 256-pixel grid.
 
 ## Built-in presets
 

@@ -1821,8 +1821,9 @@ def model_convert(
             "--out",
             "-o",
             help="GLB file to write. Default: a file in $FLIGHT_REPLAY_DATA/models/<name>/ "
-            "(without the variable, ~/.cache/flight-replay/models/<name>/) that is made once "
-            "and reused while the STEP file and the options stay the same.",
+            "(without the variable, ~/.cache/flight-replay/models/<name>/, or under "
+            "$XDG_CACHE_HOME when that is set) that is made once and reused while the STEP "
+            "file and the options stay the same.",
         ),
     ] = None,
     exclude: Annotated[

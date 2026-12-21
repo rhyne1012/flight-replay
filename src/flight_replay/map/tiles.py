@@ -14,7 +14,6 @@ import urllib.request
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 import skia
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -32,7 +31,8 @@ URL_FIELDS = ("z", "x", "y")
 
 def check_url(url: str) -> str:
     """``url`` if it is a tile URL template: ``{z}``, ``{x}`` and ``{y}``, each
-    at least once, and no other placeholder; otherwise a ValueError saying why."""
+    at least once (an integer format such as ``{z:02d}`` too), and no other
+    placeholder; otherwise a ValueError saying why."""
     rule = "the URL must contain {z}, {x} and {y} and no other placeholder"
     try:
         fields = [f for _, *f in string.Formatter().parse(url) if f[0] is not None]
@@ -41,7 +41,7 @@ def check_url(url: str) -> str:
     other = [
         "{" + name + (f"!{conv}" if conv else "") + (f":{spec}" if spec else "") + "}"
         for name, spec, conv in fields
-        if name not in URL_FIELDS or spec or conv
+        if name not in URL_FIELDS
     ]
     if other:
         raise ValueError(
@@ -51,6 +51,10 @@ def check_url(url: str) -> str:
     missing = [f"{{{n}}}" for n in URL_FIELDS if n not in {name for name, _, _ in fields}]
     if missing:
         raise ValueError(f"{rule}; this one lacks {', '.join(missing)}")
+    try:
+        url.format(z=1, x=1, y=1)
+    except (ValueError, TypeError) as e:  # a format that is not one for a whole number
+        raise ValueError(f"{rule}, written as whole numbers; this one cannot be ({e})") from None
     return url
 
 
@@ -66,7 +70,7 @@ class TileSource(BaseModel):
     min_zoom: int = Field(0, ge=0, le=24)
     # Pixels a tile has at the source. Only recorded: every tile is drawn
     # scaled to the 256-pixel grid, whatever its size.
-    tile_size: Literal[256, 512] = 256
+    tile_size: int = Field(256, gt=0)
     licence: str = ""
     terms: str = ""  # page with the source's terms of use
 

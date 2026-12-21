@@ -32,6 +32,7 @@ from flight_replay.scene.scoring import ScoringTimeline
 TURN_RATE_DEG_S = 5.0  # slower turns count as straight
 TURN_SMOOTH_S = 1.0  # turn rate smoothed over this window
 TURN_MIN_S = 0.5  # shorter turns or straight bits are joined to their neighbours
+TIME_TOL_S = 1e-9  # a stretch this much shorter than the least is long enough (rounding)
 BEHIND_NOSE_DEG = 60.0  # behind: the other within this of one's nose
 BEHIND_MIN_S = 0.2  # shorter stretches are left out
 MERGE_WINDOW_S = 1.0  # a merge is the least range within this either side
@@ -147,7 +148,7 @@ def _join_short(states: np.ndarray, t: np.ndarray, min_s: float) -> np.ndarray:
         changed = False
         edges = [0, *list(np.nonzero(np.diff(s) != 0)[0] + 1), len(s)]
         for a, b in itertools.pairwise(edges):
-            if t[b - 1] - t[a] + step < min_s and b - a < len(s):
+            if t[b - 1] - t[a] + step < min_s - TIME_TOL_S and b - a < len(s):
                 s[a:b] = s[a - 1] if a > 0 else s[b]
                 changed = True
                 break

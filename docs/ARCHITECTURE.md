@@ -35,8 +35,8 @@ What they share:
   names the folder for working files, `<data>/cache` holds everything that
   can be made again (analysis copies, map tiles, scene textures, overlay
   plans) and `<data>/models` the converted models; without the variable
-  both are in the user's cache folder (`~/.cache/flight-replay`, models in
-  its `models/`). `FLIGHT_HUD_DATA`, the
+  both are in the user's cache folder (`~/.cache/flight-replay`, or
+  `$XDG_CACHE_HOME/flight-replay`; models in its `models/`). `FLIGHT_HUD_DATA`, the
   variable's name before 0.4.0, is no longer read; set alone, it brings a
   warning that names the new one.
 - **One command**, `flight-replay` (`cli.py`, section 8), and one aircraft

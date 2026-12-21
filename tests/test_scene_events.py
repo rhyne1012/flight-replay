@@ -332,6 +332,18 @@ def test_short_stretches_are_measured_by_the_grid_step():
         assert (_join_short(states, t, 0.48) == states).all()
 
 
+def test_a_stretch_of_exactly_the_least_length_is_kept():
+    """Ten samples on the grid are 0.5 s, the least a turn lasts: the
+    rounding of the grid's steps does not make them a little shorter."""
+    from flight_replay.scene.events import TURN_MIN_S, _join_short
+    from flight_replay.scene.scoring import grid, with_boundaries
+
+    for t in (grid(10.0), with_boundaries(grid(10.0), [0.001])):
+        states = np.where((t >= 0.5 - 1e-6) & (t < 0.99), 1, 0)
+        assert states.sum() == 10
+        assert (_join_short(states, t, TURN_MIN_S) == states).all()
+
+
 # --- what the overlay shows does not change the facts --------------------------------
 
 

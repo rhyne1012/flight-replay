@@ -356,6 +356,11 @@ def test_source_url_braces_and_order_are_free():
     assert src.url.format(z=3, x=1, y=2) == "https://t.test/{tiles}/3/2/1/3.png"
 
 
+def test_source_url_may_format_the_numbers():
+    src = TileSource(**_table(url="https://t.test/{z:02d}/{x}/{y:>4}.png"))
+    assert src.url.format(z=3, x=1, y=2) == "https://t.test/03/1/   2.png"
+
+
 def test_a_url_with_a_subdomain_is_a_layout_error_not_a_crash(demo_log, tmp_path, cache):
     # Regression: the tiles command stopped with a KeyError and a traceback.
     bad = _table(url="https://{s}.tile.test/{z}/{x}/{y}.png")
@@ -367,20 +372,28 @@ def test_a_url_with_a_subdomain_is_a_layout_error_not_a_crash(demo_log, tmp_path
     assert not cache.exists()
 
 
-@pytest.mark.parametrize("size", [0, 128, 300, 1024])
-def test_tile_size_is_256_or_512(size):
+@pytest.mark.parametrize("size", [0, -256])
+def test_tile_size_is_a_positive_size(size):
     with pytest.raises(ValueError, match="tile_size"):
         TileSource(**_table(tile_size=size))
-    assert TileSource(**_table(tile_size=512)).tile_size == 512
+    assert [TileSource(**_table(tile_size=n)).tile_size for n in (512, 1024)] == [512, 1024]
 
 
 def test_a_512_pixel_tile_is_scaled_to_the_256_grid(tmp_path):
     src = TileSource(**_table(tile_size=512))
+    quarters = [(230, 120, 40), (40, 120, 230), (40, 200, 60), (200, 40, 160)]
     surface = skia.Surface(512, 512)
-    surface.getCanvas().clear(skia.Color(*TILE_RGB))
+    canvas = surface.getCanvas()
+    for k, rgb in enumerate(quarters):  # a colour a quarter: scaled, not cropped
+        paint = skia.Paint(Color=skia.Color(*rgb))
+        canvas.drawRect(skia.Rect.MakeXYWH(256 * (k % 2), 256 * (k // 2), 256, 256), paint)
     path = tile_path(src, 3, 1, 2, tmp_path)
     path.parent.mkdir(parents=True)
     path.write_bytes(bytes(surface.makeImageSnapshot().encodeToData()))
     m = mosaic(src, 3, (1, 2, 1, 2), tmp_path)
     assert (m.image.width(), m.image.height(), m.missing) == (geo.TILE, geo.TILE, [])
-    assert (m.image.toarray(colorType=skia.kRGBA_8888_ColorType)[..., :3] == TILE_RGB).all()
+    px = m.image.toarray(colorType=skia.kRGBA_8888_ColorType)[..., :3]
+    h = geo.TILE // 2
+    for k, rgb in enumerate(quarters):
+        x, y = h * (k % 2) + h // 2, h * (k // 2) + h // 2  # the middle of each quarter
+        assert tuple(px[y, x]) == rgb

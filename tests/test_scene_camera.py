@@ -812,7 +812,8 @@ def test_each_picture_keeps_its_own_blend_tables():
             assert shared.turns(1, tracks) is shared.turns(1, tracks)
             assert shared.rolls(1, tracks) is shared.rolls(1, tracks)
             assert shared.pulls(1, tracks) is shared.pulls(1, tracks)
-        assert shared.pulls(1, main) is not shared.pulls(1, inset)
+        for table in (shared.turns, shared.rolls, shared.pulls):
+            assert table(1, main) is not table(1, inset)
 
 
 @pytest.mark.parametrize(
