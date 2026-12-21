@@ -23,10 +23,13 @@ from flight_replay.scene.overlay.state import (
     AMBER,
     GREEN,
     MINUS,
+    _widest,
     bar_colors,
     craft_state,
+    decimal,
     signed,
     units,
+    whole,
 )
 from flight_replay.scene.scoring import ScoringRule, in_zone, nose_axis, off_angle
 
@@ -207,6 +210,39 @@ def test_signed_and_units():
     u = units("aviation", "m")
     assert u.speed == (KT_MS, "KT")
     assert units("metric", "m").speed[1] == "KM/H"
+
+
+def test_whole_writes_a_true_minus():
+    """Whole readouts (speed, height, off angle, range) carry the same true
+    minus as decimal and signed ones, never as a minus zero."""
+    assert whole(-12.0) == MINUS + "12"
+    assert whole(-11.6) == MINUS + "12"
+    assert whole(12.4) == "12"
+    assert whole(-0.3) == "0"
+    assert whole(-0.5) == "0"  # rounds half to even, to zero
+    assert whole(0.0) == "0"
+    assert whole(math.nan) == "--"
+    assert "-" not in whole(-250.0)
+
+
+def test_widest_reserves_a_minus_only_when_one_shows():
+    """The template carries a minus exactly when some shown text does, for
+    any number of decimals, and every shown text fits in it."""
+    assert _widest([np.array([-12.0, 250.0])], 0) == MINUS + "000"
+    assert _widest([np.array([-0.3, 50.0])], 0) == "00"  # -0.3 shows as 0
+    assert _widest([np.array([-0.04, 5.0])], 1) == "0.0"
+    assert _widest([np.array([-0.06, 5.0])], 1) == MINUS + "0.0"
+    assert _widest([np.array([-0.004, 1.0])], 2) == "0.00"
+    assert _widest([np.array([-0.006, 1.0])], 2) == MINUS + "0.00"
+    cases = [
+        ([-12.0, 250.0], 0), ([-0.3, 50.0], 0), ([-0.6, 5.0], 0), ([-0.5, 3.0], 0),
+        ([-0.04, 5.0], 1), ([-0.06, 5.0], 1), ([-2.5, 0.3], 1), ([-0.004, 1.0], 2),
+    ]  # fmt: skip
+    for values, digits in cases:
+        template = _widest([np.array(values)], digits)
+        shown = [whole(v) if digits == 0 else decimal(v, digits) for v in values]
+        assert template.startswith(MINUS) == any(s.startswith(MINUS) for s in shown)
+        assert all(len(s) <= len(template) for s in shown)
 
 
 # --- scoring states ---------------------------------------------------------------------

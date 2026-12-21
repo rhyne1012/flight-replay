@@ -1584,9 +1584,11 @@ class Director:
         self.shots = tuple(shots)
         self._starts = starts
         self.tempo = tempo if tempo is not None else TimeMap()
-        self._turns: dict[int, tuple[np.ndarray, np.ndarray]] = {}
-        self._pulls: dict[int, tuple[np.ndarray, np.ndarray]] = {}
-        self._rolls: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+        # The blends' tables by shot and tracks (``_tables_key``), each kept
+        # with its tracks so their id is not reused.
+        self._turns: dict[tuple, tuple[Tracks, tuple[np.ndarray, np.ndarray]]] = {}
+        self._pulls: dict[tuple, tuple[Tracks, tuple[np.ndarray, np.ndarray]]] = {}
+        self._rolls: dict[tuple, tuple[Tracks, tuple[np.ndarray, np.ndarray]]] = {}
 
     @classmethod
     def single(cls, camera: CameraMode) -> Director:
@@ -1662,18 +1664,28 @@ class Director:
         camera modes count their video-time motion on (``view_at``)."""
         return pace / self.tempo.speed
 
+    @staticmethod
+    def _tables_key(i: int, tracks: Tracks) -> tuple:
+        """Key of the tables of the blend into shot ``i`` for ``tracks``
+        (keyed as ``World.view`` keys its view). One director can frame
+        pictures of more than one shape (the main picture and a small
+        outside one, ``layout.outside_tracks``), and the tables depend on
+        the frame's shape and keep-out."""
+        return (i, id(tracks), tracks.aspect, repr(tracks.keepout))
+
     def turns(self, i: int, tracks: Tracks) -> tuple[np.ndarray, np.ndarray]:
         """Shares (K,) through the blend into shot ``i`` by pace (``_along``)
         and the bearing change (K,) from the one shot's eye to the other's
         there, degrees, unwrapped from the short way at the blend's start:
         which way round the blend turns at each moment. Worked out once per
-        blend from the views the frames show (``view_at`` at each sample's
-        flight time and pace), ``BLEND_TURN_STEP_S`` of pace apart, so it is
-        a function of time alone and turns with the views through slow
-        motion and holds."""
-        hit = self._turns.get(i)
+        blend and tracks from the views the frames show (``view_at`` at each
+        sample's flight time and pace), ``BLEND_TURN_STEP_S`` of pace apart,
+        so it is a function of time alone and turns with the views through
+        slow motion and holds."""
+        key = self._tables_key(i, tracks)
+        hit = self._turns.get(key)
         if hit is not None:
-            return hit
+            return hit[1]
         p0, p1 = self.blend_span(i)
         k = max(2, math.ceil((p1 - p0) / BLEND_TURN_STEP_S)) + 1
         shares = np.linspace(0.0, 1.0, k)
@@ -1691,9 +1703,9 @@ class Director:
             raw = roll_change(_unit(v.target - v.eye), a, b)
             roll = raw if roll is None else roll + _turn(roll, raw)
             rolls[j] = roll
-        self._turns[i] = (shares, turns)
-        self._rolls[i] = (shares, rolls)
-        return shares, turns
+        self._turns[key] = (tracks, (shares, turns))
+        self._rolls[key] = (tracks, (shares, rolls))
+        return self._turns[key][1]
 
     def rolls(self, i: int, tracks: Tracks) -> tuple[np.ndarray, np.ndarray]:
         """Shares (K,) through the blend into shot ``i`` by pace and how far
@@ -1701,9 +1713,10 @@ class Director:
         shot's orientation to the other's there (``roll_change``), unwrapped
         from the short way at the blend's start like ``turns``: the picture
         keeps turning the way it began to. Made with ``turns``."""
-        if i not in self._rolls:
+        key = self._tables_key(i, tracks)
+        if key not in self._rolls:
             self.turns(i, tracks)
-        return self._rolls[i]
+        return self._rolls[key][1]
 
     def blend_view(
         self, i: int, t: float, s: float, tracks: Tracks, pace: float | None = None
@@ -1768,11 +1781,12 @@ class Director:
         through the whole blend, raised to its running maximum and smoothed
         (``smooth_upper``) over ``KEEP_EASE`` of the blend and eased to 0 at
         the blend's ends, so it eases in before it is needed and out after.
-        A function of time alone, worked out once per blend, sampled as
-        ``turns`` is."""
-        hit = self._pulls.get(i)
+        A function of time alone, worked out once per blend and tracks,
+        sampled as ``turns`` is."""
+        key = self._tables_key(i, tracks)
+        hit = self._pulls.get(key)
         if hit is not None:
-            return hit
+            return hit[1]
         shares = np.linspace(0.0, 1.0, max(2, round(1.0 / KEEP_STEP)) + 1)
         need = np.zeros(len(shares))
         for j, u in enumerate(shares[1:-1], start=1):
@@ -1790,8 +1804,8 @@ class Director:
         upper = smooth_upper(padded, n)
         ends = np.minimum(shares, 1.0 - shares) / KEEP_EASE
         taper = np.array([ease(min(1.0, float(x))) for x in ends])
-        self._pulls[i] = (shares, upper * taper)
-        return self._pulls[i]
+        self._pulls[key] = (tracks, (shares, upper * taper))
+        return self._pulls[key][1]
 
     def view(self, t: float, tracks: Tracks) -> View:
         """The view at flight time ``t``."""

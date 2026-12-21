@@ -776,6 +776,46 @@ def test_blend_between_identical_views_is_that_view():
             assert np.allclose(v.eye, want.eye) and v.fov == pytest.approx(want.fov)
 
 
+def test_each_picture_keeps_its_own_blend_tables():
+    """One director frames the main picture (wide, with a keep-out band) and
+    a small outside picture (tall, no keep-out): a keep-in-view blend gives
+    each the views a director of its own gives it, whichever picture asks
+    first; asked again with the same tracks, the tables are not worked out
+    again."""
+    from flight_replay.scene.camera import Keepout
+    from flight_replay.scene.layout import outside_tracks
+
+    subjects = [circling("101", radius=150, speed=40),
+                circling("102", radius=150, speed=40, phase=0.6, alt=120)]  # fmt: skip
+    main = Tracks(subjects, 16 / 9)
+    main.keepout = Keepout(((-1.0, -1.0, 1.0, -0.3),))
+    inset = outside_tracks(main, (200, 400))
+
+    def director():
+        return Director(
+            [Shot(0.0, Fit(bearing=0.0, elevation=20.0)),
+             Shot(2.0, Chase(target="101", range=20.0), blend=3.0, keep=True)]
+        )  # fmt: skip
+
+    paces = np.linspace(2.5, 4.5, 9)  # through the blend, where keeping moves the eye metres
+    alone = {}
+    for tracks in (main, inset):
+        d = director()
+        alone[id(tracks)] = [d.view_pace(p, tracks).eye for p in paces]
+    for order in ((main, inset), (inset, main)):
+        shared = director()
+        for j, p in enumerate(paces):
+            for tracks in order:
+                eye = shared.view_pace(p, tracks).eye
+                assert np.linalg.norm(eye - alone[id(tracks)][j]) < 1e-6
+        for tracks in order:
+            assert shared.turns(1, tracks) is shared.turns(1, tracks)
+            assert shared.rolls(1, tracks) is shared.rolls(1, tracks)
+            assert shared.pulls(1, tracks) is shared.pulls(1, tracks)
+        for table in (shared.turns, shared.rolls, shared.pulls):
+            assert table(1, main) is not table(1, inset)
+
+
 @pytest.mark.parametrize(
     "camera",
     [Orbit(target="a"), Chase(target="a"), Fit(), Top(), Top(up="heading"), Fixed(),

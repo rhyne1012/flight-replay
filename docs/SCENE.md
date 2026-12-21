@@ -1228,7 +1228,9 @@ The zone and the state come from `[scoring]` ("Scoring" above).
 
 - No real positions in the repository. Tests and documentation images use
   synthetic tracks and the built-in placeholder model. Aircraft models made
-  from proprietary CAD stay in `$FLIGHT_REPLAY_DATA/models/`.
+  from proprietary CAD stay in `$FLIGHT_REPLAY_DATA/models/` (without the
+  variable, `~/.cache/flight-replay/models/`, or
+  `$XDG_CACHE_HOME/flight-replay/models/`).
 - Everything the 2D layer draws goes through `hud/draw.py`.
 - Every overlay and environment variant is optional and selectable.
 

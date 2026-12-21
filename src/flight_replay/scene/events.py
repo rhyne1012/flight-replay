@@ -32,6 +32,7 @@ from flight_replay.scene.scoring import ScoringTimeline
 TURN_RATE_DEG_S = 5.0  # slower turns count as straight
 TURN_SMOOTH_S = 1.0  # turn rate smoothed over this window
 TURN_MIN_S = 0.5  # shorter turns or straight bits are joined to their neighbours
+TIME_TOL_S = 1e-9  # a stretch this much shorter than the least is long enough (rounding)
 BEHIND_NOSE_DEG = 60.0  # behind: the other within this of one's nose
 BEHIND_MIN_S = 0.2  # shorter stretches are left out
 MERGE_WINDOW_S = 1.0  # a merge is the least range within this either side
@@ -109,6 +110,13 @@ def _extreme(t: np.ndarray, v: np.ndarray, fn) -> dict | None:
     return {"value": _r(v[k]), "t": _r(t[k])}
 
 
+def _step(t: np.ndarray) -> float:
+    """The grid's usual step, the median of its steps: the times aircraft
+    appear and are removed are added to the grid (``scoring.with_boundaries``),
+    so the steps next to them are shorter. Infinite for fewer than two times."""
+    return float(np.median(np.diff(t))) if len(t) >= 2 else np.inf
+
+
 def _hann_mean(values: np.ndarray, n: int) -> np.ndarray:
     """Hann-weighted moving mean with ``n`` samples each side, NaN ignored
     (and kept: no value is made where there was none); as long as
@@ -134,12 +142,13 @@ def _join_short(states: np.ndarray, t: np.ndarray, min_s: float) -> np.ndarray:
     """Stretches of one state shorter than ``min_s`` take the state before
     them (the first one, the state after it)."""
     s = states.copy()
+    step = _step(t)
     changed = True
     while changed:
         changed = False
         edges = [0, *list(np.nonzero(np.diff(s) != 0)[0] + 1), len(s)]
         for a, b in itertools.pairwise(edges):
-            if t[b - 1] - t[a] + (t[1] - t[0]) < min_s and b - a < len(s):
+            if t[b - 1] - t[a] + step < min_s - TIME_TOL_S and b - a < len(s):
                 s[a:b] = s[a - 1] if a > 0 else s[b]
                 changed = True
                 break
@@ -160,8 +169,7 @@ def turns(t: np.ndarray, vel: np.ndarray) -> tuple[list[dict], list[dict]]:
         heading[a:b] = np.unwrap(np.arctan2(vel[a:b, 1], vel[a:b, 0]))
         if b - a >= 2:
             rate[a:b] = np.degrees(np.gradient(heading[a:b], t[a:b]))
-    dt = t[1] - t[0]
-    rate = _hann_mean(rate, max(1, round(TURN_SMOOTH_S / 2 / dt)))
+    rate = _hann_mean(rate, max(1, round(TURN_SMOOTH_S / 2 / _step(t))))
     state = np.where(rate > TURN_RATE_DEG_S, 1, np.where(rate < -TURN_RATE_DEG_S, -1, 0))
     state = np.where(np.isfinite(rate), state, 0)
     state = _join_short(state, t, TURN_MIN_S)

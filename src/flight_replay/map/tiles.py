@@ -7,6 +7,7 @@ once, before rendering. Tiles are never part of the repository.
 
 from __future__ import annotations
 
+import string
 import time
 import urllib.error
 import urllib.request
@@ -15,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import skia
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from flight_replay import __version__
 from flight_replay.cache import cache_root
@@ -25,19 +26,65 @@ from flight_replay.outputs import write_atomic
 USER_AGENT = f"flight-replay/{__version__}"
 
 
+URL_FIELDS = ("z", "x", "y")
+
+
+def check_url(url: str) -> str:
+    """``url`` if it is a tile URL template: ``{z}``, ``{x}`` and ``{y}``, each
+    at least once (an integer format such as ``{z:02d}`` too), and no other
+    placeholder; otherwise a ValueError saying why."""
+    rule = "the URL must contain {z}, {x} and {y} and no other placeholder"
+    try:
+        fields = [f for _, *f in string.Formatter().parse(url) if f[0] is not None]
+    except ValueError as e:
+        raise ValueError(f"{rule}; this one does not read as a template ({e})") from None
+    other = [
+        "{" + name + (f"!{conv}" if conv else "") + (f":{spec}" if spec else "") + "}"
+        for name, spec, conv in fields
+        if name not in URL_FIELDS
+    ]
+    if other:
+        raise ValueError(
+            f"{rule}; this one also has {', '.join(dict.fromkeys(other))}. Write a subdomain "
+            "out in full: a.tile.example.org, not {s}.tile.example.org"
+        )
+    missing = [f"{{{n}}}" for n in URL_FIELDS if n not in {name for name, _, _ in fields}]
+    if missing:
+        raise ValueError(f"{rule}; this one lacks {', '.join(missing)}")
+    try:
+        url.format(z=1, x=1, y=1)
+    except (ValueError, TypeError) as e:  # a format that is not one for a whole number
+        raise ValueError(f"{rule}, written as whole numbers; this one cannot be ({e})") from None
+    return url
+
+
 class TileSource(BaseModel):
     """A slippy-map tile service: ``url`` contains ``{z}``, ``{x}`` and ``{y}``."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    name: str = Field(pattern=r"^[A-Za-z0-9_.-]+$")  # also the cache folder
-    url: str
+    name: str = Field(pattern=r"^[A-Za-z0-9_.-]+$")  # also the cache folder, so not "." or ".."
+    url: str  # {z}, {x} and {y} only: a subdomain ({s} in many URLs) is written out in full
     attribution: str = Field(min_length=1)  # drawn on the map, required by the source
     max_zoom: int = Field(ge=0, le=24)
     min_zoom: int = Field(0, ge=0, le=24)
-    tile_size: int = 256  # pixels; 512-pixel tiles are scaled to the 256 grid
+    # Pixels a tile has at the source. Only recorded: every tile is drawn
+    # scaled to the 256-pixel grid, whatever its size.
+    tile_size: int = Field(256, gt=0)
     licence: str = ""
     terms: str = ""  # page with the source's terms of use
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        if not v.strip("."):
+            raise ValueError(f"{v!r} is only dots, not a folder of its own; add a letter or digit")
+        return v
+
+    @field_validator("url")
+    @classmethod
+    def _url(cls, v: str) -> str:
+        return check_url(v)
 
 
 _NLSC = "https://wmts.nlsc.gov.tw/wmts/{layer}/default/GoogleMapsCompatible/{{z}}/{{y}}/{{x}}"

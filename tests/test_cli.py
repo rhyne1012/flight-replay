@@ -219,6 +219,29 @@ def test_cpu_count_is_the_cpus_this_process_may_use(monkeypatch):
     assert "14 CPUs usable" in machine.jobs_note(2)
 
 
+def test_jobs_note_hints_keep_the_case_of_their_words(monkeypatch):
+    # Regression: the hint came out as "Gpu memory is short (about 600 mb a job)".
+    from flight_replay import machine
+
+    monkeypatch.setattr(machine, "usable_cpus", lambda: 4)
+    monkeypatch.setattr(machine, "load_average", lambda: 0.0)
+    note = machine.jobs_note(4, free_gpu_mb=1000, gpu_mb_per_job=600, low_gpu_mb=500)
+    assert note.endswith(". GPU memory is short (about 600 MB a job): consider a lower --jobs")
+    monkeypatch.setattr(machine, "load_average", lambda: 9.0)
+    note = machine.jobs_note(4, free_gpu_mb=1000, gpu_mb_per_job=600, low_gpu_mb=500)
+    assert ". The CPU is busy and GPU memory is short (about 600 MB a job): " in note
+
+
+def test_model_convert_help_names_both_default_folders():
+    import typer
+
+    convert = typer.main.get_command(app).commands["model"].commands["convert"]
+    out = next(p for p in convert.params if p.name == "out")
+    assert "$FLIGHT_REPLAY_DATA/models/<name>/" in out.help
+    assert "~/.cache/flight-replay/models/<name>/" in out.help  # without the variable
+    assert "$XDG_CACHE_HOME" in out.help
+
+
 def test_hud_clip_prints_the_jobs_note(tmp_path):
     from pathlib import Path
 
