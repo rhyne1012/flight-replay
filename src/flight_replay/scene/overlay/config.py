@@ -515,9 +515,10 @@ class OverlayConfig(_Opts):
     speed_unit: Literal["auto", "kt", "km/h", "m/s"] = Field(
         "auto",
         description=(
-            "unit of speed and closure rate: auto follows units (kt with aviation, km/h with "
-            "metric); the small second value under it stays the other system's, and is left out "
-            "where it would be the same unit (m/s under m/s)"
+            "unit of speed and closure rate (and of the speed tape of the HUD over a large "
+            "cockpit picture): auto follows units (kt with aviation, km/h with metric); the small "
+            "second value under it stays the other system's, and is left out where it would be "
+            "the same unit (m/s under m/s)"
         ),
     )
     pair: list[str] | None = Field(

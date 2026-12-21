@@ -1356,6 +1356,14 @@ def test_designator_in_the_scorers_colour():
     cfg = OverlayConfig.model_validate({"designator": {"color": "scorer"}})
     ov = duel_scene(cfg)[1]
     assert ov._mark_color(0) == BLUE and ov._mark_color(1)[:3] == (0xD5, 0x5E, 0x00)
+    # in a prepared frame the mark round the aircraft scored on is the scorer's colour
+    scoring = craft_state(True, False, False, False, 0.4, 0.0)
+    scored_on = craft_state(False, False, True, False, 0.0, 0.4)
+    for scorer in (0, 1):
+        pair = [scoring, scored_on] if scorer == 0 else [scored_on, scoring]
+        ov.readouts.states = lambda t, pair=pair: pair
+        targets = [m for t in np.arange(0.0, 10.0, 0.5) for m in ov.prepare(float(t)).targets]
+        assert targets and all(c == ov._mark_color(scorer) for _, _, c in targets)
 
 
 def test_insets_sit_over_the_panels_and_labels_keep_off_them():

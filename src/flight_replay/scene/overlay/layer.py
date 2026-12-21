@@ -238,7 +238,8 @@ class Overlay:
         self.main_symbols = None
         if shown:
             system = "metric" if config.units == "metric" else "aviation"
-            self.main_symbols = Symbols(ins.main_symbols, ins.fov, units=system)
+            speed = None if config.speed_unit == "auto" else config.speed_unit
+            self.main_symbols = Symbols(ins.main_symbols, ins.fov, units=system, speed_unit=speed)
 
         lab = config.label
         style = lab.style

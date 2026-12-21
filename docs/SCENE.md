@@ -733,7 +733,8 @@ one system, as a fighter's HUD keeps one (kt and ft by default;
 small under it (`[overlay.strip] second`: m/s and m under aviation units,
 kt and ft under metric, or none; a unit the same in both is shown once:
 with `speed_unit = "m/s"` under aviation units the speeds have no second
-value, under metric units they keep kt),
+value, under metric units they keep kt; the speed tape of the HUD over a
+large cockpit picture follows `speed_unit` too),
 worked out from the measurement, not from the rounded first value. Each
 value is set like a small table: it and its second value end on one line,
 digits under digits, and their units start on one line after it. Each tab

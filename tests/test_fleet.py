@@ -301,6 +301,24 @@ def test_grid_fills_lie_under_the_same_lines_and_repeat_without_a_seam(fill):
     assert np.abs(t[5:395, -1] - t[5:395, 0]).mean() <= 1.5 * inner + 2.0
 
 
+@pytest.mark.parametrize("color", ["#000000", "#008000", "#0a8020"])
+def test_grid_fill_under_a_colour_with_a_dark_channel(color):
+    """A channel of the grid's color at or near zero has no usable ratio: the
+    fill stays as it is off the lines (not black), and the lines are the fill
+    plus their difference from color (not blown out)."""
+    from flight_replay.scene.environment import Grid, grid_fill, grid_texture
+
+    g = Grid(minor=20.0, major=400.0, color=color, minor_color="#404040",
+             major_color="#404040", minor_width=0.4, major_width=0.4, fill="fields")  # fmt: skip
+    tex = grid_texture(g, px=400, fields=MEADOW)[..., :3].astype(float)
+    under = grid_fill(g, MEADOW, 400)
+    off = (slice(44, 56), slice(44, 56))  # inside a square, clear of the lines
+    assert np.allclose(tex[off], np.clip(np.round(under[off]), 0, 255), atol=1.0)
+    dark = np.array([int(color[k : k + 2], 16) < 16 for k in (1, 3, 5)])
+    line = (tex[5:395, 20] - under[5:395, 20])[:, dark]  # the line at 20 m, dark channels
+    assert (line > -1.0).all() and line.max() <= 0x40 + 1.0
+
+
 def test_grid_fields_are_rectangles_in_the_palettes_colours():
     from flight_replay.scene.environment import FIELD_SQUARES, Grid, _field_owners, grid_fill
 

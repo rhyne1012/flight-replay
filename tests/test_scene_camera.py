@@ -14,6 +14,7 @@ import pytest
 
 from flight_replay.scene.camera import (
     CAMERAS,
+    GROUND_CLEARANCE_M,
     NORTH,
     UP,
     Chase,
@@ -446,6 +447,41 @@ def test_world_camera_frames_above_the_overlays_pictures():
     assert xy[:, 1].min() > -0.3 and xy[:, 1].max() < 1.0 and np.abs(xy[:, 0]).max() < 1.0
     fixed = World.model_validate({"east": 0, "north": 0, "height": 80, "range": 300})
     assert fixed.view(0.0, tracks).target == pytest.approx([0.0, 0.0, -80.0])
+
+
+@pytest.mark.parametrize("elevation", [-60.0, -10.0, 0.0])
+def test_world_camera_framed_from_below_slides_out_along_the_ground(elevation):
+    """A framed world camera that would stand under the ground (the point it
+    looks at low, its height angle at or below level) stands on the ground
+    further out, with the tracks still in frame less the margin."""
+    a = straight("a", start=(0.0, -100.0), heading_deg=0.0, speed=0.001, alt=10.0)
+    b = straight("b", start=(0.0, 100.0), heading_deg=0.0, speed=0.001, alt=10.0)
+    tracks = Tracks([Subject("a", a.pose, 1.0, (0.0, 1.0)),
+                     Subject("b", b.pose, 1.0, (0.0, 1.0))], 16 / 9)  # fmt: skip
+    v = World(bearing=0.0, elevation=elevation, margin=0.25).view(0.0, tracks)
+    assert v.eye[2] <= -GROUND_CLEARANCE_M + 1e-9
+    p = tracks.positions([0, 1], np.array([0.5]))
+    assert (inside(v, p[:, 0], tracks.radius, 16 / 9, 0.25) > -1e-6).all()
+
+
+def test_world_camera_keeps_each_tracks_framing_apart():
+    """The framing is kept per set of tracks, and the tracks with it: their
+    id, the key, is then never another set's."""
+    import gc
+    import weakref
+
+    cam = World(bearing=200.0, elevation=20.0)
+
+    def tracks(east):
+        a = straight("a", start=(0.0, east), heading_deg=90.0, speed=20.0, alt=80.0)
+        return Tracks([Subject("a", a.pose, 3.0, (0.0, 15.0))], 16 / 9)
+
+    old = tracks(-150.0)
+    first, kept = cam.view(0.0, old), weakref.ref(old)
+    del old
+    gc.collect()
+    assert kept() is not None
+    assert cam.view(0.0, tracks(2000.0)).target[1] > first.target[1] + 1000.0
 
 
 def test_world_camera_framing_needs_an_end_to_the_data():

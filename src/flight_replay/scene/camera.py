@@ -1114,6 +1114,7 @@ class Fixed(CameraMode):
 
 WORLD_STEP_S = 0.1  # flight time between the samples a world camera is framed on
 WORLD_SAMPLES = 4000  # at most this many samples (longer spans are sampled more thinly)
+WORLD_MAX_RANGE_M = 50_000.0  # the ground slide of a framed world camera stops here
 
 
 @register
@@ -1126,8 +1127,10 @@ class World(CameraMode):
     chosen aircraft's bounding box over ``span``. With ``range`` left out,
     the distance is the nearest at which those aircraft stay in frame less
     ``margin`` over the whole span (padded by their drawn size, and clear of
-    the overlay's pictures as ``fit`` keeps them), worked out once; a given
-    ``range`` places the camera exactly as written.
+    the overlay's pictures as ``fit`` keeps them), worked out once; where
+    that would put the camera under the ground it stands on the ground
+    further out, as ``fit`` does. A given ``range`` places the camera
+    exactly as written (no lower than the ground).
     """
 
     name: ClassVar[str] = "world"
@@ -1166,9 +1169,9 @@ class World(CameraMode):
 
     def view(self, t: float, tracks: Tracks) -> View:
         key = (id(tracks), tracks.aspect, repr(tracks.keepout))
-        if key not in self._views:
-            self._views[key] = self._placed(tracks)
-        return self._views[key]
+        if key not in self._views:  # the tracks kept with it, so their id is not reused
+            self._views[key] = (tracks, self._placed(tracks))
+        return self._views[key][1]
 
     def _samples(self, tracks: Tracks, idx: list[int]) -> np.ndarray:
         if self.span is not None:
@@ -1215,7 +1218,47 @@ class World(CameraMode):
         if kp is not None and kp.band:  # as fit: move down the picture, framed in the band
             _, _, pic_up = _basis(-u, UP)
             shift = -kp.middle * math.tan(math.radians(self.fov) / 2) * dist * pic_up
-        return View(above_ground(at + shift + dist * u), at + shift, UP, self.fov)
+        eye = at + shift + dist * u
+        if eye[2] > -GROUND_CLEARANCE_M:  # the ground stops it
+            eye = self._along_ground(tracks, idx, points, at + shift, eye)
+        return View(above_ground(eye), at + shift, UP, self.fov)
+
+    def _along_ground(self, tracks: Tracks, idx: list[int], points: np.ndarray,
+                      centre: np.ndarray, eye: np.ndarray) -> np.ndarray:  # fmt: skip
+        """The eye at the lowest height, out along the ground from ``centre``
+        on its bearing as far as the framing over all ``points`` needs again
+        (raising it turns the line of sight, as ``Fit._on_the_ground``
+        explains), never nearer than it was put."""
+        flat = (eye - centre) * np.array([1.0, 1.0, 0.0])
+        if np.linalg.norm(flat) < 1e-9:
+            flat = direction(self.bearing, 0.0)
+        h = flat / np.linalg.norm(flat)
+        cap = math.tan(math.radians(self.fov) / 2)
+        n = points.shape[1]
+
+        def at(d: float) -> np.ndarray:
+            return np.array([centre[0] + d * h[0], centre[1] + d * h[1], -GROUND_CLEARANCE_M])
+
+        def fits(d: float) -> bool:
+            e = at(d)
+            f, r, u = (np.broadcast_to(b, (n, 3)) for b in _basis(centre - e, UP))
+            need = _needs(e, f, r, u, points, tracks.radius[idx], tracks.aspect, self.margin,
+                          tracks.keepout)  # fmt: skip
+            need = need[~np.isnan(need)]
+            return len(need) == 0 or bool(need.max() <= cap)
+
+        lo = max(float(np.linalg.norm(eye[:2] - centre[:2])), 1.0)
+        if fits(lo):
+            return at(lo)
+        hi = 2 * lo
+        while not fits(hi) and hi < WORLD_MAX_RANGE_M:
+            hi = min(2 * hi, WORLD_MAX_RANGE_M)
+        if not fits(hi):
+            return at(hi)
+        for _ in range(40):
+            mid = (lo + hi) / 2
+            lo, hi = (lo, mid) if fits(mid) else (mid, hi)
+        return at(hi)
 
 
 def fov_needed(

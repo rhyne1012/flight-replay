@@ -80,11 +80,14 @@ class Symbols:
     the symbols' size, as a share of the HUD's on a frame as high."""
 
     def __init__(self, symbols: str, fov: float, scale: float = 1.0,
-                 units: str = "aviation") -> None:  # fmt: skip
+                 units: str = "aviation", speed_unit: str | None = None) -> None:  # fmt: skip
+        """``units``: the tapes' unit set, aviation or metric; ``speed_unit``:
+        the speed tape's own unit over it (kt, km/h or m/s; None: the set's)."""
         self.symbols = symbols
         self.fov = fov
         self.scale = scale
-        self.units = units  # the tapes' unit set: aviation or metric
+        self.units = units
+        self.speed_unit = speed_unit
         self._hud = None
 
     def _for(self, w: int, h: int, u: float):
@@ -94,8 +97,13 @@ class Symbols:
             from flight_replay.hud.renderer import Hud
             from flight_replay.hud.style import Style
 
+            elements = symbol_elements(self.symbols)
+            if self.speed_unit is not None:
+                for e in elements:
+                    if e["type"] == "speed_tape":
+                        e["unit"] = self.speed_unit
             layout = Layout.model_validate({"camera": {"hfov": self.fov}, "units": self.units,
-                                            "element": symbol_elements(self.symbols)})  # fmt: skip
+                                            "element": elements})  # fmt: skip
             hud = Hud(layout, w, h)
             hud.style = Style.resolve(layout.style, round(REFERENCE_HEIGHT * self.scale * u))
             self._hud = (key, hud)

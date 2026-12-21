@@ -155,6 +155,7 @@ GRID_TEXTURE_PX = 2048  # one tile of the grid: `major` metres square
 # one to four squares a side in the palette's field colours, mottled).
 GRID_FILLS = ("plain", "grass", "mown", "patch", "fields")
 FIELD_SQUARES = (1, 4)  # fields: fewest and most squares along a side
+DARK_CHANNEL = 16  # a channel of the grid's color below this: lines over a fill as a difference
 
 
 def _rgb(code: str) -> np.ndarray:
@@ -247,7 +248,11 @@ def grid_texture(grid: Grid, px: int = GRID_TEXTURE_PX, fields=None) -> np.ndarr
     col = col + (_rgb(grid.major_color) - col) * a_major[..., None]
     fill = grid_fill(grid, fields, px)
     if fill is not None:
-        col = fill * (col / np.maximum(_rgb(grid.color), 1.0))
+        # each line keeps its contrast against color: as a ratio, or (a channel
+        # of color at or near zero, where a ratio blows up) as a difference
+        base = _rgb(grid.color)
+        col = np.where(base >= DARK_CHANNEL, fill * (col / np.maximum(base, 1.0)),
+                       fill + (col - base))  # fmt: skip
     rgba = np.empty((px, px, 4), np.uint8)
     rgba[..., :3] = np.clip(np.round(col), 0, 255)
     rgba[..., 3] = 255
