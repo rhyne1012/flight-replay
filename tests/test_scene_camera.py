@@ -433,6 +433,21 @@ def test_world_camera_frames_the_tracks_over_its_span(aspect):
     assert part.target[2] == pytest.approx(-10.0)
 
 
+def test_world_camera_frames_above_the_overlays_pictures():
+    """With the cockpit pictures' keep-out band the framed world camera keeps
+    the tracks above it, as fit does; a given range is placed as written."""
+    from flight_replay.scene.camera import Keepout
+
+    a = straight("a", start=(0.0, -150.0), heading_deg=90.0, speed=20.0, alt=80.0)
+    tracks = Tracks([Subject("a", a.pose, 3.0, (0.0, 15.0))], 16 / 9)
+    tracks.keepout = Keepout(((-1.0, -1.0, 1.0, -0.3),))
+    v = World(bearing=200.0, elevation=20.0, margin=0.1).view(0.0, tracks)
+    xy, _ = v.project(tracks.positions([0], np.linspace(0.0, 15.0, 151))[0], 16 / 9)
+    assert xy[:, 1].min() > -0.3 and xy[:, 1].max() < 1.0 and np.abs(xy[:, 0]).max() < 1.0
+    fixed = World.model_validate({"east": 0, "north": 0, "height": 80, "range": 300})
+    assert fixed.view(0.0, tracks).target == pytest.approx([0.0, 0.0, -80.0])
+
+
 def test_world_camera_framing_needs_an_end_to_the_data():
     with pytest.raises(ValueError, match="span"):
         World().view(0.0, duel())

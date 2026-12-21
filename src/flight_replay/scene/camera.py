@@ -1165,7 +1165,7 @@ class World(CameraMode):
         return tracks.select(self.aircraft)
 
     def view(self, t: float, tracks: Tracks) -> View:
-        key = (id(tracks), tracks.aspect, tracks.keepout)
+        key = (id(tracks), tracks.aspect, repr(tracks.keepout))
         if key not in self._views:
             self._views[key] = self._placed(tracks)
         return self._views[key]
