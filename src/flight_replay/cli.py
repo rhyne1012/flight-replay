@@ -1820,8 +1820,9 @@ def model_convert(
         typer.Option(
             "--out",
             "-o",
-            help="GLB file to write. Default: a file in $FLIGHT_REPLAY_DATA/models/<name>/ that "
-            "is made once and reused while the STEP file and the options stay the same.",
+            help="GLB file to write. Default: a file in $FLIGHT_REPLAY_DATA/models/<name>/ "
+            "(without the variable, ~/.cache/flight-replay/models/<name>/) that is made once "
+            "and reused while the STEP file and the options stay the same.",
         ),
     ] = None,
     exclude: Annotated[

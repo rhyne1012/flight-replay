@@ -539,3 +539,11 @@ def test_cli_model_parts_and_convert(step_mm, tmp_path, monkeypatch):
     assert r.exit_code == 0 and out.is_file()
     r = runner.invoke(app, ["model", "convert", str(step_mm), "-x", "99"])
     assert r.exit_code == 2 and "error:" in r.output
+
+    # Without the variable the mesh goes to the user's cache folder (as --out's help says).
+    monkeypatch.delenv("FLIGHT_REPLAY_DATA")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg"))
+    r = runner.invoke(app, ["model", "convert", str(step_mm), "-x", "0"])
+    assert r.exit_code == 0, r.output
+    glb = Path(r.output.strip().splitlines()[0])
+    assert glb.is_file() and tmp_path / "xdg" / "flight-replay" / "models" in glb.parents

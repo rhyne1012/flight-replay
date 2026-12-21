@@ -22,7 +22,7 @@ from flight_replay.hud.elements.moving_map import MapError, MovingMap, _nice, _r
 from flight_replay.hud.layout import LayoutError, load_layout
 from flight_replay.hud.renderer import Hud
 from flight_replay.map import geo
-from flight_replay.map.tiles import PRESETS, TileSource, decode, download, tile_path
+from flight_replay.map.tiles import PRESETS, TileSource, decode, download, mosaic, tile_path
 from flight_replay.timeline import load_flight
 from tests.demo_flight import simulate
 from tests.ulogwriter import write_ulog
@@ -312,7 +312,75 @@ def test_decoded_tiles_do_not_depend_on_freed_bytes():
     assert decode(b"not an image") is None
 
 
-def test_source_names_are_safe_folder_names():
-    with pytest.raises(ValueError):
-        TileSource(name="../x", url="u", attribution="a", max_zoom=1)
+def _table(**fields) -> dict:
+    table = {"name": "t", "url": "https://t.test/{z}/{x}/{y}.png", "attribution": "a"}
+    return {**table, "max_zoom": 5, **fields}
+
+
+@pytest.mark.parametrize("name", ["../x", "a/b", "", ".", "..", "..."])
+def test_source_names_are_safe_folder_names(name):
+    with pytest.raises(ValueError, match="name"):
+        TileSource(**_table(name=name))
     assert math.isfinite(geo.metres_per_pixel(89.0, 20))
+
+
+@pytest.mark.parametrize("name", ["a.b", ".x", "..x", "-", "_", *PRESETS])
+def test_tiles_of_an_accepted_name_stay_in_the_cache(name, tmp_path):
+    path = tile_path(TileSource(**_table(name=name)), 3, 1, 2, tmp_path)
+    assert path.resolve().is_relative_to(tmp_path.resolve() / name)
+
+
+@pytest.mark.parametrize(
+    "url, message",
+    [
+        ("https://{s}.tile.test/{z}/{x}/{y}.png", "{s}"),  # the usual subdomain placeholder
+        ("https://t.test/{z}/{x}/{y}{r}.png", "{r}"),
+        ("https://t.test/{z}/{x}/{}.png", "{}"),
+        ("https://t.test/{z}/{x}/{y.real}.png", "{y.real}"),
+        ("https://t.test/tile.png", "{z}, {x} and {y}"),  # would fetch one image for every tile
+        ("https://t.test/{z}/{x}.png", "{y}"),
+        ("https://t.test/{z}/{x}/{y", "{z}, {x} and {y}"),  # unbalanced brace
+        ("https://t.test/{z}/{x}/{y:s}.png", "{y:s}"),  # format spec that fails on a number
+    ],
+)
+def test_source_url_takes_only_z_x_and_y(url, message):
+    with pytest.raises(ValueError, match="url") as err:
+        TileSource(**_table(url=url))
+    assert message in str(err.value) and "{z}, {x} and {y}" in str(err.value)
+    if "{s}" in url:
+        assert "subdomain" in str(err.value)
+
+
+def test_source_url_braces_and_order_are_free():
+    src = TileSource(**_table(url="https://t.test/{{tiles}}/{z}/{y}/{x}/{z}.png"))
+    assert src.url.format(z=3, x=1, y=2) == "https://t.test/{tiles}/3/2/1/3.png"
+
+
+def test_a_url_with_a_subdomain_is_a_layout_error_not_a_crash(demo_log, tmp_path, cache):
+    # Regression: the tiles command stopped with a KeyError and a traceback.
+    bad = _table(url="https://{s}.tile.test/{z}/{x}/{y}.png")
+    path = _layout_file(tmp_path, background=bad, range=400.0)
+    with pytest.raises(LayoutError, match="subdomain"):
+        load_layout(path)
+    result = runner.invoke(app, ["hud", "tiles", str(demo_log), "-l", str(path)])
+    assert result.exit_code == 2 and "subdomain" in result.output, result.output
+    assert not cache.exists()
+
+
+@pytest.mark.parametrize("size", [0, 128, 300, 1024])
+def test_tile_size_is_256_or_512(size):
+    with pytest.raises(ValueError, match="tile_size"):
+        TileSource(**_table(tile_size=size))
+    assert TileSource(**_table(tile_size=512)).tile_size == 512
+
+
+def test_a_512_pixel_tile_is_scaled_to_the_256_grid(tmp_path):
+    src = TileSource(**_table(tile_size=512))
+    surface = skia.Surface(512, 512)
+    surface.getCanvas().clear(skia.Color(*TILE_RGB))
+    path = tile_path(src, 3, 1, 2, tmp_path)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(bytes(surface.makeImageSnapshot().encodeToData()))
+    m = mosaic(src, 3, (1, 2, 1, 2), tmp_path)
+    assert (m.image.width(), m.image.height(), m.missing) == (geo.TILE, geo.TILE, [])
+    assert (m.image.toarray(colorType=skia.kRGBA_8888_ColorType)[..., :3] == TILE_RGB).all()

@@ -117,7 +117,13 @@ def decimal(v: float, digits: int = 1) -> str:
 
 
 def whole(v: float) -> str:
-    return f"{round(v):d}" if math.isfinite(v) else "--"
+    """The value rounded to a whole number, a negative one after the true
+    minus sign (U+2212) as decimal() and signed() write it; never a minus
+    zero."""
+    if not math.isfinite(v):
+        return "--"
+    r = round(v)
+    return (MINUS if r < 0 else "") + f"{abs(r):d}"
 
 
 class Readouts:
@@ -209,14 +215,17 @@ class Readouts:
 
 def _widest(series: list[np.ndarray], digits: int) -> str:
     """A text as wide as the widest of these values when shown: zeros, a
-    minus sign if any is negative."""
+    minus sign if any shows one (the lowest does if any does; a small
+    negative that rounds to zero shows none)."""
     values = np.concatenate([np.asarray(v, float).ravel() for v in series])
     values = values[np.isfinite(values)]
     big = float(np.abs(values).max()) if len(values) else 0.0
     whole_digits = max(1, len(f"{round(big):d}"))
     text = "0" * whole_digits + ("." + "0" * digits if digits else "")
-    if len(values) and (values < 0).any() and decimal(float(values.min()), digits) != "0.0":
-        text = MINUS + text
+    if len(values):
+        low = float(values.min())
+        if (whole(low) if digits == 0 else decimal(low, digits)).startswith(MINUS):
+            text = MINUS + text
     return text
 
 
