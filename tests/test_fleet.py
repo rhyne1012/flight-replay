@@ -3,6 +3,7 @@ small renders, all on synthetic fleets (scripts/make_fleet.py)."""
 
 from __future__ import annotations
 
+import dataclasses
 import runpy
 from pathlib import Path
 
@@ -268,6 +269,86 @@ def test_grid_ground_texture_has_lines():
     assert row.max() > row.min()  # lines brighter than the ground
     uv = grid_uv(np.array([0.0, 50.0]), np.array([25.0, 0.0]), g)
     assert uv.ravel() == pytest.approx([0.5, 0.0, 0.0, -1.0])
+
+
+MEADOW = ((150, 178, 120), (165, 190, 135), (190, 196, 150), (146, 172, 112))
+
+
+@pytest.mark.parametrize("fill", ["plain", "grass", "mown", "patch", "fields"])
+def test_grid_fills_lie_under_the_same_lines_and_repeat_without_a_seam(fill):
+    from flight_replay.scene.environment import Grid, grid_fill, grid_texture
+
+    g = Grid(minor=20.0, major=400.0, color="#a5be87", minor_color="#869f69",
+             major_color="#869f69", minor_width=0.4, major_width=0.4, fill=fill)  # fmt: skip
+    tex = grid_texture(g, px=400, fields=MEADOW)
+    assert tex.shape == (400, 400, 4) and (tex[..., 3] == 255).all()
+    if fill == "plain":
+        assert grid_fill(g, MEADOW, 400) is None
+        assert np.array_equal(tex, grid_texture(Grid(**{**g.__dict__}), px=400))
+        return
+    plain = grid_texture(Grid(**{**g.__dict__, "fill": "plain"}), px=400)
+    line = (plain[..., :3] != np.array([0xA5, 0xBE, 0x87])).any(axis=-1)  # the same lines
+    assert line.any() and not line.all()
+    assert np.ptp(tex[..., 1][~line]) > 8  # the fill varies
+    # the lines are the colour under them, darker as #869f69 is against #a5be87
+    fill_under = grid_fill(g, MEADOW, 400)
+    ratio = tex[..., 1][line].astype(float) / fill_under[..., 1][line]
+    assert ratio.min() >= 0.9 * 0x9F / 0xBE and ratio.max() <= 1.0 + 1e-6 + 1 / 100
+    # the tile repeats without a seam: across its edge it changes no more than
+    # across the lines inside it (the edge is a major line in every fill)
+    t = tex[..., :3].astype(float)
+    inner = np.abs(t[5:395, 19] - t[5:395, 20]).mean()  # across the line at 20 m
+    assert np.abs(t[5:395, -1] - t[5:395, 0]).mean() <= 1.5 * inner + 2.0
+
+
+def test_grid_fields_are_rectangles_in_the_palettes_colours():
+    from flight_replay.scene.environment import FIELD_SQUARES, Grid, _field_owners, grid_fill
+
+    owner = _field_owners(20, np.random.default_rng(0))
+    assert (owner >= 0).all()
+    for k in np.unique(owner):
+        js, iss = np.nonzero(owner == k)
+        h, w = np.ptp(js) + 1, np.ptp(iss) + 1
+        assert len(js) == h * w  # a rectangle inside the tile
+        assert FIELD_SQUARES[0] <= min(h, w) and max(h, w) <= FIELD_SQUARES[1]
+    assert len(np.unique(owner)) < 20 * 20 / 2  # most are larger than one square
+    g = Grid(minor=20.0, major=400.0, fill="fields")
+    one = grid_fill(g, ((100, 150, 60),), 200)
+    assert one.reshape(-1, 3).mean(axis=0) == pytest.approx([100, 150, 60], rel=0.06)
+    colours = grid_fill(g, MEADOW, 200)
+    flat = grid_fill(Grid(**{**g.__dict__, "contrast": 0.0}), MEADOW, 200)
+    strong = grid_fill(Grid(**{**g.__dict__, "contrast": 2.0}), MEADOW, 200)
+    spread = [float(np.std(f.reshape(-1, 3), axis=0).sum()) for f in (flat, colours, strong)]
+    assert spread[0] < spread[1] < spread[2]  # contrast spreads the fields' colours
+
+
+def test_grid_texture_is_cached_by_every_setting(monkeypatch, tmp_path):
+    from flight_replay.hud.background import PALETTES
+    from flight_replay.scene import environment as env
+
+    monkeypatch.setenv("FLIGHT_REPLAY_DATA", str(tmp_path))
+    monkeypatch.setattr(env, "GRID_TEXTURE_PX", 64)
+    env.cached_texture.cache_clear()
+    made = env.grid_texture
+    small = lambda grid, px=64, fields=None: made(grid, 64, fields)  # noqa: E731
+    monkeypatch.setattr(env, "grid_texture", small)
+    clear, other = PALETTES["clear"], dataclasses.replace(PALETTES["clear"], fields=MEADOW)
+    g = env.Grid(minor=10.0, major=50.0)
+
+    def files():
+        return len(list((tmp_path / "cache" / "scene").glob("grid-*.npy")))
+
+    env.cached_texture("grid", clear, g)
+    env.cached_texture("grid", other, g)
+    assert files() == 1  # a plain grid does not read the field colours
+    for kw in ({"fill": "fields"}, {"fill": "fields", "contrast": 2.0}, {"fill": "grass"}):
+        env.cached_texture("grid", clear, dataclasses.replace(g, **kw))
+    env.cached_texture("grid", other, dataclasses.replace(g, fill="fields"))
+    assert files() == 5
+    env.cached_texture.cache_clear()
+    a = env.cached_texture("grid", other, dataclasses.replace(g, fill="fields"))
+    assert np.array_equal(a, small(dataclasses.replace(g, fill="fields"), fields=MEADOW))
+    env.cached_texture.cache_clear()
 
 
 def test_simplified_model_meets_the_budget():

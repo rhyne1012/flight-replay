@@ -144,9 +144,17 @@ class Grid:
     major_color: str = "#7b8590"
     minor_width: float = 0.15
     major_width: float = 0.4
+    fill: str = "plain"  # under the lines: one of GRID_FILLS
+    contrast: float = 1.0  # fields and patch: spread of their colours about the mean
 
 
 GRID_TEXTURE_PX = 2048  # one tile of the grid: `major` metres square
+# What lies under the grid's lines: plain (``color``), grass (``color`` mottled),
+# mown (mottled, squares of ``minor`` metres alternately lighter and darker),
+# patch (each square one of a few close tones of ``color``), fields (fields of
+# one to four squares a side in the palette's field colours, mottled).
+GRID_FILLS = ("plain", "grass", "mown", "patch", "fields")
+FIELD_SQUARES = (1, 4)  # fields: fewest and most squares along a side
 
 
 def _rgb(code: str) -> np.ndarray:
@@ -156,10 +164,73 @@ def _rgb(code: str) -> np.ndarray:
     return np.array([int(h[k : k + 2], 16) for k in (0, 2, 4)], np.float32)
 
 
-def grid_texture(grid: Grid, px: int = GRID_TEXTURE_PX) -> np.ndarray:
+def _field_owners(cells: int, rng: np.random.Generator) -> np.ndarray:
+    """Fields over a ``cells`` x ``cells`` tile of squares: (cells, cells)
+    field numbers, each field a rectangle of one to four squares a side,
+    none crossing the tile's edge (so the tile repeats without a seam).
+    Filled row by row, a field narrowed where it meets one already placed."""
+    owner = np.full((cells, cells), -1, np.int64)
+    lo, hi = FIELD_SQUARES
+    k = 0
+    for j in range(cells):
+        for i in range(cells):
+            if owner[j, i] >= 0:
+                continue
+            w, h = int(rng.integers(lo, hi + 1)), int(rng.integers(lo, hi + 1))
+            w = min(w, cells - i)
+            free = np.nonzero(owner[j, i : i + w] >= 0)[0]
+            if len(free):
+                w = int(free[0])
+            owner[j : j + min(h, cells - j), i : i + w] = k
+            k += 1
+    return owner
+
+
+def grid_fill(grid: Grid, fields, px: int = GRID_TEXTURE_PX) -> np.ndarray | None:
+    """What lies under the grid's lines (``grid.fill``) as (px, px, 3)
+    float32 colours over one tile, repeating without a seam; None for the
+    plain surface. ``fields`` are the palette's field colours."""
+    if grid.fill == "plain":
+        return None
+    base = _rgb(grid.color)
+    u = (np.arange(px, dtype=np.float32) + 0.5) / px
+    uu, vv = np.meshgrid(u, u)
+    # mottling, about 8 % either way: noise that repeats once (and whole
+    # times) across the tile
+    scales = ((5, 0.30), (17, 0.25), (61, 0.20), (233, 0.25))  # (waves per tile, weight)
+    noise = sum(w * _periodic_noise(uu * f, vv * f, f, 20 + k) for k, (f, w) in enumerate(scales))
+    shade = 0.90 + 0.20 * noise
+    cells = round(grid.major / grid.minor)
+    iu = np.minimum((uu * cells).astype(np.int64), cells - 1)
+    iv = np.minimum((vv * cells).astype(np.int64), cells - 1)
+    col = np.broadcast_to(base, (px, px, 3)).astype(np.float32)
+    if grid.fill == "mown":
+        shade = shade * np.where((iu + iv) % 2 == 0, 1.035, 0.965)
+    elif grid.fill == "patch":
+        rng = np.random.default_rng(31)
+        tone = 1.0 + grid.contrast * rng.uniform(-0.07, 0.07, (cells, cells))
+        warm = grid.contrast * rng.uniform(-1.0, 1.0, (cells, cells))
+        tint = 1.0 + np.array([0.05, 0.0, -0.06]) * warm[..., None]
+        col = col * (tone[..., None] * tint).astype(np.float32)[iv, iu]
+    elif grid.fill == "fields":
+        rng = np.random.default_rng(32)
+        owner = _field_owners(cells, rng)
+        pal = np.array(fields, np.float32)
+        n = int(owner.max()) + 1
+        colours = pal[rng.integers(0, len(pal), n)] * rng.uniform(0.94, 1.05, (n, 1))
+        mean = colours.mean(axis=0)
+        colours = (mean + grid.contrast * (colours - mean)).astype(np.float32)
+        col = colours[owner[iv, iu]]
+    return col * shade[..., None].astype(np.float32)
+
+
+def grid_texture(grid: Grid, px: int = GRID_TEXTURE_PX, fields=None) -> np.ndarray:
     """One tile of the grid, (px, px, 4) uint8, ``grid.major`` metres square,
     repeating without a seam. Lines are anti-aliased by their coverage of
-    each texel; the mipmaps then fade them evenly with distance."""
+    each texel; the mipmaps then fade them evenly with distance. Over a fill
+    other than plain (``grid_fill``; ``fields``: the palette's field
+    colours) each line is the colour under it darkened or lightened as the
+    line's colour is against ``color``."""
     m_per_px = grid.major / px
     x = (np.arange(px, dtype=np.float64) + 0.5) * m_per_px
 
@@ -174,6 +245,9 @@ def grid_texture(grid: Grid, px: int = GRID_TEXTURE_PX) -> np.ndarray:
     col = np.broadcast_to(_rgb(grid.color), (px, px, 3)).astype(np.float32)
     col = col + (_rgb(grid.minor_color) - col) * a_minor[..., None]
     col = col + (_rgb(grid.major_color) - col) * a_major[..., None]
+    fill = grid_fill(grid, fields, px)
+    if fill is not None:
+        col = fill * (col / np.maximum(_rgb(grid.color), 1.0))
     rgba = np.empty((px, px, 4), np.uint8)
     rgba[..., :3] = np.clip(np.round(col), 0, 255)
     rgba[..., 3] = 255
@@ -185,7 +259,21 @@ def grid_uv(north: np.ndarray, east: np.ndarray, grid: Grid) -> np.ndarray:
     return np.stack([east / grid.major, -north / grid.major], axis=-1).astype(np.float32)
 
 
-TEXTURE_VERSION = 1  # raise when a texture function changes its picture
+TEXTURE_VERSION = 1  # raise when a texture changes without this module's code changing
+
+
+@lru_cache(maxsize=1)
+def _source() -> str:
+    """A digest of the code that makes the textures (this module): a texture
+    cached by another version of it is made again."""
+    import inspect
+    import sys
+
+    try:
+        code = inspect.getsource(sys.modules[__name__])
+    except (OSError, TypeError):  # no source beside the package: TEXTURE_VERSION alone
+        return ""
+    return hashlib.sha1(code.encode()).hexdigest()[:12]
 
 
 @lru_cache(maxsize=8)
@@ -195,10 +283,12 @@ def cached_texture(kind: str, pal: Palette, grid: Grid | None = None) -> np.ndar
     make = {
         "ground": ground_texture,
         "sky": sky_texture,
-        "grid": lambda _pal: grid_texture(grid),
+        "grid": lambda pal: grid_texture(grid, fields=pal.fields),
     }[kind]
-    what = grid if kind == "grid" else pal
-    key = hashlib.sha1(f"{TEXTURE_VERSION}|{kind}|{what!r}".encode()).hexdigest()[:16]
+    what = pal
+    if kind == "grid":  # the palette's field colours only where the fill uses them
+        what = (grid, pal.fields) if grid.fill == "fields" else grid
+    key = hashlib.sha1(f"{TEXTURE_VERSION}|{_source()}|{kind}|{what!r}".encode()).hexdigest()[:16]
     path = cache_root() / "scene" / f"{kind}-{key}.npy"
     if path.exists():
         try:

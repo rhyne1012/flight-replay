@@ -19,6 +19,12 @@
   `size` (the labels at the aircraft larger or smaller) and
   `[overlay.designator] color = "scorer"` (the brackets in the scoring
   aircraft's colour).
+- Fills under the grid ground: `[environment.grid] fill` = `plain` (the
+  default, as before), `grass`, `mown`, `patch` or `fields` (fields of one
+  to four squares a side in the field colours, under the same lines), with
+  `contrast` for how far their colours spread. `[environment] fields` sets
+  the field colours in the scene file. Scene textures are cached under a
+  key of every setting they read and of the code that makes them.
 - `[overlay] speed_unit`: speed and closure rate in `m/s` (or `kt`,
   `km/h`) whatever `units` says; `auto`, the default, follows `units`. The
   small second value stays the other system's and is not repeated in the

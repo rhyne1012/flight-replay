@@ -168,6 +168,8 @@ palette = "clear"              # clear, bright, overcast, dusk ... (the HUD back
 ground = 0.0                   # ground level, m AMSL (default: the file's reference, 0)
 # haze_distance = 1500.0       # metres over which the ground fades into the haze (default: the palette's)
 # cloud_cover = 0.2            # share of the sky with clouds, 0 to 1 (default: the palette's)
+# fields = ["#96b278", "#a5be87"]   # field colours of the ground (default: the palette's)
+# ground_style = "grid"        # fields (default) | grid: metric lines ([environment.grid])
 
 [models.fighter]               # any number of named models
 file = "models/fighter.glb"    # omitted: the built-in placeholder (then `span` applies)
@@ -457,6 +459,31 @@ replaces the shots with one shot of that mode. The camera options
 are set in every shot whose mode has them; one that no shot has is an error.
 In a fleet scene with panels, both reach a panel's own `[[panel.shot]]`
 tables too.
+
+**Ground.** `ground_style = "fields"` (the default) is the HUD
+background's patchwork of fields in the palette's field colours;
+`"grid"` is a test-range surface with metric lines, spaced and coloured
+by `[environment.grid]`. What lies under the grid's lines is its `fill`
+(added on 2026-12-21; all kept as options): `plain` (the default, the
+surface in `color`), `grass` (`color` mottled), `mown` (mottled, the
+squares between minor lines alternately lighter and darker, as a mown
+lawn; `major` must hold an even number of them), `patch` (each square one
+of a few close tones of `color`) and `fields` (fields of one to four
+squares a side in the palette's field colours, mottled: irregular colours
+under a regular grid). Over a fill each line is the colour under it,
+darkened or lightened as `minor_color` or `major_color` is against
+`color`. `contrast` spreads the colours of `fields` and `patch` about their
+mean (1 as given, 0 one colour). `[environment] fields` gives the field
+colours in the scene file instead of the palette's; a light set such as
+`["#96b278", "#a5be87", "#bec496", "#92ac70", "#b0c696", "#acba84"]` keeps
+dark aircraft colours apart from the ground. `haze_distance` and
+`cloud_cover` set the haze and clouds over the palette's own. None of
+these change the palettes themselves, which the HUD's background shares.
+A tile of the grid is `major` metres square and repeats without a seam
+(the fields stop at its edge and the mottling repeats whole across it).
+Textures are kept in the cache under a key made of every setting they
+read and of the code that makes them, so a changed option or version is
+made again.
 
 **Shadows.** Each aircraft's meshes are drawn again, flattened onto the
 ground along the sun direction by a matrix applied after the aircraft's own,
@@ -985,7 +1012,7 @@ to = 9.0                       # scene seconds from the file's first sample
 
 [environment]
 ground_style = "grid"          # fields (default) or grid: a plain surface with metric lines
-# grid = { minor = 10, major = 50 }   # [environment.grid]: spacing, colours, widths
+# grid = { minor = 10, major = 50 }   # [environment.grid]: spacing, colours, widths, fill
 
 [models.plane]                 # one model shared by every flight
 file = "plane.glb"             # none: the built-in placeholder

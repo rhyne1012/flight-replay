@@ -492,3 +492,24 @@ def test_environment_sets_haze_and_clouds_over_the_palette():
                           ({"cloud_cover": 1.5}, "cloud_cover")):  # fmt: skip
         with pytest.raises(SceneError, match=expected):
             parse_scene({"environment": bad})
+
+
+def test_ground_fills_and_field_colours_in_the_scene_file():
+    env = parse_scene({"environment": {
+        "ground_style": "grid", "fields": ["#96b278", "#abc"],
+        "grid": {"minor": 20, "major": 400, "fill": "fields", "contrast": 0.6},
+    }}).environment  # fmt: skip
+    grid = env.grid.grid()
+    assert grid.fill == "fields" and grid.contrast == 0.6
+    assert env.colours().fields == ((0x96, 0xB2, 0x78), (0xAA, 0xBB, 0xCC))
+    assert env.palette_text() == "clear (2 field colours)"
+    assert parse_scene({}).environment.grid.grid().fill == "plain"
+    for bad, expected in (
+        ({"grid": {"fill": "mown", "minor": 10, "major": 30}}, "even number"),
+        ({"grid": {"fill": "moss"}}, "fill"),
+        ({"grid": {"contrast": -1}}, "contrast"),
+        ({"fields": []}, "one or more colours"),
+        ({"fields": ["grass"]}, "fields"),
+    ):
+        with pytest.raises(SceneError, match=expected):
+            parse_scene({"environment": bad})
