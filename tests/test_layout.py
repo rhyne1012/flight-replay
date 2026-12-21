@@ -216,6 +216,24 @@ def test_scene_direct_keeps_to_the_outside_view(tmp_path):
     assert out.exit_code != 0 and "outside view" in out.output
 
 
+def test_the_cockpit_huds_speed_tape_follows_speed_unit(tmp_path):
+    """[overlay] speed_unit: the speed tape of the HUD over the large cockpit
+    picture is in that unit, as the strip is; auto keeps the unit set's."""
+    pytest.importorskip("trimesh")
+
+    def tape_unit(overlay: str) -> str:
+        s = _scene(tmp_path, overlay + '\n[overlay.inset]\nshow = true\nmain = "cockpit"\n')
+        ov = s.overlay(None)
+        hud = ov.main_symbols._for(640, 360, 1 / 3)
+        (tape,) = [e for e in hud.elements if type(e).__name__ == "SpeedTape"]
+        return tape.opt.unit or hud.units["speed"]
+
+    assert tape_unit('\n[overlay]\nspeed_unit = "m/s"\n') == "m/s"
+    assert tape_unit('\n[overlay]\nunits = "metric"\nspeed_unit = "kt"\n') == "kt"
+    assert tape_unit("") == "kt"
+    assert tape_unit('\n[overlay]\nunits = "metric"\n') == "km/h"
+
+
 def test_the_trimmed_hud_reads_the_strip_values():
     """main_symbols = "hud": the onboard HUD's attitude, heading, speed and
     height, drawn from values the overlay hands it."""

@@ -16,6 +16,7 @@ Steps 1 to 3 need no GPU; ``Scene.load_models`` needs ``trimesh`` and
 
 from __future__ import annotations
 
+import dataclasses
 import difflib
 import re
 import tomllib
@@ -36,7 +37,7 @@ from pydantic import (
     model_validator,
 )
 
-from flight_replay.hud.background import PALETTES
+from flight_replay.hud.background import PALETTES, Palette
 from flight_replay.scene.camera import CAMERAS, CameraMode, Director, Orbit, Shot
 from flight_replay.scene.overlay.config import OverlayConfig
 
@@ -84,6 +85,14 @@ def _check_color(v: str | None) -> str | None:
     if v.lower() in SCENE_COLORS:
         return SCENE_COLORS[v.lower()]
     raise ValueError(f'colour must be "#rrggbb" or one of {", ".join(SCENE_COLORS)}, got {v!r}')
+
+
+def _rgb(code: str) -> tuple[int, int, int]:
+    """A checked colour ("#rrggbb" or "#rgb") as red, green, blue."""
+    h = code.lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
 
 
 def _id_text(v):
@@ -139,6 +148,25 @@ class GridConfig(_Table):
     major_color: str = "#7b8590"  # major lines
     minor_width: float = Field(0.15, gt=0)  # metres
     major_width: float = Field(0.4, gt=0)  # metres
+    fill: Literal["plain", "grass", "mown", "patch", "fields"] = Field(
+        "plain",
+        description=(
+            "under the lines: plain (color); grass (color mottled); mown (mottled, the squares "
+            "between minor lines alternately lighter and darker); patch (each square one of a "
+            "few close tones of color); fields (fields of 1 to 4 squares a side in the "
+            "palette's field colours, [environment] fields, mottled); over a fill each line "
+            "keeps its contrast against color"
+        ),
+    )
+    contrast: float = Field(
+        1.0,
+        ge=0,
+        le=3,
+        description=(
+            "fields and patch: how far the colours spread about their mean (1: as given, 0: one "
+            "colour, above 1: more different)"
+        ),
+    )
 
     @field_validator("color", "minor_color", "major_color")
     @classmethod
@@ -154,6 +182,11 @@ class GridConfig(_Table):
             )
         if self.major_width >= self.minor or self.minor_width >= self.minor:
             raise ValueError("line widths must be narrower than the minor spacing")
+        if self.fill == "mown" and round(k) % 2:
+            raise ValueError(
+                f'fill = "mown" needs an even number of minor squares to a major one '
+                f"(major / minor = {round(k)})"
+            )
         return self
 
     def grid(self):
@@ -177,6 +210,23 @@ class EnvironmentConfig(_Table):
         "a metric grid ([environment.grid])",
     )
     grid: GridConfig = Field(default_factory=GridConfig)  # [environment.grid]
+    haze_distance: float | None = Field(
+        None,
+        gt=0,
+        description="metres of slant range over which the ground fades 63 % of the way into the "
+        "haze (default: the palette's; clear 2500)",
+    )
+    cloud_cover: float | None = Field(
+        None,
+        ge=0,
+        le=1,
+        description="share of the sky with clouds, 0 to 1 (default: the palette's; clear 0.35)",
+    )
+    fields: list[str] | None = Field(
+        None,
+        description='field colours of the ground (ground_style = "fields", and the grid\'s fill '
+        '= "fields"), "#rrggbb" each (default: the palette\'s)',
+    )
 
     @field_validator("palette")
     @classmethod
@@ -184,6 +234,36 @@ class EnvironmentConfig(_Table):
         if v not in PALETTES:
             raise ValueError(f"unknown palette {v!r}; choose from {', '.join(PALETTES)}")
         return v
+
+    @field_validator("fields")
+    @classmethod
+    def _fields(cls, v):
+        if v is None:
+            return v
+        if not v:
+            raise ValueError('give one or more colours, e.g. ["#96b278", "#a5be87"]')
+        return [_check_color(c) for c in v]
+
+    def colours(self) -> Palette:
+        """The palette with what this table sets over it (the palette itself
+        when it sets nothing)."""
+        pal = PALETTES[self.palette]
+        over = {k: getattr(self, k) for k in ("haze_distance", "cloud_cover")}
+        over = {k: v for k, v in over.items() if v is not None}
+        if self.fields is not None:
+            over["fields"] = tuple(_rgb(c) for c in self.fields)
+        return dataclasses.replace(pal, **over) if over else pal
+
+    def palette_text(self) -> str:
+        """The palette's name, with what this table sets over it."""
+        over = []
+        if self.haze_distance is not None:
+            over.append(f"haze {self.haze_distance:g} m")
+        if self.cloud_cover is not None:
+            over.append(f"clouds {self.cloud_cover:g}")
+        if self.fields is not None:
+            over.append(f"{len(self.fields)} field colours")
+        return self.palette + (f" ({', '.join(over)})" if over else "")
 
 
 class ScoringConfig(_Table):
@@ -1045,7 +1125,7 @@ class Scene:
         env = self.config.environment
         layout = self.layout()
         renderer = SceneRenderer(
-            aircraft, self.origin, layout.picture_size(self.size), self.palette, self.director(),
+            aircraft, self.origin, layout.picture_size(self.size), env.colours(), self.director(),
             supersample=supersample,
             sun_azimuth=env.sun_azimuth, sun_elevation=env.sun_elevation,
             shadow_strength=env.shadow, shadow_softness=env.shadow_softness,
@@ -1161,7 +1241,7 @@ class Scene:
             f"motion    {self.config.output.interpolation} between samples ("
             + ", ".join(_rates(a.object.flight) for a in self.aircraft)
             + ")",
-            f"palette   {self.palette}",
+            f"palette   {self.config.environment.palette_text()}",
             "aircraft  (id, name, colour, model, trail; first position north/east/height, m)",
         ]
         for a in self.aircraft:

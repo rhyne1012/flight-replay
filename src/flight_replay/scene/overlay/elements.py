@@ -253,15 +253,22 @@ class TagLabel:
         score: bool = True,
         template: str | None = None,
         win: str = "word",
+        callsign: bool = True,
+        zero: str = "faint",
     ) -> None:
         """``template``: the widest AIM time of the flight as zeros (the time
         keeps counting after a win); default: as wide as the winning time.
         ``win``: "word" says WIN in the AIM value's size and colour of scoring,
-        the time small after it; "box" boxes the AIM time in white."""
+        the time small after it; "box" boxes the AIM time in white.
+        ``callsign``: False leaves the callsign out, a narrow tab of the
+        aircraft's colour only. ``zero``: "faint" shows AIM quiet at zero,
+        "hide" leaves it out (the tab alone) until the aircraft first scores."""
         self.look = look
         self.win_s = win_s
         self.score = score
         self.win = win
+        self.callsign = callsign
+        self.zero = zero
         lk = look
         self.tab = Face(lk.tab_font, lk.tab_cap)
         self.name = Face(lk.name_font, lk.name_cap)
@@ -281,10 +288,15 @@ class TagLabel:
 
     def tab_width(self, c: Content) -> float:
         lk = self.look
+        if not self.callsign:
+            return lk.bare_tab
         return max(self.tab.width(c.callsign) + 2 * lk.tab_pad, lk.tab_cap + 2 * lk.tab_pad - 4)
 
     def _aim(self, c: Content) -> bool:
-        return self.score and c.state is not None
+        if not self.score or c.state is None:
+            return False
+        s = c.state
+        return self.zero != "hide" or s.aim > 0 or s.scoring or s.won
 
     def spec(self, c: Content) -> LabelSpec:
         lk = self.look
@@ -310,7 +322,8 @@ class TagLabel:
         tab = self.tab.with_cap(lk.tab_cap * u)
         # the callsign sits on the AIM value's baseline, or in the middle of the tab alone
         bl = y0 + (lk.pad_top + lk.value_cap) * u if aim else (y0 + y1) / 2 + tab.cap / 2
-        pen.write(tx + tw / 2, bl, c.callsign, tab, WHITE, "center", outline=0.0)
+        if self.callsign:
+            pen.write(tx + tw / 2, bl, c.callsign, tab, WHITE, "center", outline=0.0)
         if not aim:
             return
         s = c.state
@@ -637,18 +650,19 @@ def draw_line_of_sight(pen: Pen, u: float, seg, readout_box: Rect | None, look: 
 
 
 def draw_designator(pen: Pen, u: float, center, radius_px: float, pad: float,
-                    style: str = "brackets", locked: float = 1.0) -> None:  # fmt: skip
+                    style: str = "brackets", locked: float = 1.0,
+                    color: RGBA = WHITE) -> None:  # fmt: skip
     """The mark round the aircraft being scored on: four rounded corner
-    brackets, or a plain square. ``locked`` (0 to 1) is how far it has closed
-    in since the zone took the aircraft: it comes in from further out and
-    fades in, easing to a stop."""
+    brackets, or a plain square, in ``color``. ``locked`` (0 to 1) is how far
+    it has closed in since the zone took the aircraft: it comes in from
+    further out and fades in, easing to a stop."""
     ease = 1.0 - (1.0 - min(max(locked, 0.0), 1.0)) ** 3
     half = (radius_px + pad * u) * (1.0 + DESIGNATOR_REACH * (1.0 - ease))
     x, y = center
     width, outline = DESIGNATOR_LINE * u, DESIGNATOR_OUTLINE * u
     with pen.opacity(ease):
         if style == "square":
-            pen.rect((x - half, y - half, x + half, y + half), WHITE, width, outline=outline)
+            pen.rect((x - half, y - half, x + half, y + half), color, width, outline=outline)
         else:
             arm = half * DESIGNATOR_ARM
             r = min(DESIGNATOR_RADIUS * u, arm * 0.5)
@@ -660,7 +674,7 @@ def draw_designator(pen: Pen, u: float, center, radius_px: float, pad: float,
                     path.lineTo(cx, cy - sy * r)
                     path.quadTo(cx, cy, cx - sx * r, cy)
                     path.lineTo(cx - sx * arm, cy)
-            pen.path(path, WHITE, width, outline=outline)
+            pen.path(path, color, width, outline=outline)
         pen.flush()
 
 

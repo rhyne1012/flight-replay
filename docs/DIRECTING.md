@@ -83,6 +83,7 @@ number themselves.
 | `top` | the geometry of a turning fight, who is inside whose turn | height differences vanish; aircraft are small; a blend into or out of it turns the view a lot |
 | `orbit` | showing one aircraft's attitude, a slow reveal (`turn_rate`) | the other aircraft; the bearing is fixed to north, not to the aircraft |
 | `fixed` | a spectator on the ground, a fly-by | most of a fight: it is far away |
+| `world` | an overview of the whole fight that does not move (framed on the tracks with `range` left out), the same view beside another clip | anything close: the aircraft stay small; nothing follows them |
 
 Options worth knowing:
 

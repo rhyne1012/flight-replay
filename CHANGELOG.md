@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Camera mode `world`: a camera fixed in the world, looking at a point
+  (`east`, `north`, `height`) from a `bearing`, `elevation` and `range`,
+  never moving. A coordinate left out is the middle of the chosen
+  aircraft's tracks; with `range` left out, the distance is the nearest
+  that keeps their tracks over `span` (default: all their data) in frame
+  less `margin`, clear of the overlay's pictures; where that is under the
+  ground it stands on the ground further out, as `fit` does.
+- `[environment] haze_distance` and `cloud_cover` set the haze and the
+  clouds over the palette's own (the default); the shared palettes, which
+  the HUD's background also uses, are not changed.
+- Label and mark options, each off by default: `[overlay.label] callsign =
+  false` (a tag of the aircraft's colour and its AIM time, without the
+  callsign), `aim_zero = "hide"` (no AIM time while it is zero),
+  `size` (the labels at the aircraft larger or smaller) and
+  `[overlay.designator] color = "scorer"` (the brackets in the scoring
+  aircraft's colour).
+- Fills under the grid ground: `[environment.grid] fill` = `plain` (the
+  default, as before), `grass`, `mown`, `patch` or `fields` (fields of one
+  to four squares a side in the field colours, under the same lines), with
+  `contrast` for how far their colours spread. `[environment] fields` sets
+  the field colours in the scene file. Scene textures are cached under a
+  key of every setting they read and of the code that makes them.
+- `[overlay] speed_unit`: speed and closure rate in `m/s` (or `kt`,
+  `km/h`) whatever `units` says, the speed tape of the HUD over a large
+  cockpit picture too; `auto`, the default, follows `units`. The
+  small second value stays the other system's and is not repeated in the
+  same unit.
+
 ## 0.9.1
 
 ### Changed

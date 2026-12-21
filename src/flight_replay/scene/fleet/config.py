@@ -694,7 +694,7 @@ class FleetScene:
             f"{self.start:.2f} to {self.end:.2f} s -> {self.frames} frames, "
             f"{self.frames / self.fps:.1f} s of video",
             "motion    linear between samples (fleets)",
-            f"ground    {c.environment.ground_style}, palette {c.environment.palette}",
+            f"ground    {c.environment.ground_style}, palette {c.environment.palette_text()}",
         ]
         models = []
         for p in self.panels:

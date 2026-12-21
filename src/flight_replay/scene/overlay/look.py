@@ -19,6 +19,7 @@ Each element's ``style`` option picks one of these by name.
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 
 from flight_replay.hud.draw import Glass, Shadow
@@ -126,9 +127,26 @@ class TagLook:
     quiet: RGBA = (255, 255, 255, 75)  # AIM at zero: there, but quiet
     leader: float = 2.2
     leader_outline: float = 1.6
+    bare_tab: float = 18.0  # width of a tab without the callsign ([overlay.label] callsign)
 
 
 TAG = TagLook()
+
+
+def scaled_look(look, k: float):
+    """``look`` (a dataclass of sizes and colours) with every size times ``k``:
+    the float fields and the tick; colours, fonts, glass and the leader
+    lengths a style tries stay as they are."""
+    if k == 1.0:
+        return look
+    over = {}
+    for f in dataclasses.fields(look):
+        v = getattr(look, f.name)
+        if isinstance(v, float):
+            over[f.name] = v * k
+        elif f.name == "tick" and v is not None:
+            over[f.name] = tuple(x * k for x in v)
+    return dataclasses.replace(look, **over)
 
 
 @dataclass(frozen=True)
