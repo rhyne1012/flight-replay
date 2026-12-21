@@ -1075,6 +1075,33 @@ def test_strip_values_in_both_systems():
     assert metres.units.range[1] == "M"
 
 
+def test_speed_in_metres_per_second():
+    """speed_unit = "m/s": speed and closure in M/S in the strip, on the line
+    and in blocks; under metric units the small value stays kt, and under
+    aviation units (whose second system is metric) it is not shown twice."""
+    assert units("metric", "m", "m/s").speed == (1.0, "M/S")
+    assert units("aviation", "ft", "km/h").speed[1] == "KM/H"
+    assert units("aviation", "ft").height[1] == "FT"
+    cfg = OverlayConfig.model_validate({"units": "metric", "speed_unit": "m/s"})
+    ms = duel_scene(cfg)[1]
+    kmh = duel_scene(OverlayConfig.model_validate({"units": "metric"}))[1]
+    assert ms.units.speed[1] == "M/S" and ms.units.height[1] == "M"
+    assert ms.second.u.speed[1] == "kt" and "speed" in ms.strip.seconds
+    assert ms.strip.centre["speed_unit"] == "M/S"
+    assert ms.strip.centre["closure_second"][0] == "kt"
+    for t in (2.0, 5.0, 8.0):
+        v_ms = float(ms.readouts.field("speed", 0, t))
+        v_kmh = float(kmh.readouts.field("speed", 0, t))
+        assert abs(v_ms * 3.6 - v_kmh) <= 4.0
+    aviation = duel_scene(OverlayConfig.model_validate({"speed_unit": "m/s"}))[1]
+    assert aviation.units.speed[1] == "M/S" and aviation.units.height[1] == "FT"
+    assert "speed" not in aviation.strip.seconds  # not m/s under m/s
+    assert "height" in aviation.strip.seconds  # m under ft as before
+    assert aviation.strip.centre["closure_second"] is None
+    with pytest.raises(ValueError):
+        OverlayConfig.model_validate({"speed_unit": "mph"})
+
+
 def test_strip_leaves_out_what_does_not_fit():
     """A narrow frame: the strip's middle goes first (range and closure go
     back on the line), then the whole strip (and the tags give way to

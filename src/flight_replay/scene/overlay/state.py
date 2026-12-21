@@ -68,11 +68,19 @@ class Units:
     range_step: float
 
 
-def units(system: str, range_unit: str) -> Units:
+SPEEDS = {"kt": (KT_MS, "KT"), "km/h": (KMH_MS, "KM/H"), "m/s": (1.0, "M/S")}
+
+
+def units(system: str, range_unit: str, speed_unit: str = "auto") -> Units:
+    """The first unit set: ``system`` (aviation or metric) for height, the
+    range in ``range_unit`` and speed and closure in ``speed_unit`` (auto:
+    the system's, kt or km/h)."""
     if system == "metric":
-        speed, height, s_step, h_step = (KMH_MS, "KM/H"), (1.0, "M"), 1.0, 1.0
+        speed, height, s_step, h_step = SPEEDS["km/h"], (1.0, "M"), 1.0, 1.0
     else:
-        speed, height, s_step, h_step = (KT_MS, "KT"), (FT_M, "FT"), 1.0, 5.0
+        speed, height, s_step, h_step = SPEEDS["kt"], (FT_M, "FT"), 1.0, 5.0
+    if speed_unit != "auto":
+        speed = SPEEDS[speed_unit]
     rng, r_step = ((FT_M, "FT"), 5.0) if range_unit == "ft" else ((1.0, "M"), 1.0)
     return Units(speed, height, rng, s_step, h_step, r_step)
 

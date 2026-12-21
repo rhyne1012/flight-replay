@@ -206,7 +206,7 @@ class Overlay:
         range_unit = config.range_unit
         if range_unit == "auto":
             range_unit = "m" if config.units == "metric" else "ft"
-        self.units = units(config.units, range_unit)
+        self.units = units(config.units, range_unit, config.speed_unit)
         self.readouts = Readouts(self.measures, self.units, config.digit_rate, self.tempo)
         self.strip, self.second = self._strip()
         self.insets = None  # the cockpit pictures over the strip's panels ([overlay.inset])

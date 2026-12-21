@@ -512,6 +512,14 @@ class OverlayConfig(_Opts):
             "fighter's HUD keeps one system"
         ),
     )
+    speed_unit: Literal["auto", "kt", "km/h", "m/s"] = Field(
+        "auto",
+        description=(
+            "unit of speed and closure rate: auto follows units (kt with aviation, km/h with "
+            "metric); the small second value under it stays the other system's, and is left out "
+            "where it would be the same unit (m/s under m/s)"
+        ),
+    )
     pair: list[str] | None = Field(
         None,
         description="deprecated: [scoring] pair, the ACMI ids of the duel's two aircraft",

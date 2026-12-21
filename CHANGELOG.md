@@ -19,6 +19,10 @@
   `size` (the labels at the aircraft larger or smaller) and
   `[overlay.designator] color = "scorer"` (the brackets in the scoring
   aircraft's colour).
+- `[overlay] speed_unit`: speed and closure rate in `m/s` (or `kt`,
+  `km/h`) whatever `units` says; `auto`, the default, follows `units`. The
+  small second value stays the other system's and is not repeated in the
+  same unit.
 
 ## 0.9.1
 

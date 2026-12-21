@@ -491,6 +491,7 @@ sizes are pixels of a frame 1080 lines high and scale with the frame.
 [overlay]
 units = "aviation"             # aviation: KT, FT; metric: KM/H, M
 range_unit = "auto"            # range: auto (ft with aviation, m with metric) | m | ft
+speed_unit = "auto"            # speed and closure: auto (kt with aviation, km/h with metric) | kt | km/h | m/s
 digit_rate = 4.0               # digits change at most this often a second
 plate = "clear"                # plates: clear (light frosted, chosen) | glass (darker, 0.6.1-0.9) | flat (0.6)
 
@@ -703,7 +704,9 @@ range and closure in the middle, laid out the same way. Every value is in
 one system, as a fighter's HUD keeps one (kt and ft by default;
 `range_unit = "auto"` follows `units`), with its value in the other system
 small under it (`[overlay.strip] second`: m/s and m under aviation units,
-kt and ft under metric, or none; a unit the same in both is shown once),
+kt and ft under metric, or none; a unit the same in both is shown once:
+with `speed_unit = "m/s"` under aviation units the speeds have no second
+value, under metric units they keep kt),
 worked out from the measurement, not from the rounded first value. Each
 value is set like a small table: it and its second value end on one line,
 digits under digits, and their units start on one line after it. Each tab
