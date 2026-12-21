@@ -515,6 +515,9 @@ speed = "auto"                 # auto: airspeed when the file has it, else groun
 role = "pilot"                 # after the callsign: pilot | name (the file's Name) | none
 score = true                   # AIM: own time on target, rule to the winning time
 win = "word"                   # tag on a win: word (WIN in green, the time small) | box (as in 0.6)
+callsign = true                # tag: the callsign in the tab; false: a narrow tab of the colour only
+aim_zero = "faint"             # tag: AIM at zero faint | hide (the tab alone until it first scores)
+size = 1.0                     # the labels at the aircraft, times the style's own size
 hit = true                     # block and outline: HIT, time against this aircraft
 leaders = [70, 110, 150]       # leader lengths placement may use (default: the style's own)
 offscreen = "edge"             # aircraft outside the frame: label at the edge | hide
@@ -545,6 +548,7 @@ readout = "auto"               # auto: on the line unless the strip shows them |
 [overlay.designator]
 show = true                    # mark round the aircraft being scored on
 style = "brackets"             # brackets (four rounded corners) | square (as in 0.6)
+color = "white"                # white | scorer (the colour of the aircraft that scores)
 lock = 0.25                    # video s the brackets take to close in when the zone takes it
 
 [overlay.trail]
@@ -713,6 +717,18 @@ strip (and the labels are blocks). `[overlay.label] style = "block"` with
 in the blocks; `bar = "state"` as well colours their bars as in 0.5 (the
 callsign is larger and the leader firmer since). Without a duel of exactly
 two aircraft there is no strip, and labels are blocks.
+
+**Tag and mark options.** Added on 2026-12-21, each off by default. Where
+the strip names the aircraft, `[overlay.label] callsign = false` leaves the
+callsign out of the tag: a narrow tab of the aircraft's colour beside its
+AIM time (alone, without a duel, the tab is a small square of the colour).
+`aim_zero = "hide"` leaves the AIM time out while it is zero and the
+aircraft is not scoring, so a tag is the tab alone until its aircraft first
+scores (`faint`, the default, shows it quiet). `size` scales the labels at
+the aircraft in every style (text, plates, tabs, rules and leader lines;
+the leader lengths stay those of `leaders`). `[overlay.designator] color =
+"scorer"` draws the mark round the aircraft being scored on in the colour
+of the aircraft that scores, with its dark outline, instead of white.
 
 **Data block.** Callsign and role; speed and height, load factor and
 off-nose angle ("ATA": antenna train angle, 0 = dead ahead); then a state

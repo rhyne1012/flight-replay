@@ -1234,6 +1234,103 @@ def test_designator_brackets_close_in_when_the_zone_takes_the_aircraft():
     assert ov._locked(0, 0.0, 0.0) == 1.0
 
 
+def test_tag_without_the_callsign_is_a_narrow_tab_and_the_aim_time():
+    """[overlay.label] callsign = false: the tab keeps the aircraft's colour
+    but no text and is narrow; the AIM time is drawn as before."""
+    import skia
+
+    from flight_replay.hud.draw import Pen
+    from flight_replay.scene.overlay.elements import Content, TagLabel
+    from flight_replay.scene.overlay.look import TAG
+
+    flat = dataclasses.replace(TAG, glass=None)
+    c = Content("LONGNAME", "", BLUE, {}, craft_state(True, False, False, False, 0.5, 0.0))
+    named, bare = TagLabel(flat, 1.0), TagLabel(flat, 1.0, callsign=False)
+    assert bare.tab_width(c) == TAG.bare_tab < named.tab_width(c)
+    assert bare.spec(c).width == named.spec(c).width - named.tab_width(c) + TAG.bare_tab
+    assert bare.spec(c).height == named.spec(c).height
+    ov = duel_scene()[1]
+
+    def tab_whites(lab):
+        spec = lab.spec(c)
+        frame = np.zeros((300, 600, 4), np.uint8)
+        pen = Pen(skia.Surface(frame).getCanvas(), ov.style)
+        lab.draw(pen, 1.0, (100, 100, 100 + spec.width, 100 + spec.height), True,
+                 (60, 150), (100, 150), c)  # fmt: skip
+        pen.flush()
+        tab = frame[100 : int(100 + spec.height), 100 : int(100 + lab.tab_width(c)), :3]
+        return int((tab.astype(int).min(axis=-1) > 200).sum()), frame
+
+    assert tab_whites(named)[0] > 50  # the callsign's letters
+    whites, frame = tab_whites(bare)
+    assert whites == 0
+    assert tuple(int(v) for v in frame[104, 104, :3]) == BLUE[:3]
+    # the scene file's key reaches the tag
+    cfg = OverlayConfig.model_validate({"label": {"style": "tag", "callsign": False}})
+    assert duel_scene(cfg)[1].label.callsign is False
+
+
+def test_tag_hides_its_aim_at_zero_when_asked():
+    """aim_zero = "hide": at zero the tag is the tab alone; once the aircraft
+    scores (or has scored) the AIM time shows as with "faint"."""
+    from flight_replay.scene.overlay.elements import Content, TagLabel
+    from flight_replay.scene.overlay.look import TAG
+
+    faint, hide = TagLabel(TAG, 1.0), TagLabel(TAG, 1.0, zero="hide")
+    zero = Content("A", "", BLUE, {}, craft_state(False, False, True, False, 0.0, 0.4))
+    first = Content("A", "", BLUE, {}, craft_state(True, False, False, False, 0.0, 0.0))
+    later = Content("A", "", BLUE, {}, craft_state(False, False, False, False, 0.3, 0.0))
+    alone = Content("A", "", BLUE, {}, None)
+    assert hide.spec(zero) == faint.spec(alone)  # the tab alone
+    assert faint.spec(zero).width > hide.spec(zero).width
+    for c in (first, later):
+        assert hide.spec(c) == faint.spec(c)
+
+
+def test_label_size_scales_every_style():
+    """[overlay.label] size: the labels' text, plates and tabs scale with it;
+    the default 1 leaves the looks as they are."""
+    from flight_replay.scene.overlay.look import BLOCK, CHIP, TAG, scaled_look
+
+    assert scaled_look(TAG, 1.0) is TAG
+    big = scaled_look(BLOCK, 1.5)
+    assert big.value_cap == 1.5 * BLOCK.value_cap and big.pad_x == 1.5 * BLOCK.pad_x
+    assert big.value_font == BLOCK.value_font and big.plate == BLOCK.plate
+    assert scaled_look(CHIP, 2.0).lengths == CHIP.lengths  # leader lengths stay
+    for style in ("tag", "block", "outline", "chip"):
+        sizes = []
+        for k in (1.0, 1.5):
+            cfg = OverlayConfig.model_validate({"label": {"style": style, "size": k}})
+            ov = duel_scene(cfg)[1]
+            spec = ov.label.spec(ov._label_content(0, 1.0))
+            sizes.append((spec.width, spec.height))
+        assert sizes[1][0] > 1.3 * sizes[0][0] and sizes[1][1] > 1.3 * sizes[0][1], style
+    with pytest.raises(ValueError):
+        OverlayConfig.model_validate({"label": {"size": 0}})
+
+
+def test_designator_in_the_scorers_colour():
+    """[overlay.designator] color = "scorer" draws the brackets in the colour
+    of the aircraft that scores; the default stays white."""
+    import skia
+
+    from flight_replay.hud.draw import Pen
+    from flight_replay.scene.overlay.elements import draw_designator
+
+    ov = duel_scene()[1]
+    frame = np.zeros((400, 400, 4), np.uint8)
+    pen = Pen(skia.Surface(frame).getCanvas(), ov.style)
+    draw_designator(pen, 1.0, (200, 200), 40.0, 14.0, "brackets", 1.0, BLUE)
+    pen.flush()
+    rgb = frame[..., :3].astype(int)
+    assert (rgb[..., 2] > rgb[..., 0] + 60).sum() > 100  # blue lines
+    assert (rgb.min(axis=-1) > 200).sum() == 0  # nothing white
+    assert ov._mark_color(0) == (255, 255, 255, 255)
+    cfg = OverlayConfig.model_validate({"designator": {"color": "scorer"}})
+    ov = duel_scene(cfg)[1]
+    assert ov._mark_color(0) == BLUE and ov._mark_color(1)[:3] == (0xD5, 0x5E, 0x00)
+
+
 def test_insets_sit_over_the_panels_and_labels_keep_off_them():
     """[overlay.inset]: a 16:9 picture as wide as each panel, just above it;
     the labels keep off them; one side only with aircraft = "first"; none

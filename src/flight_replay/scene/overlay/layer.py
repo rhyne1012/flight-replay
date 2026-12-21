@@ -65,6 +65,7 @@ from flight_replay.scene.overlay.look import (
     STRIP,
     TAG,
     clock_look,
+    scaled_look,
     title_look,
 )
 from flight_replay.scene.overlay.measure import Craft, Measures
@@ -95,7 +96,7 @@ from flight_replay.scene.overlay.placement import (
     smooth_runs,
     unit_vector,
 )
-from flight_replay.scene.overlay.state import Readouts, second_units, shooters, units
+from flight_replay.scene.overlay.state import WHITE, Readouts, second_units, shooters, units
 from flight_replay.scene.overlay.tempo import TempoCue
 from flight_replay.scene.scoring import ScoringTimeline, resolve_pair
 from flight_replay.scene.screen import OnScreen, Projector
@@ -119,7 +120,7 @@ class Prepared:
     labels: dict  # aircraft -> (box, leader start, leader end, bar on the left)
     rbox: tuple | None  # the readout's box
     seg: tuple | None  # the line of sight
-    targets: list  # (OnScreen, how far its designator has closed in, 0 to 1) per aircraft marked
+    targets: list  # (OnScreen, how far its designator has closed in (0 to 1), colour) per mark
     readout: tuple[str, str] | None  # range and closure text
     contents: dict  # aircraft -> Content of its label
     trails: list  # Overlay._trail_marks
@@ -244,11 +245,13 @@ class Overlay:
         if style == "auto":
             style = "tag" if self.strip is not None else "block"
         if style == "tag":
-            self.label = TagLabel(self._plate(TAG), self.measures.rule.win_s, lab.score,
-                                  self.readouts.aim_template(), lab.win)  # fmt: skip
+            self.label = TagLabel(scaled_look(self._plate(TAG), lab.size),
+                                  self.measures.rule.win_s, lab.score,
+                                  self.readouts.aim_template(), lab.win, lab.callsign,
+                                  lab.aim_zero)  # fmt: skip
             self.lengths = tuple(lab.leaders or BLOCK_LEADERS)
         elif style == "chip":
-            self.label = ChipLabel(CHIP)
+            self.label = ChipLabel(scaled_look(CHIP, lab.size))
             self.lengths = CHIP.lengths if lab.leaders is None else tuple(lab.leaders)
         else:
             ro = self.readouts
@@ -256,9 +259,9 @@ class Overlay:
             if self.pair is None:
                 fields = [f for f in fields if f != "off_angle"]
             self.label = BlockLabel(
-                self._plate(BLOCK_LOOKS[style]), fields, {f: ro.unit(f) for f in fields},
-                {f: ro.template(f) for f in fields}, lab.score, lab.hit, self.measures.rule.win_s,
-                lab.bar,
+                scaled_look(self._plate(BLOCK_LOOKS[style]), lab.size), fields,
+                {f: ro.unit(f) for f in fields}, {f: ro.template(f) for f in fields}, lab.score,
+                lab.hit, self.measures.rule.win_s, lab.bar,
             )  # fmt: skip
             self.lengths = tuple(lab.leaders or BLOCK_LEADERS)
         los = config.line_of_sight
@@ -338,6 +341,12 @@ class Overlay:
         return dataclasses.replace(
             look, glass=CLEAR_GLASS if self.config.plate == "clear" else None
         )
+
+    def _mark_color(self, i: int) -> tuple[int, int, int, int]:
+        """The designator's colour when aircraft ``i`` scores ([overlay.designator] color)."""
+        if self.config.designator.color == "scorer":
+            return rgba(self.members[i].color)
+        return WHITE
 
     def _locked(self, i: int, t: float, p: float) -> float:
         """How far aircraft ``i``'s designator has closed in at pace ``p``:
@@ -929,7 +938,7 @@ class Overlay:
             for i in shooters(states):
                 target = self.measures.opponent(i)
                 if target is not None and on_px[target].visible:
-                    targets.append((on_px[target], self._locked(i, t, p)))
+                    targets.append((on_px[target], self._locked(i, t, p), self._mark_color(i)))
         readout = None
         if rbox is not None:
             readout = (self.readouts.range_text(p), self.readouts.closure_text(p))
@@ -988,9 +997,9 @@ class Overlay:
                         draw_line_of_sight(pen, u, p.seg, None, self.readout.look)
                         pen.flush()
                     canvas.restore()
-        for target, locked in p.targets:
+        for target, locked, color in p.targets:
             draw_designator(pen, u, target.xy, target.radius, cfg.designator.pad,
-                            cfg.designator.style, locked)  # fmt: skip
+                            cfg.designator.style, locked, color)  # fmt: skip
         pen.flush()
         if p.rbox is not None and alphas.get("readout", 1.0) > 0:
             with pen.opacity(alphas.get("readout", 1.0)):

@@ -156,6 +156,29 @@ class LabelOptions(_Opts):
             "on the AIM row; amber HIT value while it grows"
         ),
     )
+    callsign: bool = Field(
+        True,
+        description=(
+            "tag: the callsign in the tab; false leaves it out, a narrow tab of the aircraft's "
+            "colour beside the AIM time only (for when the strip names the aircraft)"
+        ),
+    )
+    aim_zero: Literal["faint", "hide"] = Field(
+        "faint",
+        description=(
+            "a tag's AIM while it is zero: faint shows it quiet; hide leaves it out, the tab "
+            "alone, until the aircraft first scores"
+        ),
+    )
+    size: float = Field(
+        1.0,
+        gt=0,
+        le=4,
+        description=(
+            "size of the labels at the aircraft (every style), times the style's own: text, "
+            "plates, tabs and lines; the leader lengths stay as leaders says"
+        ),
+    )
     win: Literal["word", "box"] = Field(
         "word",
         description=(
@@ -234,6 +257,13 @@ class DesignatorOptions(_Opts):
         description=(
             "brackets: four rounded corners, the aircraft clear between them; square: a plain "
             "square, as in 0.6"
+        ),
+    )
+    color: Literal["white", "scorer"] = Field(
+        "white",
+        description=(
+            "colour of the mark: white, or scorer, the colour of the aircraft that scores (the "
+            "mark's dark outline keeps it readable)"
         ),
     )
     lock: float = Field(

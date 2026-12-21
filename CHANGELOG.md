@@ -13,6 +13,12 @@
 - `[environment] haze_distance` and `cloud_cover` set the haze and the
   clouds over the palette's own (the default); the shared palettes, which
   the HUD's background also uses, are not changed.
+- Label and mark options, each off by default: `[overlay.label] callsign =
+  false` (a tag of the aircraft's colour and its AIM time, without the
+  callsign), `aim_zero = "hide"` (no AIM time while it is zero),
+  `size` (the labels at the aircraft larger or smaller) and
+  `[overlay.designator] color = "scorer"` (the brackets in the scoring
+  aircraft's colour).
 
 ## 0.9.1
 
