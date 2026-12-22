@@ -57,9 +57,28 @@ def cockpit_view(position: np.ndarray, rotation: np.ndarray, hfov_deg: float,
     return View(position, position + LOOK_AHEAD_M * forward, up, vertical_fov(hfov_deg, aspect))
 
 
-class CockpitPass:
-    """Renders cockpit pictures of ``size`` (width, height) from a
-    ``SceneRenderer``'s scene, with a renderer and camera of its own."""
+def seen_from(eye: np.ndarray, looking: np.ndarray, hfov_deg: float, aspect: float,
+              others) -> tuple[tuple[int, float, float, float], ...]:  # fmt: skip
+    """Where a camera at ``eye`` (NED) with camera-to-NED rotation
+    ``looking`` (forward, right, down) and horizontal field of view
+    ``hfov_deg`` sees each of ``others`` ((index, NED position, radius in
+    metres)): ``CockpitPicture.seen``, for those ahead of the camera."""
+    out = []
+    tan_h = math.tan(math.radians(hfov_deg) / 2)
+    for j, where, radius in others:
+        ahead_m, right_m, down_m = looking.T @ (np.asarray(where, dtype=np.float64) - eye)
+        if not np.isfinite(ahead_m) or ahead_m <= 0.0:
+            continue
+        x = 0.5 + right_m / ahead_m / (2 * tan_h)
+        y = 0.5 + down_m / ahead_m / (2 * tan_h) * aspect
+        out.append((j, float(x), float(y), float(radius / ahead_m / (2 * tan_h))))
+    return tuple(out)
+
+
+class ViewPass:
+    """Renders pictures of ``size`` (width, height) of a ``SceneRenderer``'s
+    scene from any ``View``, with a renderer and camera of its own: the
+    cockpit pictures, and the outside view when it is the small picture."""
 
     def __init__(self, scene_renderer, size: tuple[int, int], supersample: float = 2.0) -> None:
         import pygfx as gfx
@@ -76,13 +95,39 @@ class CockpitPass:
         w, h = self.size
         self.camera = gfx.PerspectiveCamera(50, w / h, depth_range=(NEAR_M, 200_000.0))
 
+    def picture(self, view: View, hidden=()) -> np.ndarray:
+        """The scene as last placed by the main frame, seen from ``view``,
+        with the objects ``hidden`` left out: (H, W, 4) uint8 RGBA. Their
+        visibility and the environment's place are restored after."""
+        from flight_replay.scene.frames import ned_to_world
+        from flight_replay.scene.renderer import point_camera
+
+        r = self.owner
+        w, h = self.size
+        main_eye = np.asarray(r.camera.local.position, dtype=np.float64)
+        point_camera(self.camera, view, w / h)
+        r.environment.place(ned_to_world(view.eye))
+        hidden = [o for o in hidden if o is not None]
+        shown = [o.visible for o in hidden]
+        try:
+            for o in hidden:
+                o.visible = False
+            self._renderer.render(r.scene, self.camera)
+            self._target.request()
+            return self._target.read(None).copy()
+        finally:
+            for o, v in zip(hidden, shown, strict=True):
+                o.visible = v
+            r.environment.place(main_eye)
+
+
+class CockpitPass(ViewPass):
+    """Cockpit pictures of ``size`` from a ``SceneRenderer``'s scene."""
+
     def render(self, i: int, t: float, hfov_deg: float, cone: bool = True) -> CockpitPicture | None:
         """Aircraft ``i``'s cockpit picture at flight time ``t`` (the scene
         already placed for that time by the main frame), or None where the
         aircraft has no position. Without ``cone`` its own cone is hidden too."""
-        from flight_replay.scene.frames import ned_to_world
-        from flight_replay.scene.renderer import point_camera
-
         r = self.owner
         ac = r.aircraft[i]
         ned, rot = ac.poses(np.array([t]), r.origin)
@@ -95,26 +140,12 @@ class CockpitPass:
         if mount is not None and mount.fov is not None:
             hfov_deg = mount.fov
         view = cockpit_view(eye, looking, hfov_deg, w / h)
-        main_eye = np.asarray(r.camera.local.position, dtype=np.float64)
-        point_camera(self.camera, view, w / h)
-        r.environment.place(ned_to_world(view.eye))
         hidden = []
         if mount is None or not mount.own_model:
-            shadows = (ac._shadow, *(shadow for _, shadow, _ in ac._moving))
-            hidden = [o for o in (ac._mesh, *shadows) if o is not None]
+            hidden = [ac._mesh, ac._shadow, *(shadow for _, shadow, _ in ac._moving)]
         if not cone and i < len(r.cones):
             hidden.append(r.cones[i].group)
-        shown = [o.visible for o in hidden]
-        try:
-            for o in hidden:
-                o.visible = False
-            self._renderer.render(r.scene, self.camera)
-            self._target.request()
-            image = self._target.read(None).copy()
-        finally:
-            for o, v in zip(hidden, shown, strict=True):
-                o.visible = v
-            r.environment.place(main_eye)
+        image = self.picture(view, hidden)
         dt = VELOCITY_DT_S
         ahead, _ = ac.poses(np.array([t + dt]), r.origin)
         behind, _ = ac.poses(np.array([t - dt]), r.origin)
@@ -122,18 +153,7 @@ class CockpitPass:
         if not np.isfinite(velocity).all():
             velocity = np.zeros(3)
         symbols = "hud" if mount is None else mount.symbols
-        seen = []
-        tan_h = math.tan(math.radians(hfov_deg) / 2)
-        for j, other in enumerate(r.aircraft):
-            if j == i:
-                continue
-            where, _ = other.poses(np.array([t]), r.origin)
-            ahead_m, right_m, down_m = looking.T @ (where[0] - eye)
-            if not np.isfinite(ahead_m) or ahead_m <= 0.0:
-                continue
-            x = 0.5 + right_m / ahead_m / (2 * tan_h)
-            y = 0.5 + down_m / ahead_m / (2 * tan_h) * (w / h)
-            seen.append(
-                (j, float(x), float(y), other.model.radius * other.scale / ahead_m / (2 * tan_h))
-            )
-        return CockpitPicture(image, np.array(looking), velocity, symbols, hfov_deg, tuple(seen))
+        others = [(j, other.poses(np.array([t]), r.origin)[0][0], other.model.radius * other.scale)
+                  for j, other in enumerate(r.aircraft) if j != i]  # fmt: skip
+        seen = seen_from(eye, looking, hfov_deg, w / h, others)
+        return CockpitPicture(image, np.array(looking), velocity, symbols, hfov_deg, seen)

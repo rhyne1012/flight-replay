@@ -72,7 +72,10 @@ def cockpit_pictures(renderer: SceneRenderer, overlay: Overlay, pace: float) -> 
         return None
     ins = overlay.config.inset
     size = insets.size(overlay.u)
-    return {i: renderer.cockpit(i, pace, size, ins.fov, ins.cone) for i in insets.aircraft}
+    layout = overlay.layout
+    return {i: renderer.outside(pace, size) if layout.cockpit_at(pace) and i == layout.whose
+            else renderer.cockpit(i, pace, size, ins.fov, ins.cone)
+            for i in insets.aircraft}  # fmt: skip
 
 
 class FrameWriter:
@@ -149,7 +152,7 @@ def render_clip(
     if times is None:
         times = frame_times(start, end, fps, speed)
     n = len(times)
-    w, h = renderer.size
+    w, h = getattr(renderer, "frame_size", renderer.size)  # a split frame is wider than its 3D
     t0 = time.perf_counter()
     if overlay is not None:
         overlay.plan()

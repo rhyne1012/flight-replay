@@ -3,10 +3,11 @@
 For the AI agent that chooses the cameras of a 3D scene clip
 ([SCENE.md](SCENE.md)). Read it every time you direct a clip.
 
-There is no formula and no automatic director. You decide which camera to
-use when, for this fight, and you judge the result by looking at the
-preview. The tool gives you the facts, warnings and pictures; it does not
-judge taste.
+You decide which camera to use when, for this fight, and you judge the
+result by looking at the preview. The tool gives you the facts, warnings
+and pictures; it does not judge taste. `scene direct` (below, "Automatic
+direction") proposes shots by measurable rules, as a starting point or a
+plan to compare with.
 
 ## The loop
 
@@ -82,6 +83,7 @@ number themselves.
 | `top` | the geometry of a turning fight, who is inside whose turn | height differences vanish; aircraft are small; a blend into or out of it turns the view a lot |
 | `orbit` | showing one aircraft's attitude, a slow reveal (`turn_rate`) | the other aircraft; the bearing is fixed to north, not to the aircraft |
 | `fixed` | a spectator on the ground, a fly-by | most of a fight: it is far away |
+| `world` | an overview of the whole fight that does not move (framed on the tracks with `range` left out), the same view beside another clip | anything close: the aircraft stay small; nothing follows them |
 
 Options worth knowing:
 
@@ -252,6 +254,82 @@ uv run flight-replay scene check work/example/duel.toml
 uv run flight-replay scene preview --scene work/example/duel.toml -o work/example/sheet.png
 uv run flight-replay scene clip --scene work/example/duel.toml -o work/example/duel.mp4
 ```
+
+## Automatic direction
+
+`flight-replay scene direct duel.toml -o directed.toml` chooses the shots
+of a duel from the fight and writes them into a copy of the scene file
+(without `-o` it prints them). Cuts by default; blends, slow motion and a
+hold are options (below). The rules are ones that can be measured, so they
+do not depend on whoever directs:
+
+- **What the picture shows.** Every candidate camera is judged at every
+  tenth of a second by what a viewer sees of both aircraft, whatever the
+  camera mode frames: an aircraft out of the picture (the worst), cut by
+  its edge, under a cockpit picture, under the title, clock or strip,
+  drawn under 4 px or far from the wanted size (`--closeness`), the two
+  drawn over each other or crowded together, the view turning faster than
+  45 deg/s or zooming fast. At a scoring moment and the win, the aircraft
+  in the picture count double. An aircraft whose data has ended no longer
+  counts.
+- **Who attacks whom.** A view over the shoulder of the aircraft that scores
+  or is behind, with both clearly seen (whole, not tiny, apart on screen),
+  is worth something; how much is the pace's choice.
+- **Edits.** A change costs something, more when it swaps the aircraft's
+  sides on screen or joins two nearly equal pictures; no change inside a
+  scoring interval, within half a second of the win or at a pass; every
+  shot at least the pace's length. Lengths and rates are counted in video
+  seconds, so they hold with `speed`, slow motion and holds.
+- **Candidates.** Fits from eight sides at 15 and 35 degrees, two tops, and
+  chases of either aircraft (straight behind or 35 degrees to a side, two
+  fields of view). Sides are counted from the fight's own main direction,
+  so a fight turned or mirrored gets the same shots (mirrored, the chase
+  stands on the other side).
+
+The plan is the cheapest series of shots (a shortest path over change
+times every half second). `--plan fit` gives the best single fit instead,
+`--plan greedy` fixed rules (a fit; the attacker's chase while it is
+behind or scores): both for comparison. The command prints the plan and
+what it shows (`measured`: shares of time out of frame, cut off, under a
+picture, overlapping, the fastest turn, side flips).
+
+`--pace` is the one choice of taste, and each is kept as an option:
+
+| Pace | Shortest shot | Attacker's view | Fast turns | Result |
+|---|---|---|---|---|
+| `calm` | 4 s | not sought | avoided most | one steady view where it shows everything |
+| `normal` (default) | 2.5 s | sought | avoided | a chase where it costs nothing in clarity |
+| `lively` | 1.8 s | sought most | tolerated | more changes, the attacker's view in long pursuits |
+
+On the real duel of the README (12.9 s, two passes, short scoring) every
+pace gives one fit from the side: a chase there loses B from the picture
+for a while and turns fast in A's hard turn, which the hand-directed clip
+accepts. On longer pursuits (`scripts/make_fights.py`) `lively` cuts to the
+attacker's view. Look at the result as with hand-made shots (`scene
+check`, `scene preview`) and edit the file: the shots are ordinary
+`[[shot]]` tables with a comment each.
+
+Three options, all off by default:
+
+- `--blend SECONDS` makes a change a blend of that many video seconds
+  where one fits: off the scoring and the win, ending at least half a
+  second before the next change, and within `scene check`'s rates
+  (lengthened up to three times where that is needed and still fits).
+  Other changes stay cuts. The plan line marks each blend.
+- `--slow RATE` plays each scoring interval at that rate (0.5: half speed)
+  with half-second eases, intervals close together merged.
+- `--hold SECONDS` holds the win still for that many video seconds.
+
+`--slow` and `--hold` are written as `[[tempo]]` and `[[hold]]` tables and
+the shots are planned with them in place; a scene that already has its
+own is refused.
+
+**Synthetic fights.** `scripts/make_fights.py OUT --seeds 2 --variants`
+writes duels of ten kinds (head-on then pursuit, lag pursuit, scissors,
+one- and two-circle, vertical, separation, data ending early, a 4 s fight,
+a close pass, quick role swaps) with a scene file each, and the same fights
+turned, mirrored, at 10 or 30 Hz, with noisy headings, uneven timestamps or
+gaps: for checking a director on fights unlike each other.
 
 ## Tempo: slow motion and holds
 

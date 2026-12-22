@@ -398,6 +398,26 @@ def cell_fleet(kind: str, scene: Path) -> None:
     assert "Traceback" not in r.output
 
 
+def cell_direct(kind: str, scene: Path) -> None:
+    import tomllib
+
+    if kind.startswith("fleet"):
+        r = runner.invoke(app, ["scene", "direct", str(scene)])
+        assert r.exit_code == 2
+        refused(r.output, "fleet scene", "does not apply")
+        return
+    out = scene.parent / "directed.toml"
+    text = run(["scene", "direct", scene, "-o", out])
+    assert "measured" in text
+    old, new = tomllib.loads(scene.read_text()), tomllib.loads(out.read_text())
+    assert new["shot"] and all(s["camera"] in ("fit", "top", "chase") for s in new["shot"])
+    # everything but the shots is kept: slow motion and holds too
+    assert {k: v for k, v in new.items() if k != "shot"} == {
+        k: v for k, v in old.items() if k != "shot"
+    }
+    run(["scene", "check", out])
+
+
 # row -> (subcommand, cell)
 ROWS = {
     "frame --at": ("frame", cell_frame_at),
@@ -408,6 +428,7 @@ ROWS = {
     "preview --strip": ("preview", cell_preview_strip),
     "check": ("check", cell_check),
     "events": ("events", cell_events),
+    "direct": ("direct", cell_direct),
     "cameras": ("cameras", cell_cameras),
     "overlay": ("overlay", cell_overlay),
     "fleet": ("fleet", cell_fleet),

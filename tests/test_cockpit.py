@@ -67,3 +67,21 @@ def test_mount_position_is_measured_from_the_origin():
     eye = aft_low.eye(scale=2.0)
     assert eye[0] == pytest.approx(-1.0) and abs(eye[1]) == pytest.approx(0.4)
     assert eye[2] == pytest.approx(0.6)
+
+
+def test_seen_from_places_the_other_aircraft_in_the_picture():
+    """Ahead on the axis is the centre; to the right and below move right
+    and down; behind the camera is left out."""
+    from flight_replay.scene.cockpit import seen_from
+
+    eye, looking = np.zeros(3), np.eye(3)  # looking north, level
+    others = [
+        (1, [100.0, 0.0, 0.0], 5.0),
+        (2, [100.0, 50.0, 20.0], 5.0),
+        (3, [-10.0, 0.0, 0.0], 5.0),
+    ]
+    seen = seen_from(eye, looking, 90.0, 2.0, others)
+    assert [j for j, *_ in seen] == [1, 2]
+    (_, x, y, half), (_, x2, y2, _) = seen
+    assert (x, y) == pytest.approx((0.5, 0.5)) and half == pytest.approx(0.025)
+    assert x2 == pytest.approx(0.75) and y2 == pytest.approx(0.7)

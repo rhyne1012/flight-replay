@@ -34,8 +34,9 @@ What they share:
 - **The working-data folder and cache** (`cache.py`): `FLIGHT_REPLAY_DATA`
   names the folder for working files, `<data>/cache` holds everything that
   can be made again (analysis copies, map tiles, scene textures, overlay
-  plans, converted models); without the variable the cache is the user's
-  cache folder (`~/.cache/flight-replay`). `FLIGHT_HUD_DATA`, the
+  plans) and `<data>/models` the converted models; without the variable
+  both are in the user's cache folder (`~/.cache/flight-replay`, or
+  `$XDG_CACHE_HOME/flight-replay`; models in its `models/`). `FLIGHT_HUD_DATA`, the
   variable's name before 0.4.0, is no longer read; set alone, it brings a
   warning that names the new one.
 - **One command**, `flight-replay` (`cli.py`, section 8), and one aircraft
@@ -585,6 +586,29 @@ direction of the meeting: the overlay, once built, gives the cameras the
 pictures' rectangles in device units (`Overlay.camera_keepout`, a
 `camera.Keepout` on the `Tracks`), before any view is asked for; the
 framing modes, `keep_in_view` and `scene check` read it there.
+
+The layouts (`scene/layout.py`) are one `Layout` that the renderer, the
+GPU-free projector and the overlay all read: which picture is large at a
+given pace (the scene's `[overlay.inset]` and each shot's `main`), whose
+cockpit, and the outside view's size (half the frame when split). The
+renderer asks `main_view(pace)` for the large picture's view (the shot's
+camera, or the cockpit along the nose), hides the aircraft whose cockpit it
+is, and renders the outside view through a `ViewPass` when it goes small
+(`SceneRenderer.outside`) or into the right half when split. The overlay
+lays its labels out in the outside view's rectangle (`label_safe`), draws
+the large cockpit's HUD with `Symbols` and the line of sight in the small
+outside picture.
+
+Automatic direction (`scene/direct/`) sits on the same cameras: `measure`
+projects both aircraft through any series of views and reports what a
+viewer sees, independent of what each camera mode frames; `plan` evaluates
+candidate cameras once at planning samples, spaced in video time so that
+`speed`, slow motion and holds count as the viewer sees them, and finds
+the cheapest series of cuts by dynamic programming; `finish` turns cuts
+into blends where `shotcheck` allows them and adds slow motion and a hold
+at the decisive moments; `write` puts the shots into a scene file. The
+overlay's zones reach the measures through `Scene.screen_zones()`.
+Nothing in rendering depends on it.
 
 ## 12. Later
 

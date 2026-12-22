@@ -68,11 +68,19 @@ class Units:
     range_step: float
 
 
-def units(system: str, range_unit: str) -> Units:
+SPEEDS = {"kt": (KT_MS, "KT"), "km/h": (KMH_MS, "KM/H"), "m/s": (1.0, "M/S")}
+
+
+def units(system: str, range_unit: str, speed_unit: str = "auto") -> Units:
+    """The first unit set: ``system`` (aviation or metric) for height, the
+    range in ``range_unit`` and speed and closure in ``speed_unit`` (auto:
+    the system's, kt or km/h)."""
     if system == "metric":
-        speed, height, s_step, h_step = (KMH_MS, "KM/H"), (1.0, "M"), 1.0, 1.0
+        speed, height, s_step, h_step = SPEEDS["km/h"], (1.0, "M"), 1.0, 1.0
     else:
-        speed, height, s_step, h_step = (KT_MS, "KT"), (FT_M, "FT"), 1.0, 5.0
+        speed, height, s_step, h_step = SPEEDS["kt"], (FT_M, "FT"), 1.0, 5.0
+    if speed_unit != "auto":
+        speed = SPEEDS[speed_unit]
     rng, r_step = ((FT_M, "FT"), 5.0) if range_unit == "ft" else ((1.0, "M"), 1.0)
     return Units(speed, height, rng, s_step, h_step, r_step)
 
@@ -109,7 +117,13 @@ def decimal(v: float, digits: int = 1) -> str:
 
 
 def whole(v: float) -> str:
-    return f"{round(v):d}" if math.isfinite(v) else "--"
+    """The value rounded to a whole number, a negative one after the true
+    minus sign (U+2212) as decimal() and signed() write it; never a minus
+    zero."""
+    if not math.isfinite(v):
+        return "--"
+    r = round(v)
+    return (MINUS if r < 0 else "") + f"{abs(r):d}"
 
 
 class Readouts:
@@ -201,14 +215,17 @@ class Readouts:
 
 def _widest(series: list[np.ndarray], digits: int) -> str:
     """A text as wide as the widest of these values when shown: zeros, a
-    minus sign if any is negative."""
+    minus sign if any shows one (the lowest does if any does; a small
+    negative that rounds to zero shows none)."""
     values = np.concatenate([np.asarray(v, float).ravel() for v in series])
     values = values[np.isfinite(values)]
     big = float(np.abs(values).max()) if len(values) else 0.0
     whole_digits = max(1, len(f"{round(big):d}"))
     text = "0" * whole_digits + ("." + "0" * digits if digits else "")
-    if len(values) and (values < 0).any() and decimal(float(values.min()), digits) != "0.0":
-        text = MINUS + text
+    if len(values):
+        low = float(values.min())
+        if (whole(low) if digits == 0 else decimal(low, digits)).startswith(MINUS):
+            text = MINUS + text
     return text
 
 

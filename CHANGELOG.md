@@ -18,11 +18,135 @@
   the picture if asked; `symbols = "viewfinder"` draws a camera's marks
   over that picture instead of the HUD symbols, with a box round each other
   aircraft in view, `"none"` nothing; `fov` is that camera's own field of view.
+  The mounted camera is also that aircraft's picture as the large one
+  (`[overlay.inset] main = "cockpit"`, a shot's `main`) and as half the
+  frame (`split`).
 - `[overlay.inset] place = "corners"` (with `width`): the pictures in the
   bottom corners of the safe area, in any scene, without the strip. The
   default `panels` is as before.
 - `model.Joint`, `model.Mount`, `Model.joints`, `Model.mount`, `Model.eye`,
-  `Model.split`, `model.merged_parts`, `inset.corner_panels`.
+  `Model.split`, `model.merged_parts`, `inset.corner_panels`,
+  `cockpit.seen_from`, `Layout.with_mount`, `Layout.camera`.
+
+## 0.10.1
+
+### Fixed
+
+- The camera director keeps a blend's turn, roll and pull-back tables for
+  each picture it frames: a small outside picture (when the cockpit is the
+  main picture) no longer takes the main picture's, or the other way round.
+- Whole-number readouts (speed, height, off angle, range) write a negative
+  value with the true minus sign, as the other readouts do, and a readout's
+  width keeps room for a minus only when one is shown.
+- `scene events`: turns are measured on the grid's usual step, so an
+  aircraft appearing just after the start no longer hides every turn.
+- A tile source's `url` must contain `{z}`, `{x}` and `{y}` and no other
+  placeholder (a `{s}` subdomain is written out in full; an integer format
+  such as `{z:02d}` is fine): such a URL is a layout error, not a crash in
+  `hud tiles`. A source `name` of only dots is refused (it would put tiles
+  outside the tile cache), and `tile_size` is a positive size that only
+  records the source's (every tile is drawn on the 256-pixel grid).
+- The `--jobs` hint keeps the case of its words ("GPU memory", "MB").
+- `model convert`: the help and docs name where the model goes without
+  `FLIGHT_REPLAY_DATA` (`~/.cache/flight-replay/models/<name>/`, or under
+  `$XDG_CACHE_HOME`).
+
+## 0.10.0
+
+### Added
+
+- Camera mode `world`: a camera fixed in the world, looking at a point
+  (`east`, `north`, `height`) from a `bearing`, `elevation` and `range`,
+  never moving. A coordinate left out is the middle of the chosen
+  aircraft's tracks; with `range` left out, the distance is the nearest
+  that keeps their tracks over `span` (default: all their data) in frame
+  less `margin`, clear of the overlay's pictures; where that is under the
+  ground it stands on the ground further out, as `fit` does.
+- `[environment] haze_distance` and `cloud_cover` set the haze and the
+  clouds over the palette's own (the default); the shared palettes, which
+  the HUD's background also uses, are not changed.
+- Label and mark options, each off by default: `[overlay.label] callsign =
+  false` (a tag of the aircraft's colour and its AIM time, without the
+  callsign), `aim_zero = "hide"` (no AIM time while it is zero),
+  `size` (the labels at the aircraft larger or smaller) and
+  `[overlay.designator] color = "scorer"` (the brackets in the scoring
+  aircraft's colour).
+- Fills under the grid ground: `[environment.grid] fill` = `plain` (the
+  default, as before), `grass`, `mown`, `patch` or `fields` (fields of one
+  to four squares a side in the field colours, under the same lines), with
+  `contrast` for how far their colours spread. `[environment] fields` sets
+  the field colours in the scene file. Scene textures are cached under a
+  key of every setting they read and of the code that makes them.
+- `[overlay] speed_unit`: speed and closure rate in `m/s` (or `kt`,
+  `km/h`) whatever `units` says, the speed tape of the HUD over a large
+  cockpit picture too; `auto`, the default, follows `units`. The
+  small second value stays the other system's and is not repeated in the
+  same unit.
+
+## 0.9.1
+
+### Changed
+
+- The slow-motion rate by the clock stands out: `[overlay.tempo]
+  readout_style`, default `tab` (the rate dark on a cyan tab joined to a
+  glass plate under the clock). `text` (as before), `large` and `plate`
+  are kept. The tempo cue is now drawn before the clock, so the clock sits
+  on the tab's plate.
+- Plates are lighter by default: `[overlay] plate = "clear"` (light
+  frosted glass: 30 % tint instead of 55 %, twice the blur, the colour
+  under it a little richer, a soft shadow under its text). The darker
+  glass of 0.6.1 to 0.9.0 is `plate = "glass"`; `flat` is kept.
+- README pictures show the light glass and the tempo tab
+  (`docs/images/duel-clear*`); the `duel-glass*` and `duel-inset.jpg`
+  pictures stay for the earlier releases' pages.
+
+## 0.9.0
+
+### Added
+
+- Layouts (`[overlay.inset]`): `main = "cockpit"` shows one aircraft's
+  cockpit (`whose`) across the frame and the outside view in its small
+  picture, tab "3D", with the line of sight; `split = true` puts the
+  outside view in the left half and the cockpit in the right half, strip
+  across both. `main_symbols` chooses the HUD over the large cockpit:
+  `hud` (the onboard HUD trimmed: attitude, heading, speed and height
+  tapes; the default), `full`, `lean`, `minimal` or `none`.
+- `[[shot]] main`: a shot's own large picture (scene or cockpit), so a clip
+  can swap the pictures and back; a swap is a cut, checked by
+  `scene check`.
+- `scene/layout.py`: the `Layout` shared by the renderer, the projector and
+  the overlay; `cockpit.ViewPass`, a view rendered into its own target.
+
+### Changed
+
+- `scene check` checks the outside view at its displayed size (half the
+  frame when split) and leaves out shots with the cockpit large.
+- `scene direct` refuses scenes with these layouts: it plans the outside
+  view.
+- The cameras that frame a group (`fit`, `top`, `follow`, `fixed` with
+  zoom, and blends that keep aircraft in view) leave out an aircraft whose
+  data has not started or has ended while another they frame still has
+  data (`Tracks.present`), instead of keeping its last position in frame;
+  `scene check` no longer reports it lost then.
+
+## 0.8.0
+
+### Added
+
+- `scene direct`: chooses the shots of a duel from the fight by measurable
+  rules (what a viewer sees of both aircraft, who attacks whom, the cost of
+  each change) and writes them into a scene file; `--pace` calm, normal or
+  lively, `--closeness`, `--plan auto|fit|greedy`; `--blend` (blends where
+  they fit), `--slow` (slow motion over the scoring) and `--hold` (the win
+  held still), all off by default. See DIRECTING.md, "Automatic direction".
+- `scene/direct/`: `measure` (screen measures of a camera plan, whatever
+  each camera frames, including time under the title, clock and strip),
+  `plan` (candidates and the planner, in video time), `finish` (blends,
+  slow motion, the hold), `write`.
+- `Scene.screen_zones()`: the overlay's title, clock, strip, picture and
+  caption zones in device units.
+- `scripts/make_fights.py`: synthetic duels of ten kinds and their turned,
+  mirrored and resampled variants.
 
 ## 0.7.1
 
