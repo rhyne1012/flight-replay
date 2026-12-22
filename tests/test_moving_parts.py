@@ -174,3 +174,25 @@ def test_turning_part_has_its_own_shadow(gpu, tmp_path):
     assert np.allclose(mesh.local.matrix, np.eye(4), atol=1e-6)
     # The shadow follows the wing's turn, not only the aircraft's position.
     assert not np.allclose(np.array(shadow.children[0].local.matrix)[:3, :3], at_90[:3, :3])
+
+
+def test_view_mount_table(tmp_path):
+    text = SCENE.replace(
+        "[aircraft_defaults]",
+        "[models.m.view]\nposition = [0.5, 0.0, -0.2]\npitch = -30\nown_model = true\n"
+        "[aircraft_defaults]",
+    )
+    mount = _scene(tmp_path, text).load_models()["m"].mount
+    assert np.allclose(mount.position, [0.5, 0.0, -0.2])
+    assert (mount.pitch, mount.yaw, mount.own_model) == (-30.0, 0.0, True)
+    assert mount.symbols == "hud"
+    marked = text.replace("own_model = true", 'own_model = true\nsymbols = "viewfinder"')
+    wide = (
+        _scene(tmp_path, marked.replace("pitch = -30", "pitch = -30\nfov = 120"))
+        .load_models()["m"]
+        .mount
+    )
+    assert (wide.symbols, wide.fov) == ("viewfinder", 120.0) and mount.fov is None
+    assert _scene(tmp_path).load_models()["m"].mount is None
+    with pytest.raises(SceneError, match=r"models\.m\.view\.pitch"):
+        _scene(tmp_path, text.replace("pitch = -30", "pitch = -120"))

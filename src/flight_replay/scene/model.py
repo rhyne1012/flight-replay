@@ -63,6 +63,34 @@ class Joint:
 
 
 @dataclass(frozen=True)
+class Mount:
+    """A camera fixed to the aircraft, for the picture seen from it
+    (``scene/cockpit.py``): at ``position`` (model axes, metres; None: the
+    model's origin), turned from the nose axis by ``yaw`` to the right and
+    then ``pitch`` up, degrees. ``own_model`` keeps the aircraft's own model
+    in the picture, for a camera outside it (under a wing, on a tail boom).
+    ``symbols`` is what is drawn over the picture: the HUD symbols the
+    overlay chose, a camera's viewfinder marks (with a box round each other
+    aircraft in view), or nothing. ``fov`` is this camera's own horizontal
+    field of view, degrees (None: the overlay's)."""
+
+    position: np.ndarray | None = None
+    pitch: float = 0.0
+    yaw: float = 0.0
+    own_model: bool = False
+    symbols: str = "hud"  # hud | viewfinder | none
+    fov: float | None = None
+
+    def rotation(self) -> np.ndarray:
+        """Camera axes (forward, right, down) to body FRD."""
+        p, y = math.radians(self.pitch), math.radians(self.yaw)
+        cp, sp, cy, sy = math.cos(p), math.sin(p), math.cos(y), math.sin(y)
+        yaw = np.array([[cy, -sy, 0.0], [sy, cy, 0.0], [0.0, 0.0, 1.0]])
+        pitch = np.array([[cp, 0.0, sp], [0.0, 1.0, 0.0], [-sp, 0.0, cp]])
+        return yaw @ pitch
+
+
+@dataclass(frozen=True)
 class Model:
     """Parts plus the rotation from the model's axes to body FRD.
 
@@ -78,6 +106,15 @@ class Model:
     span: float
     radius: float = 0.0
     joints: tuple[Joint, ...] = ()
+    mount: Mount | None = None  # where its picture is taken from (None: the origin, along the nose)
+
+    def eye(self, scale: float = 1.0) -> np.ndarray:
+        """The mounted camera's place in body FRD, metres from the aircraft's position."""
+        if self.mount is None or self.mount.position is None:
+            return np.zeros(3)
+        return (
+            self.to_body @ (np.asarray(self.mount.position, dtype=np.float64) - self.origin) * scale
+        )
 
     def split(self) -> tuple[Part | None, list[Part]]:
         """The parts no joint moves as one part (None when every part

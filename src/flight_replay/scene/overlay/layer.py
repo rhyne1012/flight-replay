@@ -211,12 +211,20 @@ class Overlay:
         self.strip, self.second = self._strip()
         self.insets = None  # the cockpit pictures over the strip's panels ([overlay.inset])
         ins = config.inset
-        if ins.show and self.strip is not None:
-            from flight_replay.scene.overlay.inset import CockpitInsets
+        if ins.show and (self.strip is not None or ins.place == "corners"):
+            from flight_replay.scene.overlay.inset import CockpitInsets, corner_panels
 
-            left, _, right = self.strip.boxes(self.safe)
-            self.insets = CockpitInsets(self._plate(INSET), (left, right), tuple(self.pair),
+            look = self._plate(INSET)
+            if ins.place == "panels":
+                left, _, right = self.strip.boxes(self.safe)
+                whose = tuple(self.pair)
+            else:  # the bottom corners: the pair, or the scene's first two aircraft
+                left, right = corner_panels(self.safe, ins.width, look.gap)
+                whose = tuple(self.pair) if self.pair is not None else tuple(range(len(crafts)))[:2]
+            self.insets = CockpitInsets(look, (left, right), whose,
                                         ins.aircraft, ins.symbols, ins.fov, ins.frame)  # fmt: skip
+            if not self.insets.boxes:
+                self.insets = None
         from flight_replay.scene.layout import layout_of
         from flight_replay.scene.overlay.inset import Symbols
 
@@ -226,8 +234,8 @@ class Overlay:
         if cockpit and self.insets is None and not ins.split:
             raise ValueError(
                 "the cockpit as the large picture ([overlay.inset] main or a shot's main) needs "
-                "the cockpit pictures over the strip: a duel of two aircraft with "
-                "[overlay.strip] shown"
+                "the cockpit pictures: a duel of two aircraft with [overlay.strip] shown, or "
+                'the pictures in the corners ([overlay.inset] place = "corners")'
             )
         self.layout = layout
         if ins.show and ins.split and not self.layout.split:
@@ -239,7 +247,9 @@ class Overlay:
         if shown:
             system = "metric" if config.units == "metric" else "aviation"
             speed = None if config.speed_unit == "auto" else config.speed_unit
-            self.main_symbols = Symbols(ins.main_symbols, ins.fov, units=system, speed_unit=speed)
+            self.main_symbols = Symbols(
+                ins.main_symbols, layout.fov, units=system, speed_unit=speed
+            )
 
         lab = config.label
         style = lab.style
@@ -914,10 +924,27 @@ class Overlay:
         nose = rot[:, 0]
         values = {"airspeed.ias": m.at(m.speed[i], t), "alt.amsl": m.at(m.height[i], t),
                   "heading": float(np.arctan2(nose[1], nose[0]))}  # fmt: skip
+        lay = self.layout
+        eye, looking = lay.camera(ned, rot)  # a mounted camera's: the horizon stays true
+        if lay.symbols == "viewfinder":
+            from flight_replay.scene.cockpit import seen_from
+            from flight_replay.scene.overlay.inset import viewfinder
+
+            others = [(j, s.pose(np.array([t]))[0][0], s.radius)
+                      for j, s in enumerate(tracks.subjects) if j != i]  # fmt: skip
+            seen = seen_from(eye, looking, lay.fov, size[0] / size[1], others)
+            colors = {j: rgba(mb.color) for j, mb in enumerate(self.members)}
+            pen = Pen(canvas, self.style)
+            rect = (at[0], at[1], at[0] + size[0], at[1] + size[1])
+            viewfinder(pen, rect, INSET.line * self.u, seen, colors)
+            pen.flush()
+            return
+        if lay.symbols == "none":
+            return
         canvas.save()
         canvas.translate(*at)
         canvas.clipRect(skia.Rect.MakeWH(*size))
-        self.main_symbols.draw(canvas, size, self.u, rot, vel, values)
+        self.main_symbols.draw(canvas, size, self.u, looking, vel, values)
         canvas.restore()
 
     def prepare(self, p: float) -> Prepared:

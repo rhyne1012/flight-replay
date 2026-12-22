@@ -12,6 +12,7 @@ pictures.
 from __future__ import annotations
 
 import bisect
+import dataclasses
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -28,7 +29,12 @@ class Layout:
     (None: never); ``fov``: its horizontal field of view; ``starts`` and
     ``mains``: each shot's start (flight time) and its own ``main`` (None:
     the scene's), so that a shot may swap the pictures; ``tempo``: the
-    clip's time map, from pace to flight time."""
+    clip's time map, from pace to flight time. A camera mounted on that
+    aircraft's model (``model.Mount``, ``with_mount``): ``eye``, its place
+    in body axes (forward, right, down; metres from the aircraft's
+    position), ``turn``, its axes to body axes (None: along the nose),
+    ``symbols`` (hud, viewfinder or none) and ``own_model`` (the aircraft's
+    own model stays in its picture)."""
 
     main: str = "scene"
     whose: int | None = None
@@ -37,6 +43,10 @@ class Layout:
     starts: tuple[float, ...] = ()
     mains: tuple[str | None, ...] = ()
     tempo: object = field(default=None, compare=False)
+    eye: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    turn: tuple | None = None  # three rows of three
+    symbols: str = "hud"
+    own_model: bool = False
 
     @property
     def split(self) -> bool:
@@ -68,7 +78,28 @@ class Layout:
     def hidden(self, pace: float) -> tuple[int, ...]:
         """Aircraft left out of the main picture at ``pace``: the one whose
         cockpit it is (its own model would fill the view)."""
-        return (self.whose,) if self.cockpit_at(pace) else ()
+        return (self.whose,) if self.cockpit_at(pace) and not self.own_model else ()
+
+    def with_mount(self, model, scale: float = 1.0) -> Layout:
+        """This layout with the large cockpit picture taken from ``model``'s
+        mounted camera (the model of the aircraft ``whose``, drawn ``scale``
+        times life size); itself where the model has none."""
+        mount = model.mount
+        if mount is None or self.whose is None:
+            return self
+        return dataclasses.replace(
+            self, fov=self.fov if mount.fov is None else mount.fov,
+            eye=tuple(float(x) for x in model.eye(scale)),
+            turn=tuple(tuple(float(x) for x in row) for row in mount.rotation()),
+            symbols=mount.symbols, own_model=mount.own_model,
+        )  # fmt: skip
+
+    def camera(self, ned: np.ndarray, rot: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The large cockpit picture's camera for an aircraft at ``ned``
+        with body-to-NED rotation ``rot``: its position (NED) and its own
+        rotation to NED (forward, right, down)."""
+        eye = np.asarray(ned, dtype=np.float64) + rot @ np.array(self.eye)
+        return eye, rot if self.turn is None else rot @ np.array(self.turn)
 
 
 def layout_of(inset, pair: tuple[int, int] | None, starts=(), mains=(), tempo=None) -> Layout:
@@ -112,7 +143,7 @@ def main_view(layout: Layout, director, tracks: Tracks, size: tuple[int, int]):
         ned, rot, _ = pose_at(tracks, layout.whose, t)  # held at the ends of its data
         if not (np.isfinite(ned).all() and np.isfinite(rot).all()):
             return camera_view(director, pace, tracks, size)  # a gap in its data
-        return cockpit_view(ned, rot, layout.fov, aspect)
+        return cockpit_view(*layout.camera(ned, rot), layout.fov, aspect)
 
     return view
 

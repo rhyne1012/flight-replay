@@ -258,3 +258,63 @@ def test_the_trimmed_hud_reads_the_strip_values():
     bare = drawn({})
     left = (slice(80, 220), slice(50, 100))  # the speed tape's box
     assert full[left].any() and not bare[left].any()
+
+
+MOUNTED = """
+[aircraft_defaults]
+model = "pod"
+
+[models.pod]
+span = 2.0
+
+[models.pod.view]
+position = [-1.0, 0.0, -0.5]
+pitch = -30
+own_model = true
+symbols = "viewfinder"
+fov = 110
+"""
+
+
+def test_a_mounted_camera_is_the_large_cockpit_picture(tmp_path):
+    """[models.NAME.view] also moves and turns the cockpit as the large
+    picture: its place, direction, field of view, symbols and own model."""
+    pytest.importorskip("trimesh")
+    from flight_replay.scene.cockpit import vertical_fov
+    from flight_replay.scene.layout import main_view, pose_at
+
+    s = _scene(tmp_path, MOUNTED + '\n[overlay.inset]\nshow = true\nmain = "cockpit"\n')
+    lay, tracks = s.layout(), s.tracks()
+    assert lay.fov == 110 and lay.symbols == "viewfinder" and lay.own_model
+    assert lay.hidden(1.0) == ()  # the aircraft's own model stays in its picture
+    assert s.layout() is lay  # the model is loaded once
+    ned, rot, _ = pose_at(tracks, lay.whose, 3.0)
+    view = main_view(lay, s.director(), tracks, s.size)(s.tempo.pace(3.0))
+    assert view.fov == pytest.approx(vertical_fov(110, 320 / 180))
+    offset = rot.T @ (view.eye - ned)  # body axes: 1 m behind, 0.5 m below (z is down)
+    assert np.allclose(offset, [-1.0, 0.0, 0.5], atol=1e-6)
+    forward = rot.T @ (view.target - view.eye)
+    forward /= np.linalg.norm(forward)
+    assert np.allclose(forward, [np.cos(np.radians(30)), 0.0, np.sin(np.radians(30))], atol=1e-6)
+    plain = _scene(tmp_path, '\n[overlay.inset]\nshow = true\nmain = "cockpit"\n').layout()
+    assert plain.turn is None and plain.hidden(1.0) == (plain.whose,)
+    eye, looking = plain.camera(ned, rot)
+    assert np.allclose(eye, ned) and looking is rot
+
+
+def test_the_viewfinder_over_the_large_picture(tmp_path):
+    """A mount's viewfinder marks replace the HUD over the large picture."""
+    pytest.importorskip("trimesh")
+    import skia
+
+    s = _scene(tmp_path, MOUNTED + '\n[overlay.inset]\nshow = true\nmain = "cockpit"\n')
+    ov = s.overlay(None)
+    surface = skia.Surface(320, 180)
+    ov._main_symbols(surface.getCanvas(), 3.0, (0, 0), (320, 180))
+    marks = surface.toarray()
+    assert marks[..., 3].any()  # the corner brackets and the cross
+    bare = MOUNTED.replace('symbols = "viewfinder"', 'symbols = "none"')
+    ov = _scene(tmp_path, bare + '\n[overlay.inset]\nshow = true\nmain = "cockpit"\n').overlay(None)
+    surface = skia.Surface(320, 180)
+    ov._main_symbols(surface.getCanvas(), 3.0, (0, 0), (320, 180))
+    assert not surface.toarray()[..., 3].any()

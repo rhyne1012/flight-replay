@@ -387,6 +387,25 @@ class MovingPart(_Table):
         return self
 
 
+class ViewMount(_Table):
+    """[models.NAME.view]: where the picture seen from the aircraft
+    ([overlay.inset]) is taken: a camera fixed to the model. Without the
+    table it sits at the aircraft's position and looks along the nose."""
+
+    position: tuple[float, float, float] | None = None  # model axes, metres (default: the origin)
+    pitch: float = Field(0.0, ge=-90, le=90)  # degrees up from the nose axis (negative: down)
+    yaw: float = Field(0.0, ge=-180, le=180)  # degrees to the right of the nose axis
+    own_model: bool = False  # keep the aircraft's own model in its picture (a camera outside it)
+    symbols: Literal["hud", "viewfinder", "none"] = Field(
+        "hud",
+        description="over the picture: hud is what [overlay.inset] symbols chooses; viewfinder is "
+        "corner marks, a centre cross and a box round each other aircraft in view; none",
+    )
+    fov: float | None = Field(
+        None, ge=20, le=150
+    )  # this camera's own horizontal field of view, degrees
+
+
 class ModelConfig(_Table):
     """[models.NAME]: a mesh file, or the built-in placeholder when ``file`` is left out."""
 
@@ -398,6 +417,17 @@ class ModelConfig(_Table):
     scale: float = Field(1.0, ge=0.01, le=1000)  # display scale: drawn this many times life size
     span: float | None = Field(None, gt=0)  # wing span of the placeholder, metres (default 2)
     moving: list[MovingPart] = Field(default_factory=list)  # [[models.NAME.moving]] (with file)
+    view: ViewMount | None = None  # [models.NAME.view]: the camera of the aircraft's own picture
+
+    def mount(self):
+        """The camera mount as the model takes it, or None."""
+        from flight_replay.scene.model import Mount
+
+        if self.view is None:
+            return None
+        v = self.view
+        position = None if v.position is None else np.array(v.position)
+        return Mount(position, v.pitch, v.yaw, v.own_model, v.symbols, v.fov)
 
     def joints(self):
         """The moving parts as the model loader takes them (pivots in metres)."""
@@ -996,6 +1026,7 @@ class Scene:
     end: float
     path: Path | None = None  # the scene file (None: options only)
     _scoring: ScoringTimeline | None = field(default=None, repr=False, compare=False)
+    _mounted: object = field(default=None, repr=False, compare=False)  # layout(), with a mount
 
     @property
     def size(self) -> tuple[int, int]:
@@ -1104,6 +1135,8 @@ class Scene:
                     out[name] = load_model(m.file, m.nose, m.up, m.unit, m.origin, m.joints())
             except Exception as e:  # trimesh raises many kinds
                 raise SceneError(f"models.{name}.file: cannot load {m.file}: {e}") from None
+            if m.view is not None:
+                out[name] = dataclasses.replace(out[name], mount=m.mount())
         return out
 
     def build_aircraft(self, models: dict[str, Model] | None = None) -> list[Aircraft]:
@@ -1143,7 +1176,14 @@ class Scene:
                 "the cockpit as the large picture or split ([overlay.inset] main, split or a "
                 "shot's main) needs a duel: two aircraft scored as a pair"
             )
-        return layout_of(ov.inset, pair, starts, mains, self.tempo)
+        layout = layout_of(ov.inset, pair, starts, mains, self.tempo)
+        name = self.aircraft[layout.whose].model
+        m = self.config.model_config_for(name)
+        if m.view is None:
+            return layout
+        if self._mounted is None:  # the camera's place needs the model's axes and origin
+            self._mounted = layout.with_mount(self.load_models()[name], m.scale)
+        return self._mounted
 
     def renderer(self, supersample: float = 2.0) -> SceneRenderer:
         """The 3D renderer. With an overlay that draws its own 2D trails, the

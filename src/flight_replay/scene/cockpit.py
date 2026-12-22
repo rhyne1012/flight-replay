@@ -3,7 +3,11 @@
 The camera sits at the aircraft's position and looks along its nose axis
 (body x), with the picture's up along body up (-z): the centre of the
 picture is where the nose points, as on a HUD whose camera is mounted
-straight. The aircraft's own model and shadow are hidden; its scoring cone
+straight. A model can mount it elsewhere and turn it (``model.Mount``,
+``[models.NAME.view]``): under the fuselage looking down and ahead, say;
+the picture's rotation is then the camera's, so a horizon drawn over it
+stays true. The aircraft's own model and shadow are hidden unless the
+mount keeps them (a camera outside the aircraft); its scoring cone
 may stay, seen from its apex as a ring round the nose. The picture shares
 the scene (the other aircraft, cones, sky and ground) with the main
 camera, so it is made right after the main frame, at the same time.
@@ -29,6 +33,11 @@ class CockpitPicture:
     image: np.ndarray  # (H, W, 4) uint8 RGBA
     rotation: np.ndarray  # body to NED (3, 3)
     velocity: np.ndarray  # NED, m/s (3,)
+    symbols: str = "hud"  # what is drawn over it: hud | viewfinder | none (the mount's)
+    hfov: float = 80.0  # the picture's horizontal field of view, degrees
+    # the other aircraft ahead of the camera: (index, x, y, half size), x and half size as
+    # shares of the picture's width, y of its height (may lie outside 0..1)
+    seen: tuple[tuple[int, float, float, float], ...] = ()
 
 
 def vertical_fov(hfov_deg: float, aspect: float) -> float:
@@ -46,6 +55,24 @@ def cockpit_view(position: np.ndarray, rotation: np.ndarray, hfov_deg: float,
     rotation = np.asarray(rotation, dtype=np.float64)
     forward, up = rotation[:, 0], -rotation[:, 2]
     return View(position, position + LOOK_AHEAD_M * forward, up, vertical_fov(hfov_deg, aspect))
+
+
+def seen_from(eye: np.ndarray, looking: np.ndarray, hfov_deg: float, aspect: float,
+              others) -> tuple[tuple[int, float, float, float], ...]:  # fmt: skip
+    """Where a camera at ``eye`` (NED) with camera-to-NED rotation
+    ``looking`` (forward, right, down) and horizontal field of view
+    ``hfov_deg`` sees each of ``others`` ((index, NED position, radius in
+    metres)): ``CockpitPicture.seen``, for those ahead of the camera."""
+    out = []
+    tan_h = math.tan(math.radians(hfov_deg) / 2)
+    for j, where, radius in others:
+        ahead_m, right_m, down_m = looking.T @ (np.asarray(where, dtype=np.float64) - eye)
+        if not np.isfinite(ahead_m) or ahead_m <= 0.0:
+            continue
+        x = 0.5 + right_m / ahead_m / (2 * tan_h)
+        y = 0.5 + down_m / ahead_m / (2 * tan_h) * aspect
+        out.append((j, float(x), float(y), float(radius / ahead_m / (2 * tan_h))))
+    return tuple(out)
 
 
 class ViewPass:
@@ -107,8 +134,15 @@ class CockpitPass(ViewPass):
         if not np.isfinite(ned).all() or not np.isfinite(rot).all():
             return None
         w, h = self.size
-        view = cockpit_view(ned[0], rot[0], hfov_deg, w / h)
-        hidden = [ac._mesh, ac._shadow, *(shadow for _, shadow, _ in ac._moving)]
+        mount = ac.model.mount
+        eye = ned[0] + rot[0] @ ac.model.eye(ac.scale)
+        looking = rot[0] if mount is None else rot[0] @ mount.rotation()
+        if mount is not None and mount.fov is not None:
+            hfov_deg = mount.fov
+        view = cockpit_view(eye, looking, hfov_deg, w / h)
+        hidden = []
+        if mount is None or not mount.own_model:
+            hidden = [ac._mesh, ac._shadow, *(shadow for _, shadow, _ in ac._moving)]
         if not cone and i < len(r.cones):
             hidden.append(r.cones[i].group)
         image = self.picture(view, hidden)
@@ -118,4 +152,8 @@ class CockpitPass(ViewPass):
         velocity = (ahead[0] - behind[0]) / (2 * dt)
         if not np.isfinite(velocity).all():
             velocity = np.zeros(3)
-        return CockpitPicture(image, np.array(rot[0]), velocity)
+        symbols = "hud" if mount is None else mount.symbols
+        others = [(j, other.poses(np.array([t]), r.origin)[0][0], other.model.radius * other.scale)
+                  for j, other in enumerate(r.aircraft) if j != i]  # fmt: skip
+        seen = seen_from(eye, looking, hfov_deg, w / h, others)
+        return CockpitPicture(image, np.array(looking), velocity, symbols, hfov_deg, seen)

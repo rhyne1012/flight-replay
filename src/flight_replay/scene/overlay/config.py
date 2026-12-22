@@ -313,11 +313,20 @@ class StripOptions(_Opts):
 
 
 class InsetOptions(_Opts):
-    """A small picture above each aircraft's panel of the strip, as wide as the
-    panel (16:9): the view from its cockpit, the centre on the aircraft's nose
-    axis, with a few HUD symbols over it. Only with the strip (a duel of two)."""
+    """A small picture (16:9) of the view from an aircraft: from its cockpit,
+    the centre on its nose axis, or from the camera its model mounts
+    ([models.NAME.view]), with a few HUD symbols over it. Above the strip's
+    panels, as wide as they are (only with the strip: a duel of two), or in
+    the bottom corners of the safe area (any scene: the pair, else the first
+    two aircraft)."""
 
     show: bool = False  # draw the pictures (each renders the 3D scene once more a frame)
+    place: Literal["panels", "corners"] = Field(
+        "panels",
+        description="where: panels puts them above the strip's panels, and draws none without "
+        "the strip; corners puts them in the bottom corners of the safe area, strip or not",
+    )
+    width: float = Field(480.0, ge=160, le=900)  # a corner picture's width, px at 1080 lines
     aircraft: Literal["both", "first", "second"] = Field(
         "both",
         description="whose cockpit: both, or only the first or the second of the pair (the "

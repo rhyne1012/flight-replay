@@ -65,6 +65,42 @@ def symbol_elements(symbols: str) -> list[dict]:
             {"type": "aircraft_reference", "box": NOSE_BOX}]  # fmt: skip
 
 
+def corner_panels(safe: Rect, width: float, gap: float) -> tuple[Rect, Rect]:
+    """Panels of no height under the safe area's bottom corners, so that a
+    picture ``width`` wide above each ends at the safe area's bottom edge."""
+    x0, _, x1, y1 = safe
+    return (x0, y1 + gap, x0 + width, y1 + gap), (x1 - width, y1 + gap, x1, y1 + gap)
+
+
+def viewfinder(pen: Pen, rect: Rect, width: float, seen=(), colors=None) -> None:
+    """A camera's marks over a picture: a bracket in each corner, a cross
+    with an open middle at the centre, and a box round each aircraft in view
+    (``seen``: CockpitPicture.seen), in its colour."""
+    x0, y0, x1, y1 = rect
+    w, h = x1 - x0, y1 - y0
+    inset, arm, gap = 0.09 * h, 0.11 * h, 0.035 * h
+    for cx, sx in ((x0 + inset, 1.0), (x1 - inset, -1.0)):
+        for cy, sy in ((y0 + inset, 1.0), (y1 - inset, -1.0)):
+            pen.polyline([(cx + sx * arm, cy), (cx, cy), (cx, cy + sy * arm)], width=width)
+    mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        far = gap + arm
+        pen.line((mx + dx * gap, my + dy * gap), (mx + dx * far, my + dy * far), width=width)
+    for j, x, y, half in seen:
+        half = max(half * w * 1.25, 0.05 * h)  # a little room round it; never smaller than a mark
+        bx, by = x0 + x * w, y0 + y * h
+        if not (x0 + half < bx < x1 - half and y0 + half < by < y1 - half):
+            continue  # not wholly in the picture
+        color = None if colors is None else colors.get(j)
+        corners = [
+            (bx - half, by - half),
+            (bx + half, by - half),
+            (bx + half, by + half),
+            (bx - half, by + half),
+        ]
+        pen.polyline(corners, color, width, closed=True)
+
+
 @dataclass(frozen=True)
 class OutsidePicture:
     """The outside view as a small picture (the tactical view, with the
@@ -90,8 +126,9 @@ class Symbols:
         self.speed_unit = speed_unit
         self._hud = None
 
-    def _for(self, w: int, h: int, u: float):
-        key = (w, h, u)
+    def _for(self, w: int, h: int, u: float, hfov: float | None = None):
+        hfov = self.fov if hfov is None else hfov
+        key = (w, h, u, hfov)
         if self._hud is None or self._hud[0] != key:
             from flight_replay.hud.layout import Layout
             from flight_replay.hud.renderer import Hud
@@ -102,7 +139,7 @@ class Symbols:
                 for e in elements:
                     if e["type"] == "speed_tape":
                         e["unit"] = self.speed_unit
-            layout = Layout.model_validate({"camera": {"hfov": self.fov}, "units": self.units,
+            layout = Layout.model_validate({"camera": {"hfov": hfov}, "units": self.units,
                                             "element": elements})  # fmt: skip
             hud = Hud(layout, w, h)
             hud.style = Style.resolve(layout.style, round(REFERENCE_HEIGHT * self.scale * u))
@@ -110,12 +147,14 @@ class Symbols:
         return self._hud[1]
 
     def draw(self, canvas, size: tuple[int, int], u: float, rotation: np.ndarray,
-             velocity: np.ndarray, values: dict | None = None) -> None:  # fmt: skip
+             velocity: np.ndarray, values: dict | None = None,
+             hfov: float | None = None) -> None:  # fmt: skip
         """Draw over ``canvas`` (a picture of ``size`` px, the frame ``u``
         times 1080 lines high) for an aircraft with body-to-NED ``rotation``
         and NED ``velocity``; ``values``: more channels by the HUD's names
         (``HUD_CHANNELS``, SI units, heading in radians), where the tapes
-        read them."""
+        read them; ``hfov``: the picture's own field of view (a mounted
+        camera's), where it is not the overlay's."""
         if self.symbols == "none":
             return
         from flight_replay.hud.projection import dcm_to_quat
@@ -127,13 +166,15 @@ class Symbols:
             "vel.d": float(v[2]), "roll": float(np.arctan2(r[2, 1], r[2, 2])),
             **{k: float(x) for k, x in (values or {}).items() if np.isfinite(x)},
         }, {})  # fmt: skip
-        self._for(int(size[0]), int(size[1]), u).draw(canvas, state)
+        self._for(int(size[0]), int(size[1]), u, hfov).draw(canvas, state)
 
 
 class CockpitInsets:
     """Where the pictures go and how they are drawn. ``panels`` are the
     strip's left and right panel boxes (ref px), ``pair`` the aircraft in
-    them; ``aircraft`` is ``[overlay.inset] aircraft``."""
+    them; ``aircraft`` is ``[overlay.inset] aircraft``. Each picture sits
+    above its panel, as wide as it is: for pictures in the bottom corners
+    (``corner_panels``) the panels are lines along the safe area's bottom."""
 
     def __init__(self, look: InsetLook, panels: tuple[Rect, Rect], pair: tuple[int, int],
                  aircraft: str, symbols: str, fov: float, frame: str) -> None:  # fmt: skip
@@ -146,6 +187,8 @@ class CockpitInsets:
         keep = {"both": (0, 1), "first": (0,), "second": (1,)}[aircraft]
         self.boxes: list[tuple[int, Rect, bool]] = []  # (aircraft, ref px box, on the left)
         for k in keep:
+            if k >= len(pair):
+                continue  # a scene of one aircraft has no second
             x0, y0, x1, _ = panels[k]
             h = (x1 - x0) / look.aspect
             self.boxes.append((pair[k], (x0, y0 - look.gap - h, x1, y0 - look.gap), k == 0))
@@ -175,9 +218,12 @@ class CockpitInsets:
             x0, y0, x1, y1 = rect = tuple(v * u for v in box)
             pen.picture(rect, pic.image, radius)
             outside = isinstance(pic, OutsidePicture)
-            if not outside and self.symbols != "none":
+            if not outside and pic.symbols == "viewfinder":
+                viewfinder(pen, rect, lk.line * u, pic.seen, colors)
+            elif not outside and pic.symbols == "hud" and self.symbols != "none":
                 with pen.window(rect, radius) as canvas:
-                    self.drawer.draw(canvas, self.size(u), u, pic.rotation, pic.velocity)
+                    self.drawer.draw(canvas, self.size(u), u, pic.rotation, pic.velocity,
+                                     hfov=pic.hfov)  # fmt: skip
             if outside and positions is not None and np.isfinite(positions).all():
                 xy, z = pic.view.project(positions, (x1 - x0) / (y1 - y0))
                 if (z > 0).all():
