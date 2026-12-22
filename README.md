@@ -308,10 +308,12 @@ HUD commands are under `flight-replay hud` (`flight-replay hud frame`), and
 
 ## Status
 
-First release. The HUD over footage, the 3D one-on-one and fleet scenes
+In development, released on PyPI as it grows (see the
+[changelog](https://github.com/rhyne1012/flight-replay/blob/main/CHANGELOG.md)).
+The HUD over footage, the 3D one-on-one and fleet scenes
 work as shown above. Not built yet:
 
-- picture in picture (a second view inside the frame)
+- onboard footage and the 3D scene in one frame (pictures of the 3D scene inside the frame are built)
 - a real map as the ground of the 3D scene
 - control surfaces as parts of the aircraft model (turning a part with the data is built)
 - encoding straight from the GPU's frames
