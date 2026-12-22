@@ -108,7 +108,7 @@ class CockpitPass(ViewPass):
             return None
         w, h = self.size
         view = cockpit_view(ned[0], rot[0], hfov_deg, w / h)
-        hidden = [ac._mesh, ac._shadow]
+        hidden = [ac._mesh, ac._shadow, *(shadow for _, shadow, _ in ac._moving)]
         if not cone and i < len(r.cones):
             hidden.append(r.cones[i].group)
         image = self.picture(view, hidden)

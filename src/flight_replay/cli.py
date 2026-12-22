@@ -1429,6 +1429,22 @@ def scene_check(
                 f"model     {name}: {m.triangles} triangles, span {m.span:.2f} m, "
                 f"radius {m.radius:.2f} m from its origin"
             )
+            if len(m.parts) > 1:
+                names = [p.name for p in m.parts]
+                more = f" and {len(names) - 12} more" if len(names) > 12 else ""
+                typer.echo(f"  parts   {', '.join(names[:12])}{more}")
+            for j in m.joints:
+                users = [a for a in s.aircraft if a.model == name]
+                without = [a.key for a in users if not a.object.flight.has(j.channel)]
+                note = (
+                    f"; no {j.channel} for {', '.join(without)}: drawn at {j.offset:g} deg"
+                    if without
+                    else ""
+                )
+                typer.echo(
+                    f"  moving  {', '.join(j.parts)}: turned by {j.channel} "
+                    f"({j.gain:g} deg per unit, {j.offset:+g} deg){note}"
+                )
         tracks = s.tracks(models)
         tracks.keepout = s.camera_keepout()  # the views the clip will have
         director = s.director()

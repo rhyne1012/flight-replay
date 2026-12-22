@@ -15,7 +15,7 @@ from flight_replay.hud.background import Palette
 from flight_replay.scene.camera import CameraMode, Director, Orbit, Subject, Tracks, View
 from flight_replay.scene.environment import Environment
 from flight_replay.scene.frames import flight_poses, ned_to_world, object_matrix
-from flight_replay.scene.model import Model, merged
+from flight_replay.scene.model import Model
 from flight_replay.scene.readback import Target
 from flight_replay.scene.screen import NEAR_M, CoveragePass, Projector, camera_view
 from flight_replay.scene.shadow import GroundShadows
@@ -45,6 +45,7 @@ class Aircraft:
     _mesh: object = field(default=None, repr=False)
     _trail: object = field(default=None, repr=False)
     _shadow: object = field(default=None, repr=False)
+    _moving: list = field(default_factory=list, repr=False)  # (mesh, its shadow, joint)
     _pose_at: dict = field(default_factory=dict, repr=False)
 
     def poses(self, times: np.ndarray, origin) -> tuple[np.ndarray, np.ndarray]:
@@ -243,22 +244,40 @@ class SceneRenderer:
         gfx = self._gfx
         group = gfx.Group()
         # All parts in one mesh: they share the material, and every object
-        # drawn costs the same time on the CPU, however small.
-        part = merged(ac.model)
-        mesh = gfx.Mesh(
-            gfx.Geometry(
-                positions=(part.positions - ac.model.origin).astype(np.float32),
-                indices=part.indices,
-                normals=part.normals,
-            ),
-            gfx.MeshPhongMaterial(color=ac.color, shininess=20, specular="#333333"),
-        )
-        group.add(mesh)
+        # drawn costs the same time on the CPU, however small. Parts that
+        # turn (the model's joints) are a mesh each, turned every frame.
+        material = gfx.MeshPhongMaterial(color=ac.color, shininess=20, specular="#333333")
+
+        def mesh_of(part):
+            return gfx.Mesh(
+                gfx.Geometry(
+                    positions=(part.positions - ac.model.origin).astype(np.float32),
+                    indices=part.indices,
+                    normals=part.normals,
+                ),
+                material,
+            )
+
+        fixed, turning = ac.model.split()
+        still = gfx.Group()  # what the first shadow is made of
+        if fixed is not None:
+            mesh = mesh_of(fixed)
+            group.add(mesh)
+            still.add(gfx.Mesh(mesh.geometry, material))
         ac._mesh = group
         self.scene.add(group)
-        ac._shadow = self.shadows.make(group)
+        ac._shadow = self.shadows.make(still) if still.children else None
         if ac._shadow is not None:
             self.scene.add(ac._shadow)
+        for part, joint in zip(turning, ac.model.joints, strict=True):
+            mesh = mesh_of(part)
+            group.add(mesh)
+            alone = gfx.Group()
+            alone.add(gfx.Mesh(mesh.geometry, material))
+            shadow = self.shadows.make(alone)
+            if shadow is not None:
+                self.scene.add(shadow)
+            ac._moving.append((mesh, shadow, joint))
         if ac.trail_s > 0:
             fade = np.linspace(0.0, 1.0, TRAIL_POINTS, dtype=np.float32) ** 0.7
             colors = np.empty((TRAIL_POINTS, 4), np.float32)
@@ -283,6 +302,11 @@ class SceneRenderer:
                 matrix = object_matrix(ned_to_world(ned[0]), rot[0], ac.model.to_body, ac.scale)
                 ac._mesh.local.matrix = matrix
             self.shadows.place(ac._shadow, matrix)
+            for mesh, shadow, joint in ac._moving:
+                value = ac.flight.sample_many(np.array([t]), (joint.channel,))[joint.channel][0]
+                turn = joint.matrix(joint.angle(value), ac.model.origin)
+                mesh.local.matrix = turn
+                self.shadows.place(shadow, None if matrix is None else matrix @ turn)
             if ac._trail is not None:
                 times = np.linspace(t - ac.trail_s, t, TRAIL_POINTS)
                 trail, _ = ac.poses(times, self.origin)
@@ -346,7 +370,7 @@ class SceneRenderer:
         out = []
         for i in self.layout.hidden(pace):
             ac = self.aircraft[i]
-            out += [ac._mesh, ac._shadow, ac._trail]
+            out += [ac._mesh, ac._shadow, ac._trail, *(shadow for _, shadow, _ in ac._moving)]
             if not self.layout.cone and i < len(self.cones):
                 out.append(self.cones[i].group)
         return [o for o in out if o is not None]

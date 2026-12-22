@@ -366,6 +366,27 @@ class ConeConfig(_Table):
         return self
 
 
+class MovingPart(_Table):
+    """[[models.NAME.moving]]: parts of the model file that turn together about
+    a hinge line, driven by a channel of the aircraft (a folding wing, a
+    control surface). Angle in degrees = gain x channel value + offset,
+    positive by the right-hand rule about ``axis``; at 0 the parts are where
+    the file has them, and so they are where the aircraft has no value."""
+
+    parts: list[str] = Field(min_length=1)  # names of the file's parts (`scene check` lists them)
+    pivot: tuple[float, float, float]  # a point on the hinge line, model axes, metres
+    axis: tuple[float, float, float]  # direction of the hinge line, model axes
+    channel: str  # the channel that drives it, e.g. "user.WingAngle" (ACMI property WingAngle)
+    gain: float = 1.0  # degrees per unit of the channel (e.g. 25 for a ratio of full travel 25 deg)
+    offset: float = 0.0  # degrees at channel value 0
+
+    @model_validator(mode="after")
+    def _axis(self):
+        if not any(self.axis):
+            raise ValueError("axis must not be [0, 0, 0]")
+        return self
+
+
 class ModelConfig(_Table):
     """[models.NAME]: a mesh file, or the built-in placeholder when ``file`` is left out."""
 
@@ -376,11 +397,23 @@ class ModelConfig(_Table):
     origin: tuple[float, float, float] | None = None  # model point at the aircraft position, metres
     scale: float = Field(1.0, ge=0.01, le=1000)  # display scale: drawn this many times life size
     span: float | None = Field(None, gt=0)  # wing span of the placeholder, metres (default 2)
+    moving: list[MovingPart] = Field(default_factory=list)  # [[models.NAME.moving]] (with file)
+
+    def joints(self):
+        """The moving parts as the model loader takes them (pivots in metres)."""
+        from flight_replay.scene.model import Joint
+
+        return tuple(
+            Joint(tuple(m.parts), np.array(m.pivot), np.array(m.axis), m.channel, m.gain, m.offset)
+            for m in self.moving
+        )
 
     @model_validator(mode="after")
     def _consistent(self):
         if self.file is None:
             given = [k for k in ("nose", "up", "unit") if k in self.model_fields_set]
+            if self.moving:
+                given.append("moving")
             if given:
                 raise ValueError(
                     f"{', '.join(given)} describe a model file; this model has no file (it is "
@@ -1068,7 +1101,7 @@ class Scene:
                 if m.file is None:
                     out[name] = placeholder_model(m.span or PLACEHOLDER_SPAN_M, m.origin)
                 else:
-                    out[name] = load_model(m.file, m.nose, m.up, m.unit, m.origin)
+                    out[name] = load_model(m.file, m.nose, m.up, m.unit, m.origin, m.joints())
             except Exception as e:  # trimesh raises many kinds
                 raise SceneError(f"models.{name}.file: cannot load {m.file}: {e}") from None
         return out

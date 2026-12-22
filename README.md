@@ -312,7 +312,7 @@ work as shown above. Not built yet:
 
 - picture in picture (a second view inside the frame)
 - a real map as the ground of the 3D scene
-- moving control surfaces on the aircraft model
+- control surfaces as parts of the aircraft model (turning a part with the data is built)
 - encoding straight from the GPU's frames
 - a head-to-head strip comparing the two aircraft over time
 
