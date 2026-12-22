@@ -15,7 +15,7 @@ pace, so it keeps its pace in slow motion and through a hold. The order:
 
 1. under the aircraft (a layer cut by the aircraft coverage and by the
    plates): the 2D trails;
-2. the line of sight and the target designator; the readout;
+2. the line of sight and the marker; the readout;
 3. each label (plate, identity bar, leader, rows);
 4. title and clock.
 """
@@ -45,10 +45,10 @@ from flight_replay.scene.overlay.elements import (
     Strip,
     TagLabel,
     TitleBlock,
-    draw_designator,
     draw_dots_trail,
     draw_line_of_sight,
     draw_line_trail,
+    draw_marker,
     draw_ribbon_trail,
     rgba,
     scale_rect,
@@ -96,7 +96,7 @@ from flight_replay.scene.overlay.placement import (
     smooth_runs,
     unit_vector,
 )
-from flight_replay.scene.overlay.state import WHITE, Readouts, second_units, shooters, units
+from flight_replay.scene.overlay.state import WHITE, Readouts, scorers, second_units, units
 from flight_replay.scene.overlay.tempo import TempoCue
 from flight_replay.scene.scoring import ScoringTimeline, resolve_pair
 from flight_replay.scene.screen import OnScreen, Projector
@@ -120,8 +120,8 @@ class Prepared:
     labels: dict  # aircraft -> (box, leader start, leader end, bar on the left)
     rbox: tuple | None  # the readout's box
     seg: tuple | None  # the line of sight
-    targets: list  # (OnScreen, how far its designator has closed in (0 to 1), colour) per mark
-    readout: tuple[str, str] | None  # range and closure text
+    marks: list  # (OnScreen, how far its marker has closed in (0 to 1), colour) per mark
+    readout: tuple[str, str] | None  # range and closing speed text
     contents: dict  # aircraft -> Content of its label
     trails: list  # Overlay._trail_marks
     alphas: dict | None = None  # block (aircraft, "readout") -> opacity below 1 (a cut's fade)
@@ -234,12 +234,14 @@ class Overlay:
         if cockpit and self.insets is None and not ins.split:
             raise ValueError(
                 "the cockpit as the large picture ([overlay.inset] main or a shot's main) needs "
-                "the cockpit pictures: a duel of two aircraft with [overlay.strip] shown, or "
-                'the pictures in the corners ([overlay.inset] place = "corners")'
+                "the cockpit pictures: a pursuit game of two aircraft with [overlay.strip] shown, "
+                'or the pictures in the corners ([overlay.inset] place = "corners")'
             )
         self.layout = layout
         if ins.show and ins.split and not self.layout.split:
-            raise ValueError("[overlay.inset] split needs a duel: two aircraft scored as a pair")
+            raise ValueError(
+                "[overlay.inset] split needs a pursuit game: two aircraft scored as a pair"
+            )
         if self.layout.split:  # the cockpit has half the frame: no small pictures
             self.insets = None
         shown = self.layout.any_cockpit or self.layout.split
@@ -258,8 +260,8 @@ class Overlay:
         if style == "tag":
             self.label = TagLabel(scaled_look(self._plate(TAG), lab.size),
                                   self.measures.rule.win_s, lab.score,
-                                  self.readouts.aim_template(), lab.win, lab.callsign,
-                                  lab.aim_zero)  # fmt: skip
+                                  self.readouts.score_template(), lab.win, lab.callsign,
+                                  lab.score_zero)  # fmt: skip
             self.lengths = tuple(lab.leaders or BLOCK_LEADERS)
         elif style == "chip":
             self.label = ChipLabel(scaled_look(CHIP, lab.size))
@@ -272,13 +274,13 @@ class Overlay:
             self.label = BlockLabel(
                 scaled_look(self._plate(BLOCK_LOOKS[style]), lab.size), fields,
                 {f: ro.unit(f) for f in fields}, {f: ro.template(f) for f in fields}, lab.score,
-                lab.hit, self.measures.rule.win_s, lab.bar,
+                lab.opponent, self.measures.rule.win_s, lab.bar,
             )  # fmt: skip
             self.lengths = tuple(lab.leaders or BLOCK_LEADERS)
         los = config.line_of_sight
         self.readout = Readout(
             self._plate(READOUT_LOOKS[los.style]), self.units.range[1], self.units.speed[1],
-            self.readouts.range_template(), self.readouts.closure_template(),
+            self.readouts.range_template(), self.readouts.closing_template(),
         )  # fmt: skip
         t = config.title
         self.title = TitleBlock(title_look(t.style, t.font), t.text, t.subtitle, t.cap,
@@ -354,20 +356,20 @@ class Overlay:
         )
 
     def _mark_color(self, i: int) -> tuple[int, int, int, int]:
-        """The designator's colour when aircraft ``i`` scores ([overlay.designator] color)."""
-        if self.config.designator.color == "scorer":
+        """The marker's colour when aircraft ``i`` scores ([overlay.marker] color)."""
+        if self.config.marker.color == "scorer":
             return rgba(self.members[i].color)
         return WHITE
 
-    def _locked(self, i: int, t: float, p: float) -> float:
-        """How far aircraft ``i``'s designator has closed in at pace ``p``:
-        0 as its zone takes the opponent, 1 once ``lock`` seconds of video at
-        normal speed have passed."""
-        lock = self.config.designator.lock
+    def _closed(self, i: int, t: float, p: float) -> float:
+        """How far aircraft ``i``'s marker has closed in at pace ``p``:
+        0 as its zone takes the opponent, 1 once ``close_time`` seconds of
+        video at normal speed have passed."""
+        over = self.config.marker.close_time
         start = self.measures.since(i, t)
-        if lock <= 0 or not np.isfinite(start):
+        if over <= 0 or not np.isfinite(start):
             return 1.0
-        return float(min(1.0, max(0.0, (p - self.tempo.pace(start)) / lock)))
+        return float(min(1.0, max(0.0, (p - self.tempo.pace(start)) / over)))
 
     def zone_boxes(self) -> tuple[tuple[float, float, float, float], ...]:
         """Every zone of the overlay the moving labels keep off (title, clock,
@@ -395,8 +397,8 @@ class Overlay:
         return Keepout(tuple(boxes), self.config.inset.camera)
 
     def _strip(self) -> tuple[Strip | None, Readouts | None]:
-        """The bottom strip of a duel and the readouts of its second system,
-        or None where there is no duel of exactly two aircraft (a third would
+        """The bottom strip of a pursuit game and the readouts of its second system,
+        or None where there is no game of exactly two aircraft (a third would
         have no panel), the strip is off or its panels do not fit side by
         side (its centre is left out where it does not fit). A quantity whose
         unit is the same in both systems (range in metres under metric
@@ -419,11 +421,11 @@ class Overlay:
             both = [f for f in fields if f in ("speed", "height")]
             seconds = {f: (second.unit(f), second.template(f)) for f in both
                        if differs(second.unit(f), ro.unit(f))}  # fmt: skip
-        range_second = closure_second = None
+        range_second = closing_second = None
         if second is not None and differs(su.range[1], self.units.range[1]):
             range_second = (su.range[1], second.range_template())
         if second is not None and differs(su.speed[1], self.units.speed[1]):
-            closure_second = (su.speed[1], second.closure_template())
+            closing_second = (su.speed[1], second.closing_template())
         callsigns = [self.members[i].callsign for i in self.pair]
 
         def make(with_centre: bool) -> Strip:
@@ -432,8 +434,8 @@ class Overlay:
                 centre = {
                     "range_unit": self.units.range[1], "speed_unit": self.units.speed[1],
                     "range_template": ro.range_template(),
-                    "closure_template": ro.closure_template(),
-                    "range_second": range_second, "closure_second": closure_second,
+                    "closing_template": ro.closing_template(),
+                    "range_second": range_second, "closing_second": closing_second,
                 }  # fmt: skip
             return Strip(self._plate(STRIP), fields, {f: ro.unit(f) for f in fields},
                          {f: ro.template(f) for f in fields}, seconds, callsigns,
@@ -458,11 +460,11 @@ class Overlay:
         centre = None
         c = self.strip.centre
         if c is not None:
-            centre = {"range": ro.range_text(pace), "closure": ro.closure_text(pace)}
+            centre = {"range": ro.range_text(pace), "closing": ro.closing_text(pace)}
             if c["range_second"] is not None:
                 centre["range_second"] = second.range_text(pace)
-            if c["closure_second"] is not None:
-                centre["closure_second"] = second.closure_text(pace)
+            if c["closing_second"] is not None:
+                centre["closing_second"] = second.closing_text(pace)
         self.strip.draw(pen, self.u, self.safe, (panels[0], panels[1]), centre)
 
     def _role(self, mb: Member) -> str:
@@ -549,7 +551,7 @@ class Overlay:
                 specs[i] = spec
         los = np.full((t_n, 2, 2), np.nan)
         line = np.full((t_n, 2, 2), np.nan)
-        designators = np.full((t_n, 2, 4), np.nan)
+        markers = np.full((t_n, 2, 4), np.nan)
         gap = self.config.label.gap
         if self.pair is not None:
             a, b = self.pair
@@ -564,22 +566,22 @@ class Overlay:
                     part = clip_line(xy[a, k], xy[b, k], self.label_safe)
                     if part is not None:
                         line[k] = part
-            if self.config.designator.show:
-                pad = self.config.designator.pad
+            if self.config.marker.show:
+                pad = self.config.marker.pad
                 for k in range(t_n):
-                    for n, i in enumerate(shooters(self.readouts.states(float(flight[k])))):
+                    for n, i in enumerate(scorers(self.readouts.states(float(flight[k])))):
                         o = self.measures.opponent(i)
                         if o is not None and np.isfinite(xy[o, k]).all():
                             half = radius[o, k] + pad
                             x, y = xy[o, k]
-                            designators[k, n % 2] = (x - half, y - half, x + half, y + half)
+                            markers[k, n % 2] = (x - half, y - half, x + half, y + half)
         avoid = np.zeros((t_n, 0, 2))
         if self.draws_trails and self.config.trail.style != "none":
             avoid = self._avoid(flight, views)
         return Geometry(
             times, free_steps(times, self.cuts), xy, pts, size, velocity, anchors, specs, los,
             line, self.readout.size if self._has_readout() else None, self.pair,
-            np.array(self.keepouts, float).reshape(-1, 4), self.label_safe, designators, avoid,
+            np.array(self.keepouts, float).reshape(-1, 4), self.label_safe, markers, avoid,
             self.lengths, gap,
         )  # fmt: skip
 
@@ -737,7 +739,7 @@ class Overlay:
         For each block in turn (twice round, each seeing where the others
         are drawn) ``glide`` finds the cheapest way through the grid of its
         offsets from where it hangs: near the place the plan gives it, never
-        over an aircraft, another block, a designator square or the title
+        over an aircraft, another block, a marker square or the title
         and clock, nor out of the safe area where it can help it, and moving
         at most ``max_speed``. Knowing what comes, it sets off in time to go
         round what would cover it. The way found is smoothed (``smooth_runs``)
@@ -880,13 +882,13 @@ class Overlay:
         return {k: a for k, a in out.items() if a < 1.0}
 
     def squares(self, t: float, on: list[OnScreen]) -> list[tuple]:
-        """The designator squares drawn at ``t`` (ref px)."""
+        """The marker squares drawn at ``t`` (ref px)."""
         out = []
-        if self.pair is not None and self.config.designator.show:
-            for i in shooters(self.readouts.states(t)):
+        if self.pair is not None and self.config.marker.show:
+            for i in scorers(self.readouts.states(t)):
                 o = self.measures.opponent(i)
                 if o is not None and on[o].visible:
-                    half = on[o].radius + self.config.designator.pad
+                    half = on[o].radius + self.config.marker.pad
                     x, y = on[o].xy
                     out.append((x - half, y - half, x + half, y + half))
         return out
@@ -961,22 +963,22 @@ class Overlay:
         seg = None
         if self.pair is not None and self._los(p):
             seg = los_segment(on[self.pair[0]], on[self.pair[1]], cfg.label.gap)
-        targets = []
-        if self.pair is not None and cfg.designator.show:
-            for i in shooters(states):
-                target = self.measures.opponent(i)
-                if target is not None and on_px[target].visible:
-                    targets.append((on_px[target], self._locked(i, t, p), self._mark_color(i)))
+        marks = []
+        if self.pair is not None and cfg.marker.show:
+            for i in scorers(states):
+                other = self.measures.opponent(i)
+                if other is not None and on_px[other].visible:
+                    marks.append((on_px[other], self._closed(i, t, p), self._mark_color(i)))
         readout = None
         if rbox is not None:
-            readout = (self.readouts.range_text(p), self.readouts.closure_text(p))
+            readout = (self.readouts.range_text(p), self.readouts.closing_text(p))
         contents = {i: self.content(i, t, p) for i in labels} if cfg.label.show else {}
         trails = []
         if cfg.trail.style in ("dots", "line", "ribbon"):  # not the cockpit's own, seen from it
             trails = self._trail_marks(t, view, self.layout.hidden(p))
         keys = [*labels, *(["readout"] if rbox is not None else [])]
         alphas = self.alphas(p, keys)
-        return Prepared(t, p, labels, rbox, seg, targets, readout, contents, trails, alphas)
+        return Prepared(t, p, labels, rbox, seg, marks, readout, contents, trails, alphas)
 
     def paint(self, frame: np.ndarray, p: Prepared, coverage: np.ndarray | None = None,
               pictures: dict | None = None):  # fmt: skip
@@ -1025,9 +1027,9 @@ class Overlay:
                         draw_line_of_sight(pen, u, p.seg, None, self.readout.look)
                         pen.flush()
                     canvas.restore()
-        for target, locked, color in p.targets:
-            draw_designator(pen, u, target.xy, target.radius, cfg.designator.pad,
-                            cfg.designator.style, locked, color)  # fmt: skip
+        for mark, closed, color in p.marks:
+            draw_marker(pen, u, mark.xy, mark.radius, cfg.marker.pad,
+                        cfg.marker.style, closed, color)  # fmt: skip
         pen.flush()
         if p.rbox is not None and alphas.get("readout", 1.0) > 0:
             with pen.opacity(alphas.get("readout", 1.0)):

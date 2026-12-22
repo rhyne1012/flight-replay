@@ -4,7 +4,7 @@ an aircraft's cockpit view (``[overlay.inset] main``).
 The renderer, the GPU-free projector and the overlay all take the main
 view here, so that a plan made without a GPU is the plan the renderer
 draws. With the cockpit as the main picture, the outside view is shown
-small over that aircraft's panel (a tactical view, ``outside_view``),
+small over that aircraft's panel (``outside_view``),
 framed for the small picture's shape without the keep-out of the cockpit
 pictures.
 """
@@ -103,9 +103,9 @@ class Layout:
 
 
 def layout_of(inset, pair: tuple[int, int] | None, starts=(), mains=(), tempo=None) -> Layout:
-    """The layout of ``[overlay.inset]`` options for the duel ``pair``
+    """The layout of ``[overlay.inset]`` options for the game ``pair``
     (aircraft indices) and the shots' own ``main`` (``starts``, ``mains``);
-    the outside view when there is no duel or no inset."""
+    the outside view when there is no game or no inset."""
     if inset is None or not inset.show or pair is None:
         return Layout()
     whose = pair[0 if inset.whose == "first" else 1]

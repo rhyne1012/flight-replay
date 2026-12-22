@@ -6,10 +6,11 @@
 > for it should write. Nothing in the "Recommended output" section is fixed
 > yet; parts marked *proposal* are not read by the tool today.
 
-The format is Tacview's ACMI 2.2 text format. The reader is
+The format is the ACMI 2.2 text format (the flight recording format of the
+Tacview viewer). The reader is
 `src/flight_replay/source/acmi.py`; the scene uses its channels through
 `scene/poses.py` (positions and attitudes), `scene/overlay/measure.py`
-(readouts), `scene/scoring.py` (the duel's scoring, which the overlay, the
+(readouts), `scene/scoring.py` (the game's scoring, which the overlay, the
 cones and `scene/events.py` read) and `scene/events.py`.
 
 ## 1. What is read today
@@ -37,7 +38,7 @@ cones and `scene/events.py` read) and `scene/events.py`.
   median step of each channel is its "usual step".
 - A record is a keyframe. An object stays where it was last written until it
   is removed (`-<id>`) or the file ends: the last value is held to that
-  time. Gaps between records are bridged, as Tacview does.
+  time. Gaps between records are bridged, as the format's viewer does.
 - A removed object ends at its removal: it has no position and no property
   values after it (a `Scoring` flag stops there; a `ScoreTime` keeps the
   value it had reached). Writing a removed id again is refused with the two
@@ -50,7 +51,7 @@ cones and `scene/events.py` read) and `scene/events.py`.
   as written.
 - Text properties used: `Name`, `CallSign` (label; else `Name`, else the
   id), `Pilot` (the overlay's role text), `Color` (the aircraft colour unless
-  the scene file sets one; Tacview's colour names), `Type`. Other text
+  the scene file sets one; the format's colour names), `Type`. Other text
   properties are kept and not used.
 - `T=` is the transform, in any of the four forms:
   `lon|lat|alt`, `lon|lat|alt|u|v`, `lon|lat|alt|roll|pitch|yaw`,
@@ -96,12 +97,12 @@ in SCENE.md):
 | Property | Unit | Used for |
 |---|---|---|
 | `Scoring` | 1 while the aircraft scores, else 0 | cones, the overlay's state, `scene events` (with `ScoreTime`) |
-| `ScoreTime` | s, summed time on target so far | cones' fill, AIM and HIT times, the winner |
+| `ScoreTime` | s, summed scoring time so far | cones' fill, SCORE and OPP times, the winner |
 | `Nz`, `G`, `LoadFactor` | g | the label's load factor, after `VerticalGForce`, in this order |
 | `Kts` | knots, airspeed | the label's speed, after `IAS`, `CAS` and `TAS` |
 | `AglFt` | feet above ground | the label's height, after `AGL` |
 
-`Scoring` and `ScoreTime` are used only when both aircraft of the duel have
+`Scoring` and `ScoreTime` are used only when both aircraft of the game have
 both (`[scoring] source`). A user channel whose values in the whole
 file are whole numbers with at most 16 different values (such as `Scoring`)
 holds its value until the next record; other channels are interpolated
@@ -116,11 +117,11 @@ answer.
 
 | Quantity | Computed from | How good |
 |---|---|---|
-| Velocity | central differences of position | within 0.01 % on a steady turn at 10 Hz; used for ground speed, closure rate, turns and merges |
+| Velocity | central differences of position | within 0.01 % on a steady turn at 10 Hz; used for ground speed, closing speed, turns and close passes |
 | Speed | speed over the ground (horizontal: north and east only) | equals true airspeed only without wind; indicated airspeed is lower than true by about 2 % per 300 m of height |
 | Height above ground | altitude minus the scene's ground level (`[environment] ground`) | right over flat ground only |
 | Load factor | local quadratic fit to the positions over 0.8 s, along the body's vertical axis | steady 2 G turn at 10 Hz: within 0.002 G (0.007 G with positions rounded to 1 cm); pull-up: 0.005 G (0.011 G); a change from 1 to 2 G within one second: up to 0.19 G off at any sample rate (the fit's window smooths it); no value within 0.4 s of the ends of the data or across a gap |
-| Scoring and time on target | the scoring rule of the scene file (`[scoring]`) on a 0.05 s grid that ends at the end of the recording, with each aircraft's appearance and removal as samples of their own (nothing scores after a removal) | as good as the rule matches the referee's; the start and end of scoring can differ by a grid step, the win is found inside its step |
+| Scoring and scoring time | the scoring rule of the scene file (`[scoring]`) on a 0.05 s grid that ends at the end of the recording, with each aircraft's appearance and removal as samples of their own (nothing scores after a removal) | as good as the rule matches the referee's; the start and end of scoring can differ by a grid step, the win is found inside its step |
 | Pose between samples | a cubic curve through the samples (`[output] interpolation = "smooth"`, see SCENE.md) | 10 Hz data: position within 0.012 cm of the truth on a turn and a pull-up (straight lines: 1.4 and 1.9 cm), attitude within 0.03 deg in a roll reversal (slerp: 0.73 deg); no jumps of speed or turn rate at samples |
 | Throttle, control surfaces | nothing | not shown |
 
@@ -143,7 +144,7 @@ where a replay is most often slowed down.
 
 If the referee decides at 10 Hz, write its properties (`Scoring`,
 `ScoreTime`) on every record anyway: they then repeat for several records,
-which is fine (scoring holds its value; time on target is interpolated
+which is fine (scoring holds its value; scoring time is interpolated
 between the referee's steps).
 
 ### Properties worth writing, per aircraft and record
@@ -157,11 +158,11 @@ between the referee's steps).
 | Throttle | `Throttle` | ratio, 3 decimals |
 | Control surfaces | `AileronLeft`, `AileronRight`, `Elevator`, `Rudder`, `Flaps` | ratio of full travel, 3 decimals; say the sign convention in the header (`Comments`) |
 | Scoring state | `Scoring` | 0 or 1 |
-| Accumulated time on target | `ScoreTime` | s, 2 decimals, never decreasing |
+| Accumulated scoring time | `ScoreTime` | s, 2 decimals, never decreasing |
 | Angle of attack, sideslip (optional) | `AOA`, `AOS` | deg, 2 decimals |
 
 Prefer the standard property names over custom ones (`AGL` over `AglFt`,
-`IAS` over `Kts`): their units are fixed by the format, and Tacview shows
+`IAS` over `Kts`): their units are fixed by the format, and other ACMI viewers show
 them too.
 
 *Proposal, not read yet:* the scoring rule's parameters as global

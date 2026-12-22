@@ -1,4 +1,4 @@
-"""Automatic direction of a duel clip: shots chosen from the fight's facts.
+"""Automatic direction of a pursuit clip: shots chosen from the game's facts.
 
 ``measure`` says what a viewer sees of the aircraft in a camera plan, in
 the picture (in frame, size, overlap, under a cockpit picture, how fast

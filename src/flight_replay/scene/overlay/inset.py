@@ -103,7 +103,7 @@ def viewfinder(pen: Pen, rect: Rect, width: float, seen=(), colors=None) -> None
 
 @dataclass(frozen=True)
 class OutsidePicture:
-    """The outside view as a small picture (the tactical view, with the
+    """The outside view as a small picture (the outside view, with the
     cockpit as the main picture), and the view it was seen from."""
 
     image: np.ndarray  # (H, W, 4) uint8 RGBA

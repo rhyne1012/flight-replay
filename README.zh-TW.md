@@ -4,12 +4,12 @@
 
 [English](https://github.com/rhyne1012/flight-replay/blob/main/README.md)
 
-![模擬一對一纏鬥之導演剪輯：自攻擊方肩後以四分之一速度呈現其計分過程，攝影機連續上升至俯視，再下降回到攻擊方後方，最後凍結勝負瞬間，同時攝影機環繞並推近](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-clear-directed.webp)
+![模擬一對一追逐對局之導演剪輯：自得分方肩後以四分之一速度呈現其得分過程，攝影機連續上升至俯視，再下降回到該機後方，最後凍結勝負瞬間，同時攝影機環繞並推近](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-clear-directed.webp)
 
-*依一份簡短場景檔導演之模擬一對一纏鬥：A 肩後視角下以四分之一速度呈現其計分過程（播放倍率以青色標籤顯示於時鐘旁）；
+*依一份簡短場景檔導演之模擬一對一追逐對局：A 肩後視角下以四分之一速度呈現其得分過程（播放倍率以青色標籤顯示於時鐘旁）；
 攝影機連續上升至俯視，再連續下降回到 A 後方；最後定格於勝負瞬間，攝影機同時環繞該機。*
 
-`flight-replay` 依據 PX4 飛行紀錄，於機上影片疊加儀表；依據 ACMI 檔，以三維方式重播一對一纏鬥；
+`flight-replay` 依據 PX4 飛行紀錄，於機上影片疊加儀表；依據 ACMI 檔，以三維方式重播一對一追逐對局；
 並可同時呈現數百架次模擬飛行。本工具為輕量之命令列程式，於無桌面環境之 Linux 即可執行。
 本工具不提供互動式編輯器：場景為一份簡短之文字檔，由 AI 代理（或使用者）撰寫，
 再以數個指令檢查、預覽並輸出。畫面風格取法航空顯示器，而非電子遊戲。
@@ -46,40 +46,40 @@ uv run flight-replay hud frame tests/anchors/stab-30s/flight.ulg --at 12 -o hud.
 uv run flight-replay hud clip tests/anchors/stab-30s/flight.ulg --from 10 --to 15 -o hud.mp4
 ```
 
-### 2. 一對一纏鬥之三維重播
+### 2. 一對一追逐對局之三維重播
 
 輸入 ACMI 檔，輸出經過導演之影片：由選定之攝影機（側視、越肩、俯視）分鏡拍攝，
-每架飛機附標籤，顯示其鎖定對方之時間；畫面下緣之對照條比較兩機之速度、高度、負載因數、
-偏離角、距離與接近率（以節與英尺為主，公制以小字列於其下）；目標進入計分錐時錐體變色，一方持續鎖定對方達規定時間即判定勝方。
+每架飛機附標籤，顯示其累積得分時間；畫面下緣之對照條比較兩機之速度、高度、負載因數、
+機鼻方向與兩機連線之夾角、距離與接近速度（以節與英尺為主，公制以小字列於其下）；對手進入得分錐時錐體變色，一方之累積得分時間達規定時間即判定勝方。
 
-![模擬一對一纏鬥之三維畫面：攻擊方之計分錐籠罩另一架飛機，各機旁之標籤顯示其鎖定時間，畫面下緣之對照條比較兩機](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-clear.jpg)
+![模擬一對一追逐對局之三維畫面：得分方之得分錐籠罩另一架飛機，各機旁之標籤顯示其累積得分時間，畫面下緣之對照條比較兩機](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-clear.jpg)
 
-*模擬一對一纏鬥中 A 計分之瞬間：A 之計分錐（機鼻偏離 10° 以內、距離 20 至 40 公尺）涵蓋 B，
-A 之標籤以綠色累計其鎖定時間。畫面下緣之對照條比較兩機，中央為距離 R 與接近率 VC。*
+*模擬一對一追逐對局中 A 得分之瞬間：A 之得分錐（以機鼻方向為軸、半頂角 10°、距離 20 至 40 公尺）涵蓋 B，
+A 之標籤以綠色累計其得分時間。畫面下緣之對照條比較兩機，中央為距離 R 與接近速度 VC。*
 
-![越過攻擊方肩後拍攝其首次進入計分，隨後攝影機連續上升至俯視畫面](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-clear-scoring.webp)
+![越過得分方肩後拍攝其首次開始得分，隨後攝影機連續上升至俯視畫面](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-clear-scoring.webp)
 
-*A 計分前後 5.5 秒：越過 A 之肩後拍攝，隨後攝影機連續上升至俯視。*
+*A 得分前後 5.5 秒：越過 A 之肩後拍攝，隨後攝影機連續上升至俯視。*
 
-![勝負判定瞬間：籠罩 B 之計分錐及其邊緣、受鎖定飛機四周之圓角角括號、A 標籤中綠色之 WIN 及其時間 1.0 s，以及畫面下緣之對照條](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-clear-win.jpg)
+![勝負判定瞬間：籠罩 B 之得分錐及其邊緣、位於對方得分錐內之飛機四周之圓角角括號、A 標籤中綠色之 WIN 及其時間 1.0 s，以及畫面下緣之對照條](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-clear-win.jpg)
 
-*勝負判定瞬間：計分錐，以及受鎖定飛機四周之角括號（計分錐涵蓋該機時向內收合）；
-A 之鎖定時間達到判勝時間時，其標籤顯示 WIN。標籤與對照條皆置於毛玻璃底板之上。
-遭鎖定之時間無須另列，即為對方之 AIM。對照條中各數值以節與英尺為主，
+*勝負判定瞬間：得分錐，以及位於對方得分錐內之飛機四周之角括號（得分錐涵蓋該機時向內收合）；
+A 之累積得分時間達到判勝時間時，其標籤顯示 WIN。標籤與對照條皆置於毛玻璃底板之上。
+對方之累積得分時間即其 SCORE，無須另列。對照條中各數值以節與英尺為主，
 公尺每秒與公尺以小字列於其下。*
 
-![同一瞬間開啟座艙小畫面：各機對照條上方為該機座艙視角，疊有地平線、俯仰刻度、航跡標記與機頭符號，自身計分錐呈現為環繞機頭之圓環；B 位於 A 之圓環內](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-clear-inset.jpg)
+![同一瞬間開啟座艙小畫面：各機對照條上方為該機座艙視角，疊有地平線、俯仰刻度、航跡標記與機頭符號，自身得分錐呈現為環繞機頭之圓環；B 位於 A 之圓環內](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-clear-inset.jpg)
 
 *設定 `[overlay.inset] show = true` 後，各機對照條上方顯示其座艙視角：畫面中心即機頭指向，
-疊有機上 HUD 之部分符號；自身計分錐自內部觀之為環繞機頭之圓環。圖中 B 位於 A 之圓環內。
+疊有機上 HUD 之部分符號；自身得分錐自內部觀之為環繞機頭之圓環。圖中 B 位於 A 之圓環內。
 取景鏡頭會讓飛機保持在小畫面上方（`camera = "above"`；設為 `"corners"` 則僅避開兩個小畫面）。
 設定 `main = "cockpit"` 時，一機之座艙視角佔滿畫面並疊上精簡之機上 HUD，外部視角改為小畫面；
 `split = true` 則左右各半；各鏡頭亦可自設 `main` 以切換主畫面。*
 
-場景檔（`duel.toml`，置於 ACMI 檔旁；此例使用 [`scripts/make_duel_acmi.py`](https://github.com/rhyne1012/flight-replay/blob/main/scripts/make_duel_acmi.py) 產生之虛構纏鬥）：
+場景檔（`game.toml`，置於 ACMI 檔旁；此例使用 [`scripts/make_pursuit_acmi.py`](https://github.com/rhyne1012/flight-replay/blob/main/scripts/make_pursuit_acmi.py) 產生之虛構追逐對局）：
 
 ```toml
-input = "duel.acmi"
+input = "game.acmi"
 
 [[aircraft]]
 object = "101"
@@ -97,7 +97,7 @@ camera = "fit"
 bearing = 100
 elevation = 20
 
-[[shot]]                       # 越過 A 之肩後拍攝追擊與勝負
+[[shot]]                       # 越過 A 之肩後拍攝追逐與勝負
 from = 12.0
 camera = "chase"
 target = "101"
@@ -107,17 +107,17 @@ elevation = 12
 blend = 4.6
 
 [overlay.title]
-text = "Synthetic duel"
+text = "Synthetic pursuit game"
 
 [cone]
 look = "rim"
 ```
 
 ```bash
-flight-replay scene clip --scene duel.toml -o duel.mp4
+flight-replay scene clip --scene game.toml -o game.mp4
 ```
 
-慢動作與定格僅需再加數行：下例將 A 之計分過程放慢為四分之一速度，並將勝負瞬間定格 2 秒，
+慢動作與定格僅需再加數行：下例將 A 之得分過程放慢為四分之一速度，並將勝負瞬間定格 2 秒，
 期間攝影機環繞 A（見 [docs/SCENE.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/SCENE.md)「Slow motion and holds」，英文）：
 
 ```toml
@@ -196,10 +196,10 @@ flight-replay scene clip --scene fleet.toml -o fleet.mp4
 各指令提供事實與畫面供代理判斷，不代為決定美感：
 
 ```bash
-flight-replay scene events fight.acmi            # 時長、計分、勝方、交會、誰在誰後方
-flight-replay scene check duel.toml              # 將輸出之內容與警告；不需 GPU
-flight-replay scene direct duel.toml -o d.toml   # 依可量測之規則選擇鏡頭，作為起點
-flight-replay scene preview --scene duel.toml -o sheet.png --at 7.2,12.9   # 供檢視之縮圖總覽
+flight-replay scene events game.acmi            # 時長、得分、勝方、近距離交會、誰在誰後方
+flight-replay scene check game.toml              # 將輸出之內容與警告；不需 GPU
+flight-replay scene direct game.toml -o d.toml   # 依可量測之規則選擇鏡頭，作為起點
+flight-replay scene preview --scene game.toml -o sheet.png --at 7.2,12.9   # 供檢視之縮圖總覽
 flight-replay scene cameras                      # 所有攝影機及其選項
 flight-replay scene overlay                      # 所有疊加層表格及選項
 flight-replay scene fleet                        # 所有機隊表格及選項
@@ -211,7 +211,7 @@ flight-replay hud elements                       # 所有 HUD 元件及選項
 請先以 `uptime`、`nproc` 與 `nvidia-smi` 查看機器狀態，若平均負載接近本行程可用之 CPU 數
 （即 `nproc` 所列者）或 GPU 忙碌，請減少行程數。兩者皆於開始時列出行程數、可用 CPU 數及負載。
 
-速度：於桌上型 GPU 約與實際時間相當。一段 13 秒之 1080p 纏鬥影片，視機器當時之負載約需 10 至 20 秒；
+速度：於桌上型 GPU 約與實際時間相當。一段 13 秒之 1080p 追逐對局影片，視機器當時之負載約需 10 至 20 秒；
 預覽總覽僅需數秒。畫質優先於速度。
 
 ## 安裝
@@ -251,7 +251,7 @@ uv run flight-replay --help
 | 輸入 | 用途 | 格式說明 |
 |---|---|---|
 | PX4 ULog（`.ulg`） | `hud`、`inspect`、`export`、`channels` | [docs/ARCHITECTURE.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/ARCHITECTURE.md#4-channels)；可供試用之 30 秒紀錄檔：[`tests/anchors/stab-30s/`](https://github.com/rhyne1012/flight-replay/tree/main/tests/anchors/stab-30s/) |
-| ACMI 2.2 文字檔（`.acmi`） | 一對一纏鬥場景 | [docs/ACMI.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/ACMI.md) |
+| ACMI 2.2 文字檔（`.acmi`） | 一對一追逐對局場景 | [docs/ACMI.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/ACMI.md) |
 | 局部公尺座標之軌跡（NPZ 或 CSV） | 機隊場景 | [docs/TRACKS.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/TRACKS.md) |
 
 ## 文件
@@ -260,19 +260,21 @@ uv run flight-replay --help
 
 | 文件 | 內容 |
 |---|---|
-| [docs/DIRECTING.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/DIRECTING.md) | 纏鬥影片之導演：流程、攝影機、轉場、警告 |
-| [docs/SCENE.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/SCENE.md) | 場景檔：所有表格、疊加層、機隊、計分 |
+| [docs/DIRECTING.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/DIRECTING.md) | 追逐對局影片之導演：流程、攝影機、轉場、警告 |
+| [docs/SCENE.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/SCENE.md) | 場景檔：所有表格、疊加層、機隊、得分 |
 | [docs/ACMI.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/ACMI.md) | 自 ACMI 檔讀取之內容，以及建議寫入之內容 |
 | [docs/TRACKS.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/TRACKS.md) | 機隊場景之軌跡檔 |
 | [docs/ARCHITECTURE.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/ARCHITECTURE.md) | 程式架構；HUD 元件、版面、對照檔 |
 | [docs/DESIGN.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/DESIGN.md)、[docs/ROADMAP.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/ROADMAP.md) | 設計決策與開發階段 |
+| [docs/TERMINOLOGY.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/TERMINOLOGY.md) | 雙機場景之用詞 |
 | [docs/MAP_SOURCES.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/MAP_SOURCES.md) | HUD 角落地圖之圖磚來源 |
 
 ## 現況
 
-首次發布。機上影片之 HUD、三維一對一纏鬥及機隊場景皆已可如上所示使用。尚未實作：
+持續開發中，並隨進度發布於 PyPI（見[變更紀錄](https://github.com/rhyne1012/flight-replay/blob/main/CHANGELOG.md)）。
+機上影片之 HUD、三維一對一追逐對局及機隊場景皆已可如上所示使用。尚未實作：
 
-- 子母畫面（畫面中之第二視角）
+- 機上影片與三維場景同框（三維場景之子畫面已完成）
 - 以真實地圖作為三維場景之地面
 - 飛機模型之舵面零件（零件隨資料轉動已完成）
 - 直接以 GPU 畫格編碼

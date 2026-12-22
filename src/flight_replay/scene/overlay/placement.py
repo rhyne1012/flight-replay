@@ -4,11 +4,11 @@ Placement follows the ATC data-block conventions: a label sits at one of a
 few rest positions around its aircraft (``ANGLES`` x leader lengths); its
 leader runs from the aircraft to the nearest point of the box's border
 (``leader``), so it never crosses its own box, and starts on the border of
-a designator square round the aircraft when one is drawn. The readout sits
+a marker square round the aircraft when one is drawn. The readout sits
 on the line of sight or beside it. Each position has a cost (``label_costs``,
 ``readout_costs``): overlapping any aircraft's exclusion circle or drawn
 shape, the other label, a leader, the line of sight, the title or clock, a
-designator square, or leaving the safe area costs a lot; long leaders,
+marker square, or leaving the safe area costs a lot; long leaders,
 labels ahead of their aircraft's motion or towards the other aircraft cost a
 little.
 
@@ -29,7 +29,7 @@ ones are, as drawn: on their way between places too), then the readout,
 then everything once more, knowing it all. Then every move is checked at
 ``CHECK_SUBSTEPS`` points between the grid's steps against everything else
 as it is drawn there (``moving_faults``); a move that passes over another
-element, a designator square or an aircraft, or leaves the safe area, is
+element, a marker square or an aircraft, or leaves the safe area, is
 made dearer and that element planned again (``REPAIR_ROUNDS``).
 
 Whatever is still left (an aircraft that leaves the frame between two
@@ -74,7 +74,7 @@ REPAIR_COST = 10000.0  # added to a move found passing over something
 SETTLE_GAP = 4.0
 HARD = 10000.0  # any covering of something that must stay clear, on top of its size
 COVER_COST = 200.0  # per silhouette point of an aircraft under a box
-SQUARE_COST = 3.0  # per px² of a box over a designator square
+SQUARE_COST = 3.0  # per px² of a box over a marker square
 
 Rect = tuple[float, float, float, float]
 
@@ -137,7 +137,7 @@ def label_box(
     the two over a wide band of angles round the vertical, so an eased move
     never jumps. The leader is ``leader``'s, from ``xy`` to the box's
     nearest point (``points``: the aircraft's silhouette, ``square``: a
-    designator square round it).
+    marker square round it).
     """
     u = unit_vector(angle)
     hang = xy + u * (reach + gap + length)
@@ -162,7 +162,7 @@ def leader(
     it never runs over its own box: the segment from a point to the nearest
     point of a rectangle meets the rectangle only there. It lies on the
     line from ``anchor`` to that point and starts ``gap`` beyond the drawn
-    aircraft that way, or on the border of a designator ``square`` round
+    aircraft that way, or on the border of a marker ``square`` round
     the aircraft, whichever is further out; never past its end (a box
     against the aircraft has no leader).
     """
@@ -202,7 +202,7 @@ def leader(
 
 
 def own_square(xy: np.ndarray, squares) -> np.ndarray | None:
-    """The designator square drawn round an aircraft at ``xy``, if any."""
+    """The marker square drawn round an aircraft at ``xy``, if any."""
     for q in squares:
         q = np.asarray(q, float)
         if np.hypot((q[0] + q[2]) / 2 - xy[0], (q[1] + q[3]) / 2 - xy[1]) < 0.5:
@@ -428,7 +428,7 @@ class Geometry:
     pair: tuple[int, int] | None
     keepouts: np.ndarray  # (R, 4) title and clock, grown by their margin
     safe: Rect
-    designators: np.ndarray  # (T, D, 4) designator squares
+    markers: np.ndarray  # (T, D, 4) marker squares
     avoid: np.ndarray  # (T, M, 2) recent trail points
     lengths: Sequence[float] = (70.0, 110.0, 150.0)
     gap: float = 8.0
@@ -447,9 +447,9 @@ class Geometry:
         return np.concatenate([lo, hi], axis=-1)
 
     def square(self, i: int) -> np.ndarray:
-        """(T, 4) the designator square round aircraft i (NaN: none)."""
+        """(T, 4) the marker square round aircraft i (NaN: none)."""
         out = np.full((len(self.times), 4), np.nan)
-        q = self.designators
+        q = self.markers
         centre = (q[..., :2] + q[..., 2:]) / 2  # (T, D, 2)
         with np.errstate(invalid="ignore"):
             near = np.hypot(*np.moveaxis(centre - self.xy[i][:, None], -1, 0)) < 0.5
@@ -461,7 +461,7 @@ class Geometry:
         """Every number planning reads, for a key of the plan."""
         out = [self.times, self.free.astype(np.float64), self.xy, self.points, self.velocity,
                self.anchors, self.los, self.readout_line, self.keepouts, np.array(self.safe),
-               self.designators, self.avoid, np.array(self.lengths, float),
+               self.markers, self.avoid, np.array(self.lengths, float),
                np.array([self.gap]), np.array(self.readout_size or (0.0, 0.0)),
                np.array(self.pair or (-1, -1), float)]  # fmt: skip
         out += [self.specs[i] for i in sorted(self.specs)]
@@ -514,7 +514,7 @@ def label_clash(
 ) -> np.ndarray:  # fmt: skip
     """The part of the cost that marks a place as covering something: an
     aircraft, the line of sight, another label or the readout, the title or
-    clock, a designator square, the safe area's edge. Also checked along the
+    clock, a marker square, the safe area's edge. Also checked along the
     way when a label moves (``sweep_costs``). ``fixed``: ``fixed_clash``,
     when already worked out."""
     cost = fixed_clash(g, i, c) if fixed is None else fixed.copy()
@@ -546,19 +546,19 @@ def fixed_clash(g: Geometry, i: int, c: Candidates) -> np.ndarray:
     cost += 200 * outside(boxes, g.safe)
     for r in g.keepouts:
         cost += 0.6 * rect_overlap_area(boxes, r)
-    for k in range(g.designators.shape[1]):
-        cost += SQUARE_COST * rect_overlap_area(boxes, g.designators[:, None, k], pad=8)
+    for k in range(g.markers.shape[1]):
+        cost += SQUARE_COST * rect_overlap_area(boxes, g.markers[:, None, k], pad=8)
     return cost + HARD * hard_faults(g, boxes)
 
 
 def hard_faults(g: Geometry, boxes: np.ndarray) -> np.ndarray:
     """(T, K) whether boxes (T, K, 4) leave the safe area or cover the title
-    or clock, a designator square or an aircraft."""
+    or clock, a marker square or an aircraft."""
     bad = outside(boxes, g.safe) > 0.5
     for r in g.keepouts:
         bad |= rect_overlap_area(boxes, r) > 0
-    for k in range(g.designators.shape[1]):
-        bad |= rect_overlap_area(boxes, g.designators[:, None, k]) > 0
+    for k in range(g.markers.shape[1]):
+        bad |= rect_overlap_area(boxes, g.markers[:, None, k]) > 0
     for j in range(len(g.xy)):
         bad |= points_in(g.points[j], boxes) > 0
     return bad
@@ -678,8 +678,8 @@ def readout_costs(g: Geometry, boxes: np.ndarray, labels: Sequence[Placed] = ())
     for r in g.keepouts:
         cost += 0.05 * rect_overlap_area(boxes, r, pad=24)
         cost += 0.6 * rect_overlap_area(boxes, r)
-    for k in range(g.designators.shape[1]):
-        cost += SQUARE_COST * rect_overlap_area(boxes, g.designators[:, None, k], pad=8)
+    for k in range(g.markers.shape[1]):
+        cost += SQUARE_COST * rect_overlap_area(boxes, g.markers[:, None, k], pad=8)
     cost += 200 * outside(boxes, g.safe)
     cost += HARD * hard_faults(g, boxes)
     for box, s, e in labels:
@@ -1120,8 +1120,8 @@ class _Planner:
             bad |= outside(b, g.safe) > 0.5
             for r in g.keepouts:
                 bad |= rect_overlap_area(b, r) > 0
-            for d in range(g.designators.shape[1]):
-                bad |= rect_overlap_area(b, g.designators[n, d]) > 0
+            for d in range(g.markers.shape[1]):
+                bad |= rect_overlap_area(b, g.markers[n, d]) > 0
             for j in range(len(g.xy)):
                 pts = self._lerp(g.points[j], n, w)
                 bad |= points_in(pts, b[:, None])[:, 0] > 0
@@ -1249,7 +1249,7 @@ def settle(
 ) -> dict:  # fmt: skip
     """Boxes (key -> (4,)) moved the least distance that puts each inside the
     safe area, off the title and clock (``keepouts``), ``gap`` clear of each
-    other, and off designator ``squares``, the ``aircraft`` (silhouette
+    other, and off marker ``squares``, the ``aircraft`` (silhouette
     points (N, 2) each) and, for the boxes named in ``off_line`` (labels at
     rest), the ``line`` of sight, as far as the first ones allow. Usually nothing
     moves: the plan keeps them clear; this settles what falls between the
@@ -1380,7 +1380,7 @@ def glide_costs(
     covering, where the box is drawn (pushed inside the safe area), an
     aircraft's outline (``points``, (N, 2) each, padded by ``GLIDE_PAD``;
     ``GLIDE_AIRCRAFT`` times worse), one of ``rects`` (other boxes, the title
-    and clock, designator squares) or the ``line`` of sight (points along
+    and clock, marker squares) or the ``line`` of sight (points along
     it, (M, 2)), these padded by ``GLIDE_SLACK``."""
     xs = grid.x0 + grid.cell * np.arange(grid.nx)
     ys = grid.y0 + grid.cell * np.arange(grid.ny)

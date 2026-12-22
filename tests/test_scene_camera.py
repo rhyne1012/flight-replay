@@ -82,7 +82,7 @@ def straight(key, start=(0.0, 0.0), heading_deg=90.0, speed=30.0, alt=100.0, siz
     return Subject(key, pose, size)
 
 
-def duel(aspect=16 / 9) -> Tracks:
+def game(aspect=16 / 9) -> Tracks:
     """Two aircraft circling apart at different heights and sizes."""
     return Tracks(
         [
@@ -178,7 +178,7 @@ def test_orbit_geometry():
 @pytest.mark.parametrize("aspect", [16 / 9, 1.0, 9 / 16, 2.4])
 @pytest.mark.parametrize("margin", [0.0, 0.25, 0.5])
 def test_fit_keeps_all_aircraft_in_frame(aspect, margin):
-    tracks = duel(aspect)
+    tracks = game(aspect)
     cam = Fit(bearing=130.0, elevation=25.0, margin=margin, fov=35.0)
     tightest = []
     for t in np.arange(0.0, 20.0, 0.7):
@@ -274,7 +274,7 @@ def test_top_is_north_up_or_heading_up():
 
 
 def test_fixed_camera_aims_and_zooms():
-    tracks = duel(16 / 9)
+    tracks = game(16 / 9)
     cam = Fixed(north=-400.0, east=50.0, height=5.0)
     v = cam.view(4.0, tracks)
     assert v.eye == pytest.approx([-400.0, 50.0, -5.0]) and v.fov == 40.0
@@ -312,7 +312,7 @@ def _path(a: View, b: View, steps: int = 400) -> list[View]:
     ],
 )
 def test_blends_are_continuous_and_stay_up(a, b):
-    tracks = duel(16 / 9)
+    tracks = game(16 / 9)
     va, vb = a.view(5.0, tracks), b.view(5.0, tracks)
     path = _path(va, vb)
     assert path[0] is va and path[-1] is vb
@@ -328,7 +328,7 @@ def test_blends_are_continuous_and_stay_up(a, b):
 
 def test_blend_keeps_the_horizon_level():
     """Two views with the world's up: the blend never rolls the picture."""
-    tracks = duel()
+    tracks = game()
     va = Orbit(bearing=10.0, elevation=5.0, range_m=40.0).view(5.0, tracks)
     vb = Fit(bearing=150.0, elevation=60.0).view(5.0, tracks)
     for v in _path(va, vb, 50):
@@ -338,7 +338,7 @@ def test_blend_keeps_the_horizon_level():
 
 
 def test_blend_starts_and_ends_on_the_shots():
-    tracks = duel()
+    tracks = game()
     a, b = Fit(), Top()
     d = Director([Shot(0.0, a), Shot(6.0, b, blend=2.0)])
     assert d.active(-1.0) == 0 and d.active(5.99) == 0 and d.active(6.0) == 1
@@ -355,7 +355,7 @@ def test_blend_starts_and_ends_on_the_shots():
 
 
 def test_tracks_name_their_aircraft():
-    tracks = duel()
+    tracks = game()
     assert tracks.select(None) == [0, 1] and tracks.index("102") == 1
     with pytest.raises(KeyError, match="aircraft: 101, 102"):
         tracks.index("7")
@@ -395,7 +395,7 @@ def test_group_framing_leaves_out_an_aircraft_whose_data_ended(mode):
 
 
 def test_world_camera_stands_where_it_is_told_and_never_moves():
-    tracks = duel()
+    tracks = game()
     cam = World.model_validate({"east": 10, "north": -20, "height": 50, "bearing": 180,
                                 "elevation": 30, "range": 200, "fov": 35})  # fmt: skip
     v = cam.view(0.0, tracks)
@@ -486,8 +486,8 @@ def test_world_camera_keeps_each_tracks_framing_apart():
 
 def test_world_camera_framing_needs_an_end_to_the_data():
     with pytest.raises(ValueError, match="span"):
-        World().view(0.0, duel())
-    assert World(span=(0.0, 10.0)).view(0.0, duel()).finite
+        World().view(0.0, game())
+    assert World(span=(0.0, 10.0)).view(0.0, game()).finite
     with pytest.raises(ValueError, match="earlier"):
         World(span=(5.0, 5.0))
 
@@ -590,7 +590,7 @@ def test_keeping_moves_the_eye_back_without_a_jolt(monkeypatch):
 
 
 def test_keeping_changes_nothing_when_both_shots_frame_everything():
-    tracks = duel()
+    tracks = game()
     shots = [Shot(0.0, Fit(bearing=200.0)), Shot(5.0, Fit(bearing=260.0, elevation=40.0), 2.0)]
     kept, plain = Director(shots), Director([*shots[:1], Shot(5.0, shots[1].camera, 2.0, False)])
     for t in np.linspace(5.0, 7.0, 21):

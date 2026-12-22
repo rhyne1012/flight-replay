@@ -1,4 +1,4 @@
-"""Read Tacview ACMI 2.2 text files: one ``FlightData`` per object.
+"""Read ACMI 2.2 text files: one ``FlightData`` per object.
 
 The format, as read here:
 
@@ -36,7 +36,7 @@ the usual derived channels (roll, pitch, heading, ground speed, track ...).
 Text properties are kept on the object, not as channels. docs/ACMI.md lists
 what the scene reads.
 
-A record is a keyframe: Tacview interpolates between an object's records
+A record is a keyframe: a viewer of the format interpolates between an object's records
 however far apart they are, and an object stays where it was last written
 until it is removed or the file ends. So each series bridges all of its gaps
 (its ``nominal_dt`` is widened to the largest gap) and gets one more sample,

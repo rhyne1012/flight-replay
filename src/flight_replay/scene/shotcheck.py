@@ -203,10 +203,10 @@ def lost_aircraft(
 
 def changes_in_scoring(director: Director, ev: dict) -> list[str]:
     """Shot changes that fall in a scoring interval or on the win, from the
-    facts of ``scene.events.fight_events``: a cut inside an interval, or a
+    facts of ``scene.events.game_events``: a cut inside an interval, or a
     blend that overlaps one. The viewer loses the picture just when the
-    duel is decided."""
-    d = ev.get("duel")
+    game is decided."""
+    d = ev.get("game")
     if not d:
         return []
     names = {a["key"]: a["name"] for a in ev["aircraft"]}

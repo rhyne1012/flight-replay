@@ -1,4 +1,4 @@
-"""Every `scene` subcommand through the command line, on a synthetic duel scene
+"""Every `scene` subcommand through the command line, on a synthetic pursuit scene
 and on a synthetic fleet scene: a feature must not silently skip one kind of
 scene. Small sizes, so the software adapter is enough."""
 
@@ -15,8 +15,8 @@ from tests.test_scene_config import write_acmi
 
 runner = CliRunner()
 
-DUEL = """
-input = "duel.acmi"
+PURSUIT = """
+input = "game.acmi"
 [output]
 size = "160x90"
 fps = 5
@@ -35,11 +35,11 @@ fps = 5
 """
 
 
-@pytest.fixture(params=["duel", "fleet"])
+@pytest.fixture(params=["game", "fleet"])
 def scene(request, tmp_path) -> Path:
-    if request.param == "duel":
-        write_acmi(tmp_path / "duel.acmi")
-        (tmp_path / "s.toml").write_text(DUEL)
+    if request.param == "game":
+        write_acmi(tmp_path / "game.acmi")
+        (tmp_path / "s.toml").write_text(PURSUIT)
     else:
         tiny_fleet(tmp_path / "f.npz")
         (tmp_path / "s.toml").write_text(FLEET)
@@ -73,7 +73,7 @@ def test_every_scene_subcommand_takes_both_kinds(gpu, scene):
         assert _ok(["scene", listing])
 
 
-def test_events_reads_a_duel_and_says_plainly_it_is_not_for_a_fleet(scene):
+def test_events_reads_a_pursuit_game_and_says_plainly_it_is_not_for_a_fleet(scene):
     r = runner.invoke(app, ["scene", "events", str(scene)])
     if "tracks" in scene.read_text():
         assert r.exit_code == 2
@@ -89,4 +89,4 @@ def test_fleet_scene_refuses_tempo_and_holds_plainly(tmp_path):
     (tmp_path / "s.toml").write_text(FLEET + "[[tempo]]\nfrom = 0.5\nto = 1.0\nrate = 0.5\n")
     r = runner.invoke(app, ["scene", "check", str(tmp_path / "s.toml")])
     assert r.exit_code == 2
-    assert "[[tempo]]: slow motion and holds are for duel scenes" in r.output
+    assert "[[tempo]]: slow motion and holds are for pursuit scenes" in r.output

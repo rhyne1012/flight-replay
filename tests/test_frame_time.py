@@ -90,7 +90,7 @@ def test_a_hold_is_addressed_at_its_first_frame():
 # --- the pictures (GPU) ---------------------------------------------------------------------
 
 SCENE = """
-input = "duel.acmi"
+input = "game.acmi"
 
 [output]
 size = "160x90"
@@ -152,7 +152,7 @@ def test_clip_frames_and_single_frames_are_the_same_pictures(
     from flight_replay.scene import clip
     from flight_replay.scene.config import load_scene
 
-    write_acmi(tmp_path / "duel.acmi")
+    write_acmi(tmp_path / "game.acmi")
     path = tmp_path / "s.toml"
     path.write_text(SCENE.format(fps=fps, speed=speed, start=start) + extra)
     s = load_scene(path)

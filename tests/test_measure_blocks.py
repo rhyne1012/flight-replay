@@ -1,4 +1,4 @@
-"""scripts/measure_blocks.py on synthetic frames and the synthetic duel."""
+"""scripts/measure_blocks.py on synthetic frames and the synthetic pursuit game."""
 
 from __future__ import annotations
 
@@ -69,15 +69,15 @@ def test_report_keeps_cuts_apart_and_follows_the_anchor():
     assert rep["moves"] == 0 and rep["flips"] == []
 
 
-def test_collect_on_the_synthetic_duel():
-    """The script places the synthetic duel's blocks as the overlay draws
+def test_collect_on_the_synthetic_game():
+    """The script places the synthetic pursuit game's blocks as the overlay draws
     them: every frame has both blocks, the cuts are found, and the report
     has every number."""
     pytest.importorskip("trimesh")
-    from tests.test_overlay import directed_shots, duel_scene
+    from tests.test_overlay import directed_shots, pursuit_scene
 
     mb = _module()
-    _, ov = duel_scene(shots=directed_shots())
+    _, ov = pursuit_scene(shots=directed_shots())
     from flight_replay.scene.clip import frame_times
 
     paces = frame_times(0.0, 10.0, 30.0, 1.0)
@@ -93,12 +93,12 @@ def test_collect_on_the_synthetic_duel():
     assert "block A" in mb.text(rep, ["A", "B"])
 
 
-def test_defaults_calm_the_synthetic_duel():
-    """On the synthetic duel with cuts, the default placement throws no block
+def test_defaults_calm_the_synthetic_game():
+    """On the synthetic pursuit game with cuts, the default placement throws no block
     from side to side and keeps every block's offset steady between frames;
     the options of 0.4 did throw them."""
     from flight_replay.scene.overlay.config import OverlayConfig
-    from tests.test_overlay import SCORING_ZONE, directed_shots, duel_scene
+    from tests.test_overlay import SCORING_ZONE, directed_shots, pursuit_scene
 
     mb = _module()
 
@@ -106,7 +106,7 @@ def test_defaults_calm_the_synthetic_duel():
         config = OverlayConfig.model_validate(
             {"scoring": SCORING_ZONE, "placement": {"cache": False, **placement}}
         )
-        _, ov = duel_scene(config, shots=directed_shots())
+        _, ov = pursuit_scene(config, shots=directed_shots())
         return mb.report(mb.collect(ov, np.arange(0.0, 10.0, 1 / 30)), 30.0)
 
     calm = report({})

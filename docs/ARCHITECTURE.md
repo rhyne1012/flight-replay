@@ -13,7 +13,7 @@ flight-replay makes two kinds of picture from flight data:
   flight, or over a synthetic sky and ground. Code: `hud/`, `map/`,
   `video/`, `preview.py`. Sections 2 to 7 below.
 - **The 3D replay scene**, `flight-replay scene ...`: aircraft seen from an
-  outside camera, either a fight between a few aircraft read from an ACMI
+  outside camera, either a few aircraft read from an ACMI
   file or many simulated flights read from track files (a fleet). Code:
   `scene/`, `source/acmi.py`, `source/tracks.py`; it needs the optional
   extra `flight-replay[scene]` (a GPU library and a mesh loader). Section 11
@@ -468,7 +468,7 @@ copy" for why not on the GPU).
 | `flight-replay scene frame [ACMI] [--scene F] --at T -o F.png [--camera C] [-m MODEL --nose A --up A] [--scale S] [--range R --bearing B --elevation E] [--no-overlay]` | one PNG of the 3D scene: the shot active at T, with the overlay |
 | `flight-replay scene clip [ACMI] [--scene F] -o F.mp4 [--from T0 --to T1] [--speed X] [--fps N] [--turn-rate D] [--no-overlay] [--jobs N] [--encoder auto\|x264\|nvenc]` | H.264 video of the 3D scene with the overlay |
 | `flight-replay scene check SCENE [--input ACMI] [--max-eye-rate R] [--max-turn-rate D] [--min-pixels P]` | checks a scene file against its ACMI file; prints aircraft, models and shots; warns about fast blends and aircraft a shot loses (no GPU) |
-| `flight-replay scene events FILE_OR_SCENE [--json] [--pair A,B]` | facts of the fight for planning shots: scoring, closest approach, zone limits, merges, who is behind whom, turns, extent (no GPU) |
+| `flight-replay scene events FILE_OR_SCENE [--json] [--pair A,B]` | facts of the game for planning shots: scoring, closest approach, zone limits, close passes, who is behind whom, turns, extent (no GPU) |
 | `flight-replay scene preview [ACMI] --scene F -o F.png [--count N \| --every S] [--from T0 --to T1] [--strip T] [--panel-width W] [--columns C] [--no-overlay]` | contact sheet of the clip: small captioned frames under a timeline of the shots; `--strip` for consecutive frames |
 | `flight-replay scene cameras [--json]` | every camera mode with its options |
 | `flight-replay scene overlay [--json]` | every table and option of the scene file's `[overlay]` |
@@ -560,7 +560,7 @@ needed, but no general abstraction layer is built up front.
 ## 11. 3D replay scene
 
 A second kind of picture: one or more aircraft seen from an outside camera,
-read from Tacview ACMI files (`source/acmi.py`) and rendered on the GPU
+read from ACMI files (`source/acmi.py`) and rendered on the GPU
 (`scene/`), or many simulated flights read from track files
 (`source/tracks.py`, `scene/fleet/`). It reuses channels, `FlightData`, the
 palettes of the preview background and the encoder, and needs the optional

@@ -72,5 +72,5 @@ class Held:
 
 
 def counter(value: float, step: float = 0.1) -> float:
-    """A rising counter (time on target) shown in ``step``s, rounded down."""
+    """A rising counter (scoring time) shown in ``step``s, rounded down."""
     return math.floor(value / step + 1e-6) * step

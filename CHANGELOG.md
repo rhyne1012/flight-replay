@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
 
 ### Added
 
@@ -27,6 +27,33 @@
 - `model.Joint`, `model.Mount`, `Model.joints`, `Model.mount`, `Model.eye`,
   `Model.split`, `model.merged_parts`, `inset.corner_panels`,
   `cockpit.seen_from`, `Layout.with_mount`, `Layout.camera`.
+
+### Changed
+
+- Wording. The project replays flights, and its words now say so: the
+  two-aircraft scene is a *pursuit game* with a *scoring aircraft* and its
+  *opponent*, *scoring time*, a *marker*, *close passes* and *closing
+  speed*. The terms, and the words no longer used, are in
+  [docs/TERMINOLOGY.md](docs/TERMINOLOGY.md); a test keeps to them. This
+  changelog and docs/HISTORY.md were reworded too.
+- On screen: `SCORE` (own scoring time), `OPP` (the opponent's scoring
+  time) and `ANGLE` (the nose-to-opponent angle) in place of the three
+  earlier words. Tags and blocks are a little wider for it.
+- Scene file names, the old ones still read (`scene check` lists the ones a
+  file uses): `[overlay.marker]` with `close_time`, `[overlay.label]
+  opponent` and `score_zero`, `[cone] state = "ring"`.
+- `scene events`: the text says `pass` and `total`; the JSON keys are
+  `game`, `scoring_time_s`, `close_passes`, `closing_peak_ms` and
+  `closing_peak_t`. The contact sheet's tick says `pass`.
+- Scripts `make_pursuit_acmi.py` and `make_games.py` (kinds `follow` and
+  `weave`); the README's pictures are `docs/images/pursuit-clear*`, made
+  again with the words above. The pictures kept for the PyPI pages of
+  earlier releases (the tag, glass and first looks) are removed: those
+  pages no longer show their pictures.
+- Python names: `events.game_events`, `events.GameInput`, `plan.Game`,
+  `plan.game_of`, `state.scorers`, `CraftState.score`, `.scored_on` and
+  `.in_zone`, `elements.draw_marker`, `config.MarkerOptions`,
+  `Measures.closing`, `look.SCORE_WORD`, `OPP_WORD` and `ANGLE_WORD`.
 
 ## 0.10.1
 
@@ -66,10 +93,10 @@
   clouds over the palette's own (the default); the shared palettes, which
   the HUD's background also uses, are not changed.
 - Label and mark options, each off by default: `[overlay.label] callsign =
-  false` (a tag of the aircraft's colour and its AIM time, without the
-  callsign), `aim_zero = "hide"` (no AIM time while it is zero),
+  false` (a tag of the aircraft's colour and its SCORE time, without the
+  callsign), `score_zero = "hide"` (no SCORE time while it is zero),
   `size` (the labels at the aircraft larger or smaller) and
-  `[overlay.designator] color = "scorer"` (the brackets in the scoring
+  `[overlay.marker] color = "scorer"` (the brackets in the scoring
   aircraft's colour).
 - Fills under the grid ground: `[environment.grid] fill` = `plain` (the
   default, as before), `grass`, `mown`, `patch` or `fields` (fields of one
@@ -77,7 +104,7 @@
   `contrast` for how far their colours spread. `[environment] fields` sets
   the field colours in the scene file. Scene textures are cached under a
   key of every setting they read and of the code that makes them.
-- `[overlay] speed_unit`: speed and closure rate in `m/s` (or `kt`,
+- `[overlay] speed_unit`: speed and closing speed in `m/s` (or `kt`,
   `km/h`) whatever `units` says, the speed tape of the HUD over a large
   cockpit picture too; `auto`, the default, follows `units`. The
   small second value stays the other system's and is not repeated in the
@@ -97,7 +124,7 @@
   under it a little richer, a soft shadow under its text). The darker
   glass of 0.6.1 to 0.9.0 is `plate = "glass"`; `flat` is kept.
 - README pictures show the light glass and the tempo tab
-  (`docs/images/duel-clear*`); the `duel-glass*` and `duel-inset.jpg`
+  (`docs/images/pursuit-clear*`); the `pursuit-glass*` and `pursuit-inset.jpg`
   pictures stay for the earlier releases' pages.
 
 ## 0.9.0
@@ -133,8 +160,8 @@
 
 ### Added
 
-- `scene direct`: chooses the shots of a duel from the fight by measurable
-  rules (what a viewer sees of both aircraft, who attacks whom, the cost of
+- `scene direct`: chooses the shots of a pursuit game from the game by measurable
+  rules (what a viewer sees of both aircraft, who is behind whom, the cost of
   each change) and writes them into a scene file; `--pace` calm, normal or
   lively, `--closeness`, `--plan auto|fit|greedy`; `--blend` (blends where
   they fit), `--slow` (slow motion over the scoring) and `--hold` (the win
@@ -145,7 +172,7 @@
   slow motion, the hold), `write`.
 - `Scene.screen_zones()`: the overlay's title, clock, strip, picture and
   caption zones in device units.
-- `scripts/make_fights.py`: synthetic duels of ten kinds and their turned,
+- `scripts/make_games.py`: synthetic pursuit games of ten kinds and their turned,
   mirrored and resampled variants.
 
 ## 0.7.1
@@ -176,59 +203,59 @@
   `symbols` (lean, full, minimal, none), `cone`, `frame` (glass, line).
 - `Pen.picture`, `Pen.window` and `Pen.rim` in `hud/draw.py`;
   `dcm_to_quat` in `hud/projection.py`.
-- README pictures: `docs/images/duel-inset.jpg`, the one-on-one with the
+- README pictures: `docs/images/pursuit-inset.jpg`, the one-on-one with the
   cockpit pictures on.
 
 ## 0.6.1
 
 ### Changed
 
-- The win mark (the open point after 0.6.0): a tag says WIN in the AIM
+- The win mark (the open point after 0.6.0): a tag says WIN in the SCORE
   value's size in the green of scoring, with the time small after it, and
-  keeps its width. `[overlay.label] win = "box"` keeps AIM boxed in white.
+  keeps its width. `[overlay.label] win = "box"` keeps SCORE boxed in white.
 - Plates are frosted glass (`[overlay] plate`, default `glass`): what is
   under them blurred and tinted, rounded corners, a light rim; the coloured
   tabs are cut to the corners and lit from the top. `plate = "flat"` keeps
   the flat plates.
-- The designator is four rounded corner brackets that close in on the
-  aircraft as the zone takes it (`[overlay.designator] style`, `lock`);
+- The marker is four rounded corner brackets that close in on the
+  aircraft as the zone takes it (`[overlay.marker] style`, `close_time`);
   `style = "square"` keeps the square.
 - One green for scoring: #40C878 for rules, fills and the cone, #80F0AE for
   text on a plate (were three slightly different greens).
 - README pictures show the glass plates, the WIN mark and the brackets
-  (`docs/images/duel-glass*`); the 0.6.0 pictures stay for that release's
+  (`docs/images/pursuit-glass*`); the 0.6.0 pictures stay for that release's
   page.
 
 ## 0.6.0
 
 ### Added
 
-- The head-to-head strip of a duel (`[overlay.strip]`, on by default): a
+- The head-to-head strip of a pursuit game (`[overlay.strip]`, on by default): a
   panel per aircraft along the bottom of the safe area with speed, height,
-  load factor and ATA, and range and closure between them. Each value is
+  load factor and ANGLE, and range and closing speed between them. Each value is
   in one system with its value in the other small under it (`second`: m/s
   and m under kt and ft by default; a unit the same in both shown once),
   from the measurement. Its plates cut the trails; labels keep off it;
   tempo captions and tape sit above it; on a narrow frame its middle, then
   all of it, is left out. Only with exactly two aircraft.
 - The tag (`[overlay.label] style = "tag"`): the callsign in a tab of the
-  aircraft's colour and its AIM time with a thin rule; green while it
-  scores, boxed on a win, faint at zero; as wide as the longest AIM time
+  aircraft's colour and its SCORE time with a thin rule; green while it
+  scores, boxed on a win, faint at zero; as wide as the longest SCORE time
   of the flight (it counts on after a win).
 
 ### Changed
 
-- A duel's labels are tags and its values are in the strip
-  (`style = "auto"`); HIT is no longer shown there, being the opponent's
-  AIM. `style = "block"`, `[overlay.strip] show = false` and
+- A pursuit game's labels are tags and its values are in the strip
+  (`style = "auto"`); OPP is no longer shown there, being the opponent's
+  SCORE. `style = "block"`, `[overlay.strip] show = false` and
   `range_unit = "m"` put the values back in the blocks (with
   `bar = "state"`, coloured as in 0.5).
 - The range is in feet with aviation units (`range_unit = "auto"`, was
-  metres), so a frame keeps one system; range and closure leave the line
+  metres), so a frame keeps one system; range and closing speed leave the line
   of sight when the strip shows them (`[overlay.line_of_sight] readout =
   "auto"`).
 - The data block's identity bar keeps the aircraft's colour while it scores
-  or is hit (the AIM and HIT values carry green and amber), so the aircraft
+  or is scored on (the SCORE and OPP values carry green and amber), so the aircraft
   is known by its colour just then; `[overlay.label] bar = "state"` turns it
   green and amber as in 0.5. The callsign is larger (cap 30 px at 1080
   lines, was 24) and the leader firmer (2.2 px, was 1.5).
@@ -238,12 +265,12 @@
   share of the time a block spends moving.
 - A test holds the placement of 0.4 (`correction = "shortest"` and the
   other 0.4 options) to the boxes release 0.4.1 drew for the same synthetic
-  duel, frozen in `tests/reference/overlay/placement-0.4.1.npz`.
+  game, frozen in `tests/reference/overlay/placement-0.4.1.npz`.
 - The GitHub release notes join the changelog's wrapped lines: release
   notes keep every line break, so 0.4.0 to 0.5.0 stood in a narrow column
   (`scripts/release_notes.py`).
-- README: the duel's pictures show the tags and the strip (new files,
-  `docs/images/duel-tags*`; the 0.5.0 pictures stay for its PyPI page).
+- README: the game's pictures show the tags and the strip (new files,
+  `docs/images/pursuit-tags*`; the 0.5.0 pictures stay for its PyPI page).
 
 ### Fixed
 
@@ -259,13 +286,13 @@
 
 ## 0.5.0
 
-### Duel overlay
+### Pursuit overlay
 
 - Calmer data blocks. A block no longer jumps: before anything is drawn,
   each block's way through the whole file is worked out so that it goes
-  round an aircraft, another block or a designator square in time and never
+  round an aircraft, another block or a marker square in time and never
   moves faster than `max_speed` (360 px per second of video at 1080 lines).
-  The jumps of 0.4 (up to 485 px in one frame on the duel, a block thrown to
+  The jumps of 0.4 (up to 485 px in one frame on the game, a block thrown to
   the other side of its aircraft and back) came from a moving block being
   pushed off an aircraft the shortest way in each frame on its own.
 - Blocks stay put longer: they rest `dwell` (1 s) after arriving, moving
@@ -309,7 +336,7 @@ What the rename to flight-replay kept for the 0.4 releases is gone.
 ## 0.4.1
 
 No change to the program. The README's moving pictures are animated WebP
-(full colour, 1280 px, 24 frames a second) instead of GIF, the duel picture
+(full colour, 1280 px, 24 frames a second) instead of GIF, the pursuit picture
 rises to the view from above in one camera move, and the HUD animation is
 shown in the page, drawn from the sample log in the repository. Released so
 that the project page on PyPI shows them.
@@ -345,17 +372,17 @@ name, with the 3D replay scene added. Install with
 
 ### 3D replay scene (`flight-replay scene`, extra `[scene]`)
 
-- A fight between a few aircraft from a Tacview ACMI 2.x file, seen from an
+- A few aircraft from an ACMI 2.x file, seen from an
   outside camera: aircraft models, trails, ground, sky, haze and ground
   shadows, rendered on the GPU or on a software Vulkan driver.
 - One TOML scene file: aircraft, models, colours, display scale,
   environment, camera shots with blends (orbit, fit, chase, fixed, top,
   follow), slow motion and holds.
 - A 2D layer in the HUD's style: data blocks pinned to the aircraft, the
-  line of sight with range and angles, title and clock; the duel's scoring
+  line of sight with range and angles, title and clock; the game's scoring
   rule, with the scoring cone drawn in 3D.
 - Tools for directing a clip without watching it: `scene events` (facts of
-  the fight), `scene check` (warnings about fast blends and lost aircraft)
+  the game), `scene check` (warnings about fast blends and lost aircraft)
   and `scene preview` (a captioned contact sheet of the clip).
 - Fleet scenes: many simulated flights from track files in local metres
   (NPZ, CSV or a folder), sharing one model, coloured by group or by a

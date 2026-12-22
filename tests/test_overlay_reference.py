@@ -1,6 +1,6 @@
 """Reference images of the overlay over the 3D scene, and frame = clip frame.
 
-The synthetic duel of tests/test_overlay.py rendered on the GPU with its
+The synthetic pursuit game of tests/test_overlay.py rendered on the GPU with its
 overlay. The overlay itself is drawn on the CPU (skia) and is the same on
 every adapter; the 3D frame under it differs a little between GPUs, so the
 comparison is the scene references' (``compare``: colours averaged over
@@ -20,28 +20,28 @@ pytest.importorskip("trimesh")
 
 from flight_replay.scene.overlay.config import OverlayConfig
 from tests.reference_images import REFERENCE, reference_or_update, write_diff
-from tests.test_overlay import duel_scene
+from tests.test_overlay import pursuit_scene
 from tests.test_scene_reference import compare
 
 OVERLAY_REFERENCE = REFERENCE / "overlay"
 SIZE = (640, 360)
-# A zone long enough for the synthetic duel to score: A scores on B from about 6.4 s.
+# A zone long enough for the synthetic pursuit game to score: A scores on B from about 6.4 s.
 SCORING = {"max_range": 150.0, "half_angle": 12.0}
-TITLE = {"text": "Synthetic duel 合成", "subtitle": "two circles · seed 0"}
+TITLE = {"text": "Synthetic pursuit game 合成", "subtitle": "two circles · seed 0"}
 
 # The look of 0.5 without the strip: data blocks with their rows, range on the line in metres,
-# flat plates and the plain designator square.
+# flat plates and the plain marker square.
 AS_IN_0_5 = {
     "label": {"style": "block"},
     "strip": {"show": False},
     "range_unit": "m",
     "plate": "flat",
-    "designator": {"style": "square"},
+    "marker": {"style": "square"},
 }
 
 SHOTS = {
     # The chosen look (2026-12-13, corner brackets 2026-12-14, light glass 2026-12-15): tags with
-    # AIM, the bottom strip in kt and ft with m/s and m under them, history dots, shadow title
+    # SCORE, the bottom strip in kt and ft with m/s and m under them, history dots, shadow title
     # and clock.
     "tag-scoring": (7.2, {"title": TITLE, "scoring": SCORING}),
     "tag-apart": (3.0, {"title": TITLE, "scoring": SCORING}),
@@ -89,7 +89,7 @@ def scene(options: dict):
     from flight_replay.scene.renderer import SceneRenderer
 
     config = OverlayConfig.model_validate(options)
-    aircraft, ov = duel_scene(config, SIZE)
+    aircraft, ov = pursuit_scene(config, SIZE)
     if config.trail.style != "3d":
         for ac in aircraft:
             ac.trail_s = 0.0

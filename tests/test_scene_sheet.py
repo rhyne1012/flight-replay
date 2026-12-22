@@ -24,7 +24,7 @@ from tests.test_scene_config import write_acmi
 runner = CliRunner()
 
 SCENE = """
-input = "duel.acmi"
+input = "game.acmi"
 
 [output]
 size = "320x180"
@@ -115,7 +115,7 @@ def test_render_sheet(gpu, tmp_path):
     from flight_replay.scene.config import load_scene
     from flight_replay.scene.sheet import render_sheet
 
-    write_acmi(tmp_path / "duel.acmi")
+    write_acmi(tmp_path / "game.acmi")
     (tmp_path / "s.toml").write_text(SCENE)
     s = load_scene(tmp_path / "s.toml")
     times = sheet_times(0.0, 10.0, count=6)
@@ -129,7 +129,7 @@ def test_render_sheet(gpu, tmp_path):
 
 
 def test_cli_scene_preview(gpu, tmp_path):
-    write_acmi(tmp_path / "duel.acmi")
+    write_acmi(tmp_path / "game.acmi")
     (tmp_path / "s.toml").write_text(SCENE)
     out = tmp_path / "sheet.png"
     args = ["scene", "preview", "--scene", str(tmp_path / "s.toml"), "-o", str(out)]
@@ -151,7 +151,7 @@ def test_cli_scene_preview(gpu, tmp_path):
 
 def test_cli_scene_check_warns_about_shots(tmp_path):
     pytest.importorskip("trimesh")
-    write_acmi(tmp_path / "duel.acmi")
+    write_acmi(tmp_path / "game.acmi")
     (tmp_path / "s.toml").write_text(
         SCENE.replace("blend = 2.0", "blend = 0.5\nblend_keep = false")
         + '\n[[shot]]\nfrom = 9.0\ncamera = "fit"\naircraft = ["101", "102"]\nmax_range = 10\n'
@@ -174,18 +174,18 @@ def test_event_marks_lane():
 
     ev = {
         "aircraft": [{"key": "101", "name": "A"}, {"key": "102", "name": "B"}],
-        "duel": {
+        "game": {
             "scoring": [{"aircraft": "101", "start": 2.0, "end": 3.0}],
-            "merges": [{"t": 5.0}],
+            "close_passes": [{"t": 5.0}],
             "winner": {"aircraft": "101", "t": 9.5},
         },
     }
     marks = event_marks(ev, {"101": "#0072B2"})
     assert marks == [
-        Mark(2.0, 3.0, "#0072B2"), Mark(5.0, 5.0, "#ffffff", "merge"),
+        Mark(2.0, 3.0, "#0072B2"), Mark(5.0, 5.0, "#ffffff", "pass"),
         Mark(9.5, 9.5, "#0072B2", "A wins"),
     ]  # fmt: skip
-    assert event_marks({"aircraft": [], "duel": None}, {}) == []
+    assert event_marks({"aircraft": [], "game": None}, {}) == []
     frames = [np.zeros((90, 160, 4), np.uint8)]
     infos = [PanelInfo(1.0, 0, None, "")]
     img = compose(frames, infos, [(0.0, 0.0, 10.0, "fit")], (0.0, 10.0), 1, "t", marks)
@@ -202,7 +202,7 @@ def test_changes_in_scoring_are_warned():
 
     ev = {
         "aircraft": [{"key": "101", "name": "A"}],
-        "duel": {"scoring": [{"aircraft": "101", "start": 2.0, "end": 3.0}],
+        "game": {"scoring": [{"aircraft": "101", "start": 2.0, "end": 3.0}],
                  "winner": {"aircraft": "101", "t": 8.0}},
     }  # fmt: skip
     d = Director([Shot(0.0, Fit()), Shot(2.5, Chase()), Shot(4.0, Top(), 1.0), Shot(7.8, Fit())])
@@ -224,7 +224,7 @@ def test_frame_pool_gives_the_frames_of_one_process(gpu, tmp_path):
     from flight_replay.scene.config import load_scene
     from flight_replay.scene.pool import FramePool
 
-    write_acmi(tmp_path / "duel.acmi")
+    write_acmi(tmp_path / "game.acmi")
     (tmp_path / "s.toml").write_text(
         SCENE + '\n[overlay]\ntitle = { text = "pool" }\n[overlay.placement]\ncache = false\n'
     )

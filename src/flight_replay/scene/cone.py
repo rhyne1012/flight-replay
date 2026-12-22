@@ -1,6 +1,6 @@
-"""The scoring cone of a one-on-one dogfight, as a translucent volume.
+"""The scoring cone of a one-on-one pursuit game, as a translucent volume.
 
-The rule (the duel referee): an aircraft scores while its opponent is
+The rule (the game referee): an aircraft scores while its opponent is
 
 - within ``half_angle_deg`` (strictly less) of its nose, the body x axis,
   which depends on pitch and heading only, not on roll; and
@@ -21,7 +21,7 @@ the picture depends on how much of the zone the eye looks through. Each
 candidates of a look study and are chosen by name. How the scoring state
 shows on top of a look is a *state* treatment (``STATES``), also chosen by
 name: green while scoring, or the owner's colour deepening, optionally with
-the time on target filling the zone or a ring at the target's range.
+the scoring time filling the zone or a ring at the opponent's range.
 
 Every ray is split into a front half, drawn by the near side of the
 enclosing shape, and a back half, drawn by its far side. Both are depth
@@ -44,7 +44,7 @@ from flight_replay.scene.scoring import in_zone as rule_in_zone
 
 SEGMENTS = 96  # sides of the enclosing shape
 RING_POINTS = 129
-GREEN = "#40c878"  # scoring now: the flight-deck colour for an engaged mode (overlay GREEN)
+GREEN = "#40c878"  # scoring now: the flight-deck colour for an active mode (overlay GREEN)
 WIN_WHITE = "#ffffff"
 
 
@@ -381,18 +381,18 @@ class ConeState:
       densities times ``idle_weight`` (below 1: quieter than the look).
     - scoring: the deep colour mixed into the neutral by ``scoring_tint``,
       densities times ``scoring_weight``; the change takes ``ramp_s``.
-    - ``fill``: the summed time on target, as a share of the winning time,
+    - ``fill``: the summed scoring time, as a share of the winning time,
       fills the zone from the near end towards the far end in the scoring
       colour, behind a thin ring in the deep colour (the front). The rest of
       the zone stays idle but wakes by ``fill_wake`` while scoring; the
       filled part keeps its colour while not scoring, at ``fill_rest``
       times the idle weight.
-    - ``lock``: while scoring, a thin ring in the deep colour at the
-      target's current range inside the zone.
+    - ``ring``: while scoring, a thin ring in the deep colour at the
+      opponent's current range inside the zone.
     - ``ring_idle``: the look's ring opacity when idle, relative to scoring.
     - ``near_side``: density of the near half of the zone (the part between
-      the eye and the middle of every view ray) relative to the far half. A
-      target inside is seen through the near half only, so below 1 it keeps
+      the eye and the middle of every view ray) relative to the far half. An
+      opponent inside is seen through the near half only, so below 1 it keeps
       more of its own colour, while the far wall still shows the zone.
     """
 
@@ -409,7 +409,7 @@ class ConeState:
     fill: bool = False
     fill_wake: float = 0.3
     fill_rest: float = 1.0
-    lock: bool = False
+    ring: bool = False
     marker_alpha: float = 0.95
     marker_width: float = 1.6
     note: str = ""
@@ -427,12 +427,12 @@ STATES: dict[str, ConeState] = {
     ),
     "fill": ConeState(
         fill=True,
-        note="as deepen, and the time on target fills the zone from the near to the far "
+        note="as deepen, and the scoring time fills the zone from the near to the far "
         "end behind a thin ring: the cone is the gauge, full at the win",
     ),
-    "lock": ConeState(
-        lock=True,
-        note="as deepen, and a thin ring at the target's range while scoring",
+    "ring": ConeState(
+        ring=True,
+        note="as deepen, and a thin ring at the opponent's range while scoring",
     ),
 }
 
@@ -554,7 +554,7 @@ class ScoringCone:
         self._level = 0.0
         self._won = False
         self._fraction = 0.0
-        self._target_range: float | None = None
+        self._opponent_range: float | None = None
         self._colors = state_colors(look, self.state, owner_color, 0.0)
         Volume, Material = _gfx_classes()
         self.material = Material()
@@ -603,10 +603,10 @@ class ScoringCone:
                 gfx.LineMaterial(thickness=1.0, color_mode="vertex", **line),
             )
             self.group.add(self._axis)
-        # The moving ring (the fill front or the target's range): a unit
+        # The moving ring (the fill front or the opponent's range): a unit
         # circle at z = 1, scaled to its place.
         self._marker = None
-        if self.state.fill or self.state.lock:
+        if self.state.fill or self.state.ring:
             phi = np.linspace(0, 2 * np.pi, RING_POINTS)
             self._marker_phi = phi
             pos = np.stack([np.cos(phi), np.sin(phi), np.ones_like(phi)], -1)
@@ -636,19 +636,19 @@ class ScoringCone:
         level: float,
         won: bool = False,
         fraction: float = 0.0,
-        target_range: float | None = None,
+        opponent_range: float | None = None,
     ) -> None:
         """``level`` 0 = not scoring, 1 = scoring (in between while it
-        changes); ``fraction`` the time on target as a share of the winning
-        time (the ``fill`` state); ``target_range`` the opponent's distance
-        from the apex, metres (the ``lock`` state; None: no opponent)."""
+        changes); ``fraction`` the scoring time as a share of the winning
+        time (the ``fill`` state); ``opponent_range`` the opponent's distance
+        from the apex, metres (the ``ring`` state; None: no opponent)."""
         level = float(np.clip(level, 0.0, 1.0))
         fraction = float(np.clip(fraction, 0.0, 1.0))
         if (level, won, fraction) != (self._level, self._won, self._fraction):
             self._level, self._won, self._fraction = level, won, fraction
             self._colors = state_colors(self.look, self.state, self.owner_color, level)
             self._apply()
-        self._target_range = target_range
+        self._opponent_range = opponent_range
 
     def fill_front(self) -> float | None:
         """Distance (m) of the fill front from the apex, or None: nothing
@@ -699,15 +699,15 @@ class ScoringCone:
             buf.update_full()
 
     def _place_marker(self, eye_local: np.ndarray) -> None:
-        """The fill front, or the ring at the target's range while scoring."""
+        """The fill front, or the ring at the opponent's range while scoring."""
         g, st, obj = self.geometry, self.state, self._marker
         dist, weight = None, 0.0
         if st.fill:
             front = self.fill_front()
             if front is not None and not self._won and self._fraction < 1.0:
                 dist, weight = front, 0.35 + 0.65 * self._level
-        elif self._target_range is not None and self._level > 0.0:
-            dist = float(np.clip(self._target_range, g.near_m, g.far_m))
+        elif self._opponent_range is not None and self._level > 0.0:
+            dist = float(np.clip(self._opponent_range, g.near_m, g.far_m))
             weight = self._level
         if dist is None or weight <= 0.0:
             obj.visible = False
@@ -786,7 +786,7 @@ def attach_cones(
     the win, the pair); without one, one is made for the renderer's first
     two aircraft from ``geometry`` and ``win_s`` (the file's scoring channels
     when both have them). ``ramp_s`` is the time a change of state takes on
-    the look (default: the state treatment's). The target of each aircraft
+    the look (default: the state treatment's). The opponent of each aircraft
     of the pair is the other one; the others' cones stay idle. The ground is
     the renderer's world height zero."""
     st = _state(state)
@@ -817,16 +817,16 @@ def attach_cones(
             if not ok:
                 continue
             o = scoring.opponent(i)
-            target = None
+            dist = None
             if o is not None and np.isfinite(poses[o][0]).all():
-                target = float(np.linalg.norm(poses[o][0][0] - ned[0]))
+                dist = float(np.linalg.norm(poses[o][0][0] - ned[0]))
             won = scoring.won(i, t)
             cone.set_pose(ned_to_world(ned[0]), NED_TO_WORLD @ nose_axis(rot[0]))
             cone.set_state(
                 scoring_level(scoring, i, t, ramp),
                 won,
                 1.0 if won else float(np.clip(scoring.score_at(i, t) / win, 0.0, 1.0)),
-                target,
+                dist,
             )
             cone.set_camera(eye)
 

@@ -1,4 +1,4 @@
-"""The scoring cone: the rule, its geometry and how it is drawn (synthetic duels only)."""
+"""The scoring cone: the rule, its geometry and how it is drawn (synthetic pursuit games only)."""
 
 from __future__ import annotations
 
@@ -87,7 +87,7 @@ def test_the_angle_limit_is_strict():
 
 
 def _referee(own_ned, theta, psi, target_ned):
-    """The duel referee's own test, written as it is: north, east and height,
+    """The game referee's own test, written as it is: north, east and height,
     the nose from pitch and heading only."""
     r_n = target_ned[0] - own_ned[0]
     r_e = target_ned[1] - own_ned[1]
@@ -106,10 +106,10 @@ def test_in_zone_agrees_with_the_referee():
         own = rng.uniform(-50, 50, 3)
         roll, pitch, yaw = rng.uniform(-3, 3), rng.uniform(-1.2, 1.2), rng.uniform(-3.2, 3.2)
         axis = nose_axis(euler_to_dcm(roll, pitch, yaw))
-        # Targets near the zone, so both answers are common.
-        target = own + axis * rng.uniform(10, 50) + rng.normal(0, 4, 3)
-        want = _referee(own, pitch, yaw, target)
-        agree += bool(in_zone(own, axis, target)) == want
+        # Opponents near the zone, so both answers are common.
+        other = own + axis * rng.uniform(10, 50) + rng.normal(0, 4, 3)
+        want = _referee(own, pitch, yaw, other)
+        agree += bool(in_zone(own, axis, other)) == want
         scoring += want
     assert agree == 3000
     assert 300 < scoring < 2700
@@ -129,7 +129,7 @@ def _deg(metres):
     return np.degrees(metres / EARTH_RADIUS_M)
 
 
-def write_duel(path, ahead_m=30.0, duration=4.0, score_from=2.0, step=0.1):
+def write_pursuit(path, ahead_m=30.0, duration=4.0, score_from=2.0, step=0.1):
     """Two aircraft flying east at 60 m, B ``ahead_m`` in front of A. A's
     Scoring property is 1 from ``score_from`` on, its ScoreTime adds up."""
     lines = [
@@ -158,7 +158,7 @@ def write_duel(path, ahead_m=30.0, duration=4.0, score_from=2.0, step=0.1):
 
 
 def _timeline(f, win_s=1.0):
-    """The scoring timeline of a written duel (the file's scoring channels)."""
+    """The scoring timeline of a written game (the file's scoring channels)."""
     flights = [o.flight for o in f.objects.values()]
     poses = [lambda times, fl=fl: flight_poses(fl, times, (0.0, 0.0, 0.0)) for fl in flights]
     return ScoringTimeline([o.id_text for o in f.objects.values()], flights, poses, f.duration,
@@ -166,7 +166,7 @@ def _timeline(f, win_s=1.0):
 
 
 def test_scoring_level_ramps_over_150_ms(tmp_path):
-    s = _timeline(load_acmi(write_duel(tmp_path / "duel.acmi")))
+    s = _timeline(load_acmi(write_pursuit(tmp_path / "game.acmi")))
     assert s.source == "file"
     assert scoring_level(s, 0, 1.9) == 0.0
     assert scoring_level(s, 0, 2.2) == 1.0
@@ -175,7 +175,7 @@ def test_scoring_level_ramps_over_150_ms(tmp_path):
 
 
 def test_win_after_one_second(tmp_path):
-    s = _timeline(load_acmi(write_duel(tmp_path / "duel.acmi")))
+    s = _timeline(load_acmi(write_pursuit(tmp_path / "game.acmi")))
     assert not s.won(0, 2.5)
     assert s.won(0, 3.1)
 
@@ -231,10 +231,10 @@ def _hue_gap(a, b):
 
 
 def test_states_are_kept_side_by_side():
-    assert {"green", "deepen", "fill", "lock"} <= set(STATES)
+    assert {"green", "deepen", "fill", "ring"} <= set(STATES)
     assert not STATES["green"].owner and STATES["green"].near_side == 1.0
-    assert STATES["fill"].fill and not STATES["fill"].lock
-    assert STATES["lock"].lock and not STATES["lock"].fill
+    assert STATES["fill"].fill and not STATES["fill"].ring
+    assert STATES["ring"].ring and not STATES["ring"].fill
     for name, st in STATES.items():
         assert st.note, name
 
@@ -264,7 +264,7 @@ def test_deep_colour_lifts_a_dark_blue_and_keeps_its_hue():
     assert deep_color("#0072B2") @ w > _linear("#0072B2") @ w
 
 
-@pytest.mark.parametrize("state", ["deepen", "fill", "lock"])
+@pytest.mark.parametrize("state", ["deepen", "fill", "ring"])
 @pytest.mark.parametrize("owner", ["#0072B2", "#D55E00"])
 def test_owner_states_deepen_within_the_owner_hue(state, owner):
     look = LOOKS["rim"]
@@ -289,7 +289,7 @@ def test_fill_keeps_the_filled_part_when_not_scoring():
 
 
 def test_score_fraction(tmp_path):
-    f = load_acmi(write_duel(tmp_path / "duel.acmi"))
+    f = load_acmi(write_pursuit(tmp_path / "game.acmi"))
     s = _timeline(f)
     assert s.score_at(0, 1.0) == 0.0
     # ScoreTime counts from the 2.0 s sample on: 0.6 s at 2.5 s.
@@ -324,7 +324,7 @@ def _scene(
     from flight_replay.scene.model import placeholder_model
     from flight_replay.scene.renderer import Aircraft, SceneRenderer
 
-    f = load_acmi(write_duel(tmp_path / "duel.acmi"))
+    f = load_acmi(write_pursuit(tmp_path / "game.acmi"))
     colors = ("#2050ff", "#ff2020")
     aircraft = [
         Aircraft(o.flight, placeholder_model(2.0), color=colors[i], scale=4.0, trail_s=0)
@@ -564,7 +564,7 @@ def test_fill_front_is_where_the_fraction_says(gpu, tmp_path):
     assert changed[inner].mean() > 0.6  # and the part up to it does
 
 
-@pytest.mark.parametrize("state", ["deepen", "fill", "lock"])
+@pytest.mark.parametrize("state", ["deepen", "fill", "ring"])
 def test_opponent_inside_keeps_its_colour(gpu, tmp_path, state):
     from flight_replay.scene.cone import attach_cones
 

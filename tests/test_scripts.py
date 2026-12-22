@@ -14,10 +14,10 @@ def _run(*args: str) -> subprocess.CompletedProcess:
 
 
 def test_scripts_make_missing_folders(tmp_path):
-    duel = tmp_path / "new" / "deeper" / "duel.acmi"
-    r = _run("scripts/make_duel_acmi.py", str(duel))
+    game = tmp_path / "new" / "deeper" / "game.acmi"
+    r = _run("scripts/make_pursuit_acmi.py", str(game))
     assert r.returncode == 0, r.stderr
-    assert duel.is_file()
+    assert game.is_file()
     fleet = tmp_path / "other" / "fleet.npz"
     r = _run("scripts/make_fleet.py", str(fleet), "--n", "4")
     assert r.returncode == 0, r.stderr

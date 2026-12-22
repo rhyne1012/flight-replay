@@ -1,6 +1,6 @@
 """Measure where the time of a scene clip goes, stage by stage.
 
-By default the scene is the synthetic duel of scripts/make_duel_acmi.py with
+By default the scene is the synthetic pursuit game of scripts/make_pursuit_acmi.py with
 a heavy model (the built-in placeholder subdivided to about 140 000
 triangles, scaled 4 times), shots like a directed clip (side view, chase,
 top view), ground shadows, scoring cones and the 2D overlay with dot
@@ -95,7 +95,7 @@ fov = 55
 [overlay]
 
 [overlay.title]
-text = "Synthetic duel"
+text = "Synthetic pursuit game"
 subtitle = "Benchmark scene"
 
 [cone]
@@ -104,15 +104,15 @@ look = "rim"
 
 
 def synthetic_scene(folder: Path) -> Path:
-    """The synthetic duel (ACMI, heavy model, scene file) in ``folder``."""
+    """The synthetic pursuit game (ACMI, heavy model, scene file) in ``folder``."""
     import trimesh
 
     from flight_replay.scene.model import merged, placeholder_model
 
     folder.mkdir(parents=True, exist_ok=True)
-    acmi = folder / "duel.acmi"
+    acmi = folder / "game.acmi"
     if not acmi.exists():
-        runpy.run_path(str(HERE / "make_duel_acmi.py"))["write"](acmi)
+        runpy.run_path(str(HERE / "make_pursuit_acmi.py"))["write"](acmi)
     model = folder / "heavy.ply"
     if not model.exists():
         part = merged(placeholder_model(2.0))
@@ -120,7 +120,7 @@ def synthetic_scene(folder: Path) -> Path:
         for _ in range(4):
             mesh = mesh.subdivide()
         mesh.export(model)
-    scene = folder / "duel.toml"
+    scene = folder / "game.toml"
     scene.write_text(SCENE.format(acmi=acmi.as_posix(), model=model.as_posix()))
     return scene
 
@@ -218,7 +218,7 @@ def clips(scene_path: Path, jobs: list[int]) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--scene", type=Path, help="scene file (default: the synthetic duel)")
+    ap.add_argument("--scene", type=Path, help="scene file (default: the synthetic pursuit game)")
     ap.add_argument("--frames", type=int, default=150, help="frames timed in one process")
     ap.add_argument("--jobs", default="", help="also time whole clips, e.g. 1,2,4")
     a = ap.parse_args()

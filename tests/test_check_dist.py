@@ -64,7 +64,7 @@ def test_unexpected_and_denied_entries_and_missing_licences_fail(tmp_path):
         *GOOD_SDIST,
         "work/notes.txt",
         ".claude/x",
-        "docs/images/duel.gif",
+        "docs/images/pursuit.gif",
         "tests/anchors/a/flight.ulg",
     ]
     sdist.remove(f"{FONTS}/OFL-Barlow.txt")
@@ -73,7 +73,7 @@ def test_unexpected_and_denied_entries_and_missing_licences_fail(tmp_path):
     for expected in [
         "unexpected top-level entry 'work'",
         "unexpected top-level entry '.claude'",
-        "docs/images/duel.gif is on the deny list",
+        "docs/images/pursuit.gif is on the deny list",
         "flight.ulg is on the deny list (anchors/)",
         "sdist: licence file OFL-Barlow.txt is missing",
         "flight_replay/demo.mp4 is on the deny list (*.mp4)",

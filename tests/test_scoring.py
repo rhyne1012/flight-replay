@@ -1,4 +1,4 @@
-"""The duel's scoring: one rule and one timeline per scene, read alike by the
+"""The game's scoring: one rule and one timeline per scene, read alike by the
 overlay, the cones and `scene events` (synthetic tracks only)."""
 
 from __future__ import annotations
@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from flight_replay.scene.config import SceneError, parse_scene
-from flight_replay.scene.events import _duel
+from flight_replay.scene.events import _game
 from flight_replay.scene.overlay.measure import Craft, Measures
 from flight_replay.scene.scoring import (
     ScoringRule,
@@ -75,7 +75,7 @@ def test_grid_ends_at_the_recording_end():
 @pytest.mark.parametrize(("duration", "win"), [(0.95, None), (0.98, None), (1.0, 1.0),
                                                (1.05, 1.0)])  # fmt: skip
 def test_no_win_after_the_recording_ends(duration, win):
-    """In the zone from start to end: the time on target is the recording's
+    """In the zone from start to end: the scoring time is the recording's
     length, never more, and the win is at 1 s only if the recording gets
     there."""
     crafts = _crafts(duration)
@@ -84,8 +84,8 @@ def test_no_win_after_the_recording_ends(duration, win):
     assert s.score[0][-1] == pytest.approx(duration, abs=1e-9)
     w = s.win_time(0)
     assert (w is None) if win is None else w == pytest.approx(win, abs=2e-3)
-    d = _duel(Measures(crafts, duration, scoring=s), ["A", "B"])
-    assert d["time_on_target_s"]["A"] == pytest.approx(duration, abs=0.006)
+    d = _game(Measures(crafts, duration, scoring=s), ["A", "B"])
+    assert d["scoring_time_s"]["A"] == pytest.approx(duration, abs=0.006)
     assert (d["winner"] is None) if win is None else d["winner"]["t"] == pytest.approx(win)
 
 
@@ -162,12 +162,12 @@ def test_cone_target_is_the_chosen_opponent():
     crafts = _crafts(3.0, layout=(("A", 0.0), ("B", 25.0), ("C", 60.0)))
     s = _timeline(crafts, 3.0, pair=(0, 2), rule=ScoringRule(max_range_m=70.0))
     r = _FakeRenderer(crafts)
-    cones = attach_cones(r, "rim", state="lock", scoring=s)
+    cones = attach_cones(r, "rim", state="ring", scoring=s)
     r.updaters[0](2.0)
-    assert cones[0]._target_range == pytest.approx(60.0)
+    assert cones[0]._opponent_range == pytest.approx(60.0)
     assert cones[0]._level == 1.0 and cones[0]._won
-    assert cones[1]._target_range is None and cones[1]._level == 0.0
-    assert cones[2]._target_range == pytest.approx(60.0) and cones[2]._level == 0.0
+    assert cones[1]._opponent_range is None and cones[1]._level == 0.0
+    assert cones[2]._opponent_range == pytest.approx(60.0) and cones[2]._level == 0.0
 
 
 def test_cones_alone_compute_scoring_without_channels():

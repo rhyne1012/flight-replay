@@ -1,10 +1,10 @@
 """What each aircraft's block says at a time: held readouts and scoring states.
 
 States follow the flight-deck colour meanings (FAA AC 25-11B): green is an
-engaged state (this aircraft scores now), amber a caution (the opponent
+active state (this aircraft scores now), amber a caution (the opponent
 scores on this aircraft now), a white box a changed state (won). Nothing
-flashes. Colour is never the only cue: scoring also shows as a growing AIM
-time and the target-designator square, being scored on as a growing HIT
+flashes. Colour is never the only cue: scoring also shows as a growing SCORE
+time and the marker square, being scored on as a growing OPP
 time.
 """
 
@@ -15,12 +15,13 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from flight_replay.scene.overlay import look as looks
 from flight_replay.scene.overlay.hold import Held, counter
 from flight_replay.scene.overlay.measure import FT_M, KMH_MS, KT_MS, Measures, _interp
 
 RGBA = tuple[int, int, int, int]
 # One green, two shades (2026-12-14, with the cone's): the fill and the text on a plate.
-GREEN: RGBA = (0x40, 0xC8, 0x78, 255)  # engaged: rules and fills, as the scoring cone
+GREEN: RGBA = (0x40, 0xC8, 0x78, 255)  # active: rules and fills, as the scoring cone
 GREEN_TEXT: RGBA = (0x80, 0xF0, 0xAE, 255)  # the same green, lighter, for text on a dark plate
 AMBER: RGBA = (255, 190, 0, 255)  # caution, as the HUD's; far yellower and lighter than vermillion
 WHITE: RGBA = (255, 255, 255, 255)
@@ -29,20 +30,22 @@ MINUS = "\u2212"  # the true minus sign
 
 @dataclass(frozen=True)
 class CraftState:
-    """Scoring state of one aircraft of the duel at one time."""
+    """Scoring state of one aircraft of the game at one time."""
 
     scoring: bool  # it scores now and has not yet won
-    won: bool  # its time on target has reached the winning time
-    hit: bool  # the opponent scores on it now and has not yet won: time against it grows
-    aim: float  # own time on target as shown, s
-    against: float  # the opponent's time on target (time against this aircraft) as shown, s
-    on_target: bool = False  # the opponent is in its zone now, won or not (designator square)
+    won: bool  # its scoring time has reached the winning time
+    scored_on: bool  # the opponent scores on it now and has not yet won: time against it grows
+    score: float  # own scoring time as shown, s
+    against: float  # the opponent's scoring time (time against this aircraft) as shown, s
+    in_zone: bool = False  # the opponent is in its zone now, won or not (marker square)
 
 
-def craft_state(scoring: bool, won: bool, opp_scoring: bool, opp_won: bool, aim, against):
+def craft_state(scoring: bool, won: bool, opp_scoring: bool, opp_won: bool, score, against):
     """The state from the raw flags: after a win the colours stop (scoring
-    and being scored on end), the designator stays while the zone holds."""
-    return CraftState(scoring and not won, won, opp_scoring and not opp_won, aim, against, scoring)
+    and being scored on end), the marker stays while the zone holds."""
+    return CraftState(
+        scoring and not won, won, opp_scoring and not opp_won, score, against, scoring
+    )
 
 
 def bar_colors(state: CraftState | None, identity: RGBA) -> list[RGBA]:
@@ -53,7 +56,7 @@ def bar_colors(state: CraftState | None, identity: RGBA) -> list[RGBA]:
     colors = []
     if state.scoring:
         colors.append(GREEN)
-    if state.hit:
+    if state.scored_on:
         colors.append(AMBER)
     return colors or [identity]
 
@@ -73,7 +76,7 @@ SPEEDS = {"kt": (KT_MS, "KT"), "km/h": (KMH_MS, "KM/H"), "m/s": (1.0, "M/S")}
 
 def units(system: str, range_unit: str, speed_unit: str = "auto") -> Units:
     """The first unit set: ``system`` (aviation or metric) for height, the
-    range in ``range_unit`` and speed and closure in ``speed_unit`` (auto:
+    range in ``range_unit`` and speed and closing speed in ``speed_unit`` (auto:
     the system's, kt or km/h)."""
     if system == "metric":
         speed, height, s_step, h_step = SPEEDS["km/h"], (1.0, "M"), 1.0, 1.0
@@ -127,13 +130,13 @@ def whole(v: float) -> str:
 
 
 class Readouts:
-    """Held, formatted readouts of every aircraft and of the duel."""
+    """Held, formatted readouts of every aircraft and of the game."""
 
     def __init__(self, m: Measures, u: Units, rate: float = 4.0, tempo=None) -> None:
         """``tempo``: the clip's ``TimeMap``. Digits change on ticks of pace
         (video time at the normal rate), so they keep their pace in slow
         motion; each tick reads the flight at its pace. The ``field``,
-        ``range_text`` and ``closure_text`` times are paces; ``state``'s a
+        ``range_text`` and ``closing_text`` times are paces; ``state``'s a
         flight time."""
         self.m = m
         self.u = u
@@ -154,7 +157,7 @@ class Readouts:
         self.g = [held(m.g[i], 1.0, 0.1) for i in range(k)]
         self.off = [held(m.off[i], 1.0, 1.0) for i in range(k)]
         self.range = held(m.range, u.range[0], u.range_step)
-        self.closure = held(m.closure, u.speed[0], u.speed_step)
+        self.closing = held(m.closing, u.speed[0], u.speed_step)
 
     def field(self, name: str, i: int, t: float) -> str:
         if name == "speed":
@@ -169,7 +172,7 @@ class Readouts:
 
     def unit(self, name: str) -> str:
         return {"speed": self.u.speed[1], "height": self.u.height[1], "g": "G",
-                "off_angle": "° ATA"}[name]  # fmt: skip
+                "off_angle": "° " + looks.ANGLE_WORD}[name]  # fmt: skip
 
     def template(self, name: str) -> str:
         """Widest text the field shows anywhere in the flight (rendering is
@@ -178,8 +181,8 @@ class Readouts:
         held = {"speed": self.speed, "height": self.height, "g": self.g, "off_angle": self.off}
         return _widest([h.shown for h in held[name]], 1 if name == "g" else 0)
 
-    def aim_template(self) -> str:
-        """Widest time on target shown anywhere in the flight (it keeps
+    def score_template(self) -> str:
+        """Widest scoring time shown anywhere in the flight (it keeps
         counting after a win), as zeros with one decimal."""
         m = self.m
         if m.pair is None:
@@ -190,14 +193,14 @@ class Readouts:
     def range_template(self) -> str:
         return _widest([self.range.shown], 0)
 
-    def closure_template(self) -> str:
-        return "+" + _widest([np.abs(self.closure.shown)], 0)
+    def closing_template(self) -> str:
+        return "+" + _widest([np.abs(self.closing.shown)], 0)
 
     def range_text(self, t: float) -> str:
         return whole(self.range.at(t))
 
-    def closure_text(self, t: float) -> str:
-        return signed(self.closure.at(t))
+    def closing_text(self, t: float) -> str:
+        return signed(self.closing.at(t))
 
     def state(self, i: int, t: float) -> CraftState | None:
         m = self.m
@@ -229,10 +232,10 @@ def _widest(series: list[np.ndarray], digits: int) -> str:
     return text
 
 
-def shooters(states: list[CraftState | None]) -> list[int]:
-    """Aircraft that have the opponent in their zone now (a designator goes
+def scorers(states: list[CraftState | None]) -> list[int]:
+    """Aircraft that have the opponent in their zone now (a marker goes
     round the opponent)."""
-    return [i for i, s in enumerate(states) if s is not None and s.on_target]
+    return [i for i, s in enumerate(states) if s is not None and s.in_zone]
 
 
 def series_has(values: np.ndarray) -> bool:

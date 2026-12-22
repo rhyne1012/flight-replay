@@ -1,6 +1,6 @@
 """The 2D layer of a fleet scene: title, clock, legend, counters, labels.
 
-The look is the duel overlay's (scene/overlay): title and clock without a
+The look is the pursuit overlay's (scene/overlay): title and clock without a
 plate on a soft dark shadow (``TitleBlock`` and ``Clock`` are reused as
 they are), data on flat near-black plates in B612. Sizes are reference
 pixels of a frame 1080 lines high. Everything is drawn through
@@ -33,7 +33,7 @@ LABEL_LEADER = 18.0
 
 
 class SignedClock(Clock):
-    """The duel's clock, also for times before zero (-mm:ss.s)."""
+    """The game's clock, also for times before zero (-mm:ss.s)."""
 
     def text(self, t: float) -> str:
         sign = "-" if t < -1e-9 else ""

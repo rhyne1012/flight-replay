@@ -1,20 +1,20 @@
-"""Facts of a fight, for planning its shots: `flight-replay scene events`.
+"""Facts of a game, for planning its shots: `flight-replay scene events`.
 
 Everything is measured with the overlay's own code (``overlay/measure.py``)
 on its time grid, and scoring is the scene's one scoring timeline
 (``scoring.py``, [scoring]), so the times here are the times at which the
 overlay and the cones show the same things. Facts only: no shot is
 suggested. Detection does not depend on how the overlay shows a quantity:
-merges use the length of the velocity, whatever [overlay.label] speed says.
+close passes use the length of the velocity, whatever [overlay.label] speed says.
 
 Per aircraft: data span, height above the scene's ground and altitude,
 speed, peak load factor, the turns (left, right, straight) and their
-reversals. For the duel's two aircraft: range (closest approach, crossings
-of the zone's limits), scoring intervals, time on target and the winner,
-merges, and who is behind whom; a pair that is never in the air together
+reversals. For the game's two aircraft: range (closest approach, crossings
+of the zone's limits), scoring intervals, scoring time and the winner,
+close passes, and who is behind whom; a pair that is never in the air together
 has none of these, only ``together = false``. For more than two aircraft
-the duel is the chosen pair (``[scoring] pair``, ``--pair`` or the first
-two) and the closest approach of every pair is listed too. The extent of the fight is
+the game is the chosen pair (``[scoring] pair``, ``--pair`` or the first
+two) and the closest approach of every pair is listed too. The extent of the game is
 the bounding box of all positions, metres from the scene's origin.
 """
 
@@ -35,13 +35,13 @@ TURN_MIN_S = 0.5  # shorter turns or straight bits are joined to their neighbour
 TIME_TOL_S = 1e-9  # a stretch this much shorter than the least is long enough (rounding)
 BEHIND_NOSE_DEG = 60.0  # behind: the other within this of one's nose
 BEHIND_MIN_S = 0.2  # shorter stretches are left out
-MERGE_WINDOW_S = 1.0  # a merge is the least range within this either side
-MERGE_LOOKBACK_S = 3.0  # and the closure peaks within this before it
-MERGE_CLOSURE_SHARE = 0.5  # at least this share of the two speeds added
+CLOSE_PASS_WINDOW_S = 1.0  # a close pass is the least range within this either side
+CLOSE_PASS_LOOKBACK_S = 3.0  # and the closing speed peaks within this before it
+CLOSE_PASS_SPEED_SHARE = 0.5  # at least this share of the two speeds added
 
 
 @dataclass(frozen=True)
-class FightInput:
+class GameInput:
     """What the events need: a resolved scene (or an ACMI file read as one)."""
 
     keys: list[str]
@@ -56,14 +56,14 @@ class FightInput:
     speed: str = "auto"  # shown speed: ground, air or auto ([overlay.label] speed)
 
 
-def from_scene(scene, pair: tuple[str, str] | None = None, clip: bool = True) -> FightInput:
-    """The fight of a resolved ``Scene``: its shown aircraft, its origin and
+def from_scene(scene, pair: tuple[str, str] | None = None, clip: bool = True) -> GameInput:
+    """The game of a resolved ``Scene``: its shown aircraft, its origin and
     ground, and its scoring timeline ([scoring]; ``pair`` asks for another
     pair)."""
     keys = [a.key for a in scene.aircraft]
     scoring = scene.scoring(pair)
     ov = scene.overlay_config
-    return FightInput(
+    return GameInput(
         keys, [a.name for a in scene.aircraft], [a.object.flight for a in scene.aircraft],
         scene.origin, scene.file.duration, scoring, str(scene.file.path),
         (scene.start, scene.end) if clip else None, scene.config.output.interpolation,
@@ -229,10 +229,10 @@ def _aircraft(m: Measures, i: int, key: str, name: str, flight, ground: float) -
     }
 
 
-# --- the duel ------------------------------------------------------------------------
+# --- the game ------------------------------------------------------------------------
 
 
-def _duel(m: Measures, keys: list[str]) -> dict:
+def _game(m: Measures, keys: list[str]) -> dict:
     a, b = m.pair
     t = m.t
     rng = m.range
@@ -250,8 +250,8 @@ def _duel(m: Measures, keys: list[str]) -> dict:
         "together": bool(np.isfinite(rng).any()),
     }
     tot = {keys[i]: _r(m.score[i][-1]) for i in (a, b)}
-    if not out["together"]:  # never in the air at the same time: no range, no duel
-        out.update(closest=None, range_m=None, zone_limits=[], merges=[], behind=[])
+    if not out["together"]:  # never in the air at the same time: no range, no game
+        out.update(closest=None, range_m=None, zone_limits=[], close_passes=[], behind=[])
         _scoring(out, m, keys, tot)
         return out
     k = int(np.nanargmin(rng))
@@ -274,7 +274,7 @@ def _duel(m: Measures, keys: list[str]) -> dict:
     }
     out["zone_limits"].sort(key=lambda x: x["t"])
     _scoring(out, m, keys, tot)
-    out["merges"] = _merges(m)
+    out["close_passes"] = _close_passes(m)
     behind = []
     for me, other in ((a, b), (b, a)):
         flags = (m.off[me] < BEHIND_NOSE_DEG) & (m.off[other] > 90.0)
@@ -287,29 +287,29 @@ def _duel(m: Measures, keys: list[str]) -> dict:
 
 
 def _scoring(out: dict, m: Measures, keys: list[str], tot: dict) -> None:
-    """Scoring intervals, time on target and the winner, from the timeline."""
+    """Scoring intervals, scoring time and the winner, from the timeline."""
     scoring = []
     for i in m.pair:
         for t0, t1 in runs(m.scoring[i], m.t):
             scoring.append({"aircraft": keys[i], "start": _r(t0), "end": _r(t1),
                             "seconds": _r(t1 - t0)})  # fmt: skip
     out["scoring"] = sorted(scoring, key=lambda x: x["start"])
-    out["time_on_target_s"] = tot
+    out["scoring_time_s"] = tot
     w = m.timeline.winner()
     out["winner"] = {"aircraft": keys[w[0]], "t": _r(w[1])} if w else None
 
 
-def _merges(m: Measures) -> list[dict]:
+def _close_passes(m: Measures) -> list[dict]:
     """Range minima where the two closed on each other fast: each a least
-    range within ``MERGE_WINDOW_S`` either side, with a closure peak in the
-    ``MERGE_LOOKBACK_S`` before it of at least ``MERGE_CLOSURE_SHARE`` of the
-    two speeds added (head on: closure = both speeds). The speeds are the
-    lengths of the velocities, as the closure is, whatever speed is shown."""
+    range within ``CLOSE_PASS_WINDOW_S`` either side, with a closing speed peak in the
+    ``CLOSE_PASS_LOOKBACK_S`` before it of at least ``CLOSE_PASS_SPEED_SHARE`` of the
+    two speeds added (head on: closing speed = both speeds). The speeds are the
+    lengths of the velocities, as the closing speed is, whatever speed is shown."""
     a, b = m.pair
     t, rng = m.t, m.range
     dt = m.grid_s
-    w = max(1, round(MERGE_WINDOW_S / dt))
-    back = max(1, round(MERGE_LOOKBACK_S / dt))
+    w = max(1, round(CLOSE_PASS_WINDOW_S / dt))
+    back = max(1, round(CLOSE_PASS_LOOKBACK_S / dt))
     out = []
     finite = np.where(np.isfinite(rng), rng, np.inf)
     for k in range(1, len(t) - 1):
@@ -319,19 +319,19 @@ def _merges(m: Measures) -> list[dict]:
         if k - w < 0 or k + w >= len(t):  # a minimum at an end of the data is no pass
             continue
         j0 = max(0, k - back)
-        window = m.closure[j0 : k + 1]
+        window = m.closing[j0 : k + 1]
         if not np.isfinite(window).any():
             continue
         j = j0 + int(np.nanargmax(window))
         speeds = m.space_speed[a][j] + m.space_speed[b][j]
-        if not speeds > 0 or m.closure[j] < MERGE_CLOSURE_SHARE * speeds:
+        if not speeds > 0 or m.closing[j] < CLOSE_PASS_SPEED_SHARE * speeds:
             continue
         out.append(
             {
                 "t": _r(t[k]),
                 "range_m": _r(rng[k], 1),
-                "closure_peak_ms": _r(m.closure[j], 1),
-                "closure_peak_t": _r(t[j]),
+                "closing_peak_ms": _r(m.closing[j], 1),
+                "closing_peak_t": _r(t[j]),
             }
         )
     return out
@@ -340,8 +340,8 @@ def _merges(m: Measures) -> list[dict]:
 # --- all of it -----------------------------------------------------------------------
 
 
-def fight_events(f: FightInput) -> dict:
-    """Every fact of the fight as a plain dict (JSON-ready)."""
+def game_events(f: GameInput) -> dict:
+    """Every fact of the game as a plain dict (JSON-ready)."""
     crafts = [
         Craft(k, fl, lambda times, fl=fl: flight_poses(fl, times, f.origin, f.interpolation))
         for k, fl in zip(f.keys, f.flights, strict=True)
@@ -368,7 +368,7 @@ def fight_events(f: FightInput) -> dict:
             "size": [_r(hi[0] - lo[0], 1), _r(hi[1] - lo[1], 1), _r(hi[2] - lo[2], 1)],
             "diagonal": _r(float(np.linalg.norm(hi - lo)), 1),
         }
-    out["duel"] = _duel(m, f.keys) if m.pair is not None else None
+    out["game"] = _game(m, f.keys) if m.pair is not None else None
     if len(f.keys) > 2:
         pairs = []
         for i, j in itertools.combinations(range(len(f.keys)), 2):
@@ -440,14 +440,14 @@ def events_text(ev: dict) -> str:
         lines.append(f"  turns     {segs}")
         rev = ", ".join(f"{r['t']:.2f} s to {r['to']}" for r in a["reversals"]) or "none"
         lines.append(f"  reversals {rev}")
-    d = ev.get("duel")
+    d = ev.get("game")
     if d:
         a, b = d["aircraft"]
         r = d["rule"]
         lines.append(
-            f"duel      {who(a)} vs {who(b)}; zone {r['half_angle_deg']:g} deg off the nose, "
-            f"{r['min_range_m']:g} to {r['max_range_m']:g} m; win at {r['win_s']:g} s on "
-            f"target; scoring from {d['score_source']}"
+            f"game      {who(a)} vs {who(b)}; zone {r['half_angle_deg']:g} deg off the nose, "
+            f"{r['min_range_m']:g} to {r['max_range_m']:g} m; win at {r['win_s']:g} s of "
+            f"scoring; scoring from {d['score_source']}"
         )
         if d["together"]:
             mx, c = d["range_m"]["max"], d["closest"]
@@ -464,19 +464,19 @@ def events_text(ev: dict) -> str:
                 f"  scoring   {_span(s['start'], s['end'])}  {who(s['aircraft'])} scores "
                 f"({s['seconds']:.2f} s)"
             )
-        tot = ", ".join(f"{who(k)} {v:.2f} s" for k, v in d["time_on_target_s"].items())
-        lines.append(f"  on target {tot}")
+        tot = ", ".join(f"{who(k)} {v:.2f} s" for k, v in d["scoring_time_s"].items())
+        lines.append(f"  total     {tot}")
         w = d["winner"]
         lines.append(
             f"  winner    {who(w['aircraft'])} at {w['t']:.2f} s" if w else "  winner    none"
         )
-        for mg in d["merges"]:
+        for mg in d["close_passes"]:
             lines.append(
-                f"  merge     {mg['t']:6.2f} s  range {mg['range_m']:.1f} m, closure up to "
-                f"{mg['closure_peak_ms']:.0f} m/s at {mg['closure_peak_t']:.2f} s"
+                f"  pass      {mg['t']:6.2f} s  range {mg['range_m']:.1f} m, closing speed up to "
+                f"{mg['closing_peak_ms']:.0f} m/s at {mg['closing_peak_t']:.2f} s"
             )
-        if not d["merges"]:
-            lines.append("  merge     none")
+        if not d["close_passes"]:
+            lines.append("  pass      none")
         for bh in d["behind"]:
             lines.append(
                 f"  behind    {_span(bh['start'], bh['end'])}  {who(bh['behind'])} behind "
@@ -498,8 +498,8 @@ def describe_limits() -> str:
     return (
         f"turns: rate above {TURN_RATE_DEG_S:g} deg/s smoothed over {TURN_SMOOTH_S:g} s, "
         f"stretches under {TURN_MIN_S:g} s joined; behind: the other within "
-        f"{BEHIND_NOSE_DEG:g} deg of the nose and oneself in its rear hemisphere, at least "
-        f"{BEHIND_MIN_S:g} s; merge: least range within {MERGE_WINDOW_S:g} s either side with "
-        f"closure of at least {MERGE_CLOSURE_SHARE:.0%} of both speeds in the "
-        f"{MERGE_LOOKBACK_S:g} s before"
+        f"{BEHIND_NOSE_DEG:g} deg of the nose and oneself behind its wing line, at least "
+        f"{BEHIND_MIN_S:g} s; close pass: least range within {CLOSE_PASS_WINDOW_S:g} s either "
+        f"side with closing speed of at least {CLOSE_PASS_SPEED_SHARE:.0%} of both speeds in the "
+        f"{CLOSE_PASS_LOOKBACK_S:g} s before"
     )

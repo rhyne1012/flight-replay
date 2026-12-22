@@ -89,18 +89,18 @@ def test_hud_commands_refuse_to_write_over_the_log(tmp_path):
 
 def test_scene_commands_refuse_to_write_over_their_inputs(tmp_path):
     pytest.importorskip("pygfx")
-    write_acmi(tmp_path / "duel.acmi")
-    scene = tmp_path / "duel.toml"
-    scene.write_text('input = "duel.acmi"\n[output]\nsize = "320x180"\n')
+    write_acmi(tmp_path / "game.acmi")
+    scene = tmp_path / "game.toml"
+    scene.write_text('input = "game.acmi"\n[output]\nsize = "320x180"\n')
     tiny_fleet(tmp_path / "f.npz")
     fleet = tmp_path / "fleet.toml"
     fleet.write_text('[tracks]\nfile = "f.npz"\n[output]\nsize = "320x180"\n')
     cases = [
         (scene, ["scene", "preview", "--scene", str(scene), "-o", str(scene)]),
-        (tmp_path / "duel.acmi", ["scene", "frame", "--scene", str(scene), "--at", "1", "-o",
-                                  str(tmp_path / "duel.acmi")]),
-        (tmp_path / "duel.acmi", ["scene", "clip", str(tmp_path / "duel.acmi"), "-o",
-                                  str(tmp_path / "duel.acmi")]),
+        (tmp_path / "game.acmi", ["scene", "frame", "--scene", str(scene), "--at", "1", "-o",
+                                  str(tmp_path / "game.acmi")]),
+        (tmp_path / "game.acmi", ["scene", "clip", str(tmp_path / "game.acmi"), "-o",
+                                  str(tmp_path / "game.acmi")]),
         (fleet, ["scene", "frame", "--scene", str(fleet), "--at", "1", "-o", str(fleet)]),
         (tmp_path / "f.npz", ["scene", "clip", "--scene", str(fleet), "-o",
                               str(tmp_path / "f.npz")]),
@@ -193,9 +193,9 @@ def _gltf_with_texture(folder: Path) -> tuple[Path, Path]:
 def test_scene_commands_refuse_to_write_over_a_model_texture(tmp_path):
     pytest.importorskip("pygfx")
     _, skin = _gltf_with_texture(tmp_path / "models")
-    write_acmi(tmp_path / "duel.acmi")
-    scene = tmp_path / "duel.toml"
-    scene.write_text('input = "duel.acmi"\n[output]\nsize = "320x180"\n'
+    write_acmi(tmp_path / "game.acmi")
+    scene = tmp_path / "game.toml"
+    scene.write_text('input = "game.acmi"\n[output]\nsize = "320x180"\n'
                      '[models.jet]\nfile = "models/plane.gltf"\n'
                      '[aircraft_defaults]\nmodel = "jet"\n')  # fmt: skip
     r = runner.invoke(app, ["scene", "frame", "--scene", str(scene), "--at", "1", "-o", str(skin)])

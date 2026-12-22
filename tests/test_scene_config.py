@@ -54,7 +54,7 @@ def write_acmi(path: Path, seconds: int = 10) -> Path:
 
 
 GOOD = """
-input = "duel.acmi"
+input = "game.acmi"
 
 [output]
 size = "640x360"
@@ -67,7 +67,7 @@ to = 9.0
 palette = "dusk"
 ground = 5.0
 
-[models.fighter]
+[models.plane]
 file = "models/plane.obj"
 nose = "-x"
 up = "+z"
@@ -79,7 +79,7 @@ span = 1.0
 scale = 3.0
 
 [aircraft_defaults]
-model = "fighter"
+model = "plane"
 trail = 4.0
 
 [[aircraft]]
@@ -124,10 +124,10 @@ def scene_dir(tmp_path) -> Path:
     pytest.importorskip("trimesh")
     from flight_replay.scene.model import placeholder_model
 
-    write_acmi(tmp_path / "duel.acmi")
+    write_acmi(tmp_path / "game.acmi")
     (tmp_path / "models").mkdir()
     _write_obj(placeholder_model(2.0), tmp_path / "models" / "plane.obj")
-    (tmp_path / "duel.toml").write_text(GOOD)
+    (tmp_path / "game.toml").write_text(GOOD)
     return tmp_path
 
 
@@ -142,7 +142,7 @@ def _write_obj(model, path: Path) -> None:
 
 
 def _scene(tmp_path: Path, text: str, overrides: Overrides | None = None):
-    write_acmi(tmp_path / "duel.acmi")
+    write_acmi(tmp_path / "game.acmi")
     path = tmp_path / "s.toml"
     path.write_text(text)
     return load_scene(path, overrides)
@@ -158,12 +158,12 @@ def _error(tmp_path: Path, text: str, overrides: Overrides | None = None) -> str
 
 
 def test_good_scene(scene_dir):
-    s = load_scene(scene_dir / "duel.toml")
+    s = load_scene(scene_dir / "game.toml")
     assert s.size == (640, 360) and s.fps == 25 and s.speed == 2.0
     assert (s.start, s.end) == (1.0, 9.0) and s.frames == 100
     assert s.palette == "dusk" and s.origin[2] == 5.0
     a, b = s.aircraft
-    assert (a.key, a.name, a.color, a.model, a.trail) == ("101", "Alpha", "#123456", "fighter", 4.0)
+    assert (a.key, a.name, a.color, a.model, a.trail) == ("101", "Alpha", "#123456", "plane", 4.0)
     assert (b.key, b.name, b.color, b.model, b.trail) == ("102", "B", "#ee8a2b", "small", 0.0)
     assert [o.id_text for o in s.hidden] == ["103"]
     assert [type(x.camera) for x in s.shots] == [Fit, Chase, Top]
@@ -171,8 +171,8 @@ def test_good_scene(scene_dir):
     assert s.shots[1].camera.range_m == 60 and s.shots[0].camera.aircraft == ["101", "102"]
     models = s.load_models()
     assert models["small"].span == pytest.approx(1.0)
-    assert models["fighter"].span == pytest.approx(2.0)
-    assert models["fighter"].origin == pytest.approx([0.0, 0.0, 0.1])
+    assert models["plane"].span == pytest.approx(2.0)
+    assert models["plane"].origin == pytest.approx([0.0, 0.0, 0.1])
     planes = s.build_aircraft(models)
     assert [p.scale for p in planes] == [6.0, 3.0]
     assert [p.key for p in planes] == ["101", "102"]
@@ -194,9 +194,9 @@ def test_defaults_without_a_file(tmp_path):
 
 def test_relative_paths_follow_the_scene_file(scene_dir, monkeypatch):
     monkeypatch.chdir(scene_dir.parent)  # not the scene file's folder
-    data = read_scene_data(scene_dir / "duel.toml")
-    assert data["input"] == str(scene_dir / "duel.acmi")
-    assert data["models"]["fighter"]["file"] == str(scene_dir / "models" / "plane.obj")
+    data = read_scene_data(scene_dir / "game.toml")
+    assert data["input"] == str(scene_dir / "game.acmi")
+    assert data["models"]["plane"]["file"] == str(scene_dir / "models" / "plane.obj")
 
 
 # --- errors -------------------------------------------------------------------------
@@ -279,11 +279,11 @@ def test_file_errors_name_the_key(tmp_path, text, expected):
     ],
 )
 def test_errors_against_the_acmi_file(tmp_path, text, expected):
-    assert expected in _error(tmp_path, 'input = "duel.acmi"\n' + text)
+    assert expected in _error(tmp_path, 'input = "game.acmi"\n' + text)
 
 
 def test_all_problems_at_once(tmp_path):
-    msg = _error(tmp_path, 'input = "duel.acmi"\n[output]\nto = 20\n[[shot]]\nfrom = 11')
+    msg = _error(tmp_path, 'input = "game.acmi"\n[output]\nto = 20\n[[shot]]\nfrom = 11')
     assert "output.to" in msg and "shot 1 (shot[0].from)" in msg
 
 
@@ -297,7 +297,7 @@ def test_no_input(tmp_path):
 def test_command_line_overrides_the_file(scene_dir):
     o = Overrides(size="320x180", fps=50, speed=1.0, start=0.5, end=None, palette="clear",
                   ground=0.0, trail=7.0)  # fmt: skip
-    s = load_scene(scene_dir / "duel.toml", o)
+    s = load_scene(scene_dir / "game.toml", o)
     assert s.size == (320, 180) and s.fps == 50 and s.speed == 1.0
     assert (s.start, s.end) == (0.5, 9.0)  # --to not given: the file's
     assert s.palette == "clear" and s.origin[2] == 0.0
@@ -307,42 +307,42 @@ def test_command_line_overrides_the_file(scene_dir):
 
 def test_command_line_input_wins(scene_dir, tmp_path_factory):
     other = write_acmi(tmp_path_factory.mktemp("other") / "x.acmi", seconds=9)
-    s = load_scene(scene_dir / "duel.toml", Overrides(input=other))
+    s = load_scene(scene_dir / "game.toml", Overrides(input=other))
     assert s.file.path == other.resolve() and s.file.duration == pytest.approx(9.0)
 
 
 def test_camera_options_go_into_every_shot_that_has_them(scene_dir):
     o = Overrides(shot={"fov": 30.0, "target": "102", "range": 25.0})
-    s = load_scene(scene_dir / "duel.toml", o)
+    s = load_scene(scene_dir / "game.toml", o)
     assert [x.camera.fov for x in s.shots] == [30.0, 30.0, 30.0]
     assert s.shots[1].camera.target == "102" and s.shots[1].camera.range_m == 25.0
     assert s.shots[2].camera.target == "102"  # top: whose heading is up
     with pytest.raises(SceneError, match="--turn-rate: no shot's camera has the option turn_rate"):
-        load_scene(scene_dir / "duel.toml", Overrides(shot={"turn_rate": 5.0}))
+        load_scene(scene_dir / "game.toml", Overrides(shot={"turn_rate": 5.0}))
 
 
 def test_camera_option_checked_like_the_file(tmp_path):
-    msg = _error(tmp_path, 'input = "duel.acmi"', Overrides(shot={"elevation": 95.0}))
+    msg = _error(tmp_path, 'input = "game.acmi"', Overrides(shot={"elevation": 95.0}))
     want = "shot 1 (shot[0]): camera 'orbit': elevation: Input should be less than or equal to 89.9"
     assert want in msg
 
 
 def test_command_line_camera_replaces_the_shots(scene_dir):
-    s = load_scene(scene_dir / "duel.toml", Overrides(camera="top", shot={"margin": 0.1}))
+    s = load_scene(scene_dir / "game.toml", Overrides(camera="top", shot={"margin": 0.1}))
     assert len(s.shots) == 1 and s.shots[0].camera == Top(margin=0.1)
-    s = load_scene(None, Overrides(input=scene_dir / "duel.acmi", shot={"range": 60.0}))
+    s = load_scene(None, Overrides(input=scene_dir / "game.acmi", shot={"range": 60.0}))
     assert s.shots[0].camera == Orbit(range_m=60.0)
 
 
 def test_command_line_model(scene_dir):
     obj = scene_dir / "models" / "plane.obj"
-    s = load_scene(scene_dir / "duel.toml", Overrides(model=obj, nose="-x", scale=2.0))
+    s = load_scene(scene_dir / "game.toml", Overrides(model=obj, nose="-x", scale=2.0))
     assert {a.model for a in s.aircraft} == {COMMAND_LINE_MODEL}
     m = s.config.models[COMMAND_LINE_MODEL]
     assert (m.file, m.nose, m.up, m.scale) == (str(obj), "-x", "+z", 2.0)
-    s = load_scene(scene_dir / "duel.toml", Overrides(scale=2.0, span=4.0))
+    s = load_scene(scene_dir / "game.toml", Overrides(scale=2.0, span=4.0))
     assert {k: (m.scale, m.span) for k, m in s.config.models.items()} == {
-        "fighter": (2.0, None), "small": (2.0, 4.0), "placeholder": (2.0, 4.0),
+        "plane": (2.0, None), "small": (2.0, 4.0), "placeholder": (2.0, 4.0),
     }  # fmt: skip
     with pytest.raises(SceneError, match="give --model too"):
         apply_overrides({}, Overrides(nose="-x"))
@@ -363,10 +363,10 @@ def test_parse_scene_alone():
 
 
 def test_cli_scene_check(scene_dir):
-    r = runner.invoke(app, ["scene", "check", str(scene_dir / "duel.toml")])
+    r = runner.invoke(app, ["scene", "check", str(scene_dir / "game.toml")])
     assert r.exit_code == 0, r.output
     for part in ("640x360, 25 fps", "Alpha", "hidden: 103", "1    0.00 -   4.00 s  fit",
-                 "model     fighter:", "model     small:"):  # fmt: skip
+                 "model     plane:", "model     small:"):  # fmt: skip
         assert part in r.output, part
     bad = scene_dir / "bad.toml"
     bad.write_text(GOOD.replace('camera = "chase"', 'camera = "chaze"'))
@@ -376,7 +376,7 @@ def test_cli_scene_check(scene_dir):
 
 def test_cli_scene_check_other_input(scene_dir, tmp_path_factory):
     other = write_acmi(tmp_path_factory.mktemp("o") / "short.acmi", seconds=5)
-    r = runner.invoke(app, ["scene", "check", str(scene_dir / "duel.toml"), "--input", str(other)])
+    r = runner.invoke(app, ["scene", "check", str(scene_dir / "game.toml"), "--input", str(other)])
     assert r.exit_code == 2
     assert "output.to: 9 s is after the end of the file (5.00 s)" in r.output
 
@@ -394,7 +394,7 @@ def test_cli_scene_frame_errors_before_rendering(scene_dir):
     out = str(scene_dir / "f.png")
     r = runner.invoke(app, ["scene", "frame", "--at", "1", "-o", out])
     assert r.exit_code == 2 and "no ACMI file" in r.output
-    toml = str(scene_dir / "duel.toml")
+    toml = str(scene_dir / "game.toml")
     r = runner.invoke(
         app, ["scene", "frame", "--scene", toml, "--at", "1", "-o", out, "--nose", "-x"]
     )
@@ -413,7 +413,7 @@ def test_documented_example_is_valid():
     block = doc.split("## Scene file", 1)[1].split("```toml", 1)[1].split("```", 1)[0]
     config = parse_scene(tomllib.loads(block))
     assert [s.camera for s in config.shot] == ["fit", "orbit"]
-    assert config.models["fighter"].scale == 6.0
+    assert config.models["plane"].scale == 6.0
 
 
 def test_every_scene_file_key_has_help():
@@ -451,20 +451,20 @@ def test_messages_name_the_flag_and_skip_follow_ups(tmp_path):
     start is wrong gets no second message about its blend."""
     from flight_replay.scene.config import Overrides
 
-    write_acmi(tmp_path / "duel.acmi")
+    write_acmi(tmp_path / "game.acmi")
     (tmp_path / "s.toml").write_text(
-        'input = "duel.acmi"\n[[shot]]\ncamera = "fit"\n[[shot]]\nfrom = 35\ncamera = "orbit"\n'
+        'input = "game.acmi"\n[[shot]]\ncamera = "fit"\n[[shot]]\nfrom = 35\ncamera = "orbit"\n'
     )
     with pytest.raises(SceneError) as e:
         load_scene(tmp_path / "s.toml")
     assert "shot 2 (shot[1].from): 35 s is not before the end" in str(e.value)
     assert "blend" not in str(e.value)
-    (tmp_path / "s.toml").write_text('input = "duel.acmi"\n')
+    (tmp_path / "s.toml").write_text('input = "game.acmi"\n')
     with pytest.raises(SceneError) as e:
         load_scene(tmp_path / "s.toml", Overrides(start=30.0))
     assert "--from: 30 s is not before the end of the file" in str(e.value)
     assert "output.from" not in str(e.value)
-    (tmp_path / "s.toml").write_text('input = "duel.acmi"\n[output]\nfrom = 30\n')
+    (tmp_path / "s.toml").write_text('input = "game.acmi"\n[output]\nfrom = 30\n')
     with pytest.raises(SceneError, match=r"output\.from: 30 s"):
         load_scene(tmp_path / "s.toml")
 
@@ -513,3 +513,41 @@ def test_ground_fills_and_field_colours_in_the_scene_file():
     ):
         with pytest.raises(SceneError, match=expected):
             parse_scene({"environment": bad})
+
+
+def test_old_option_names_still_read_and_are_listed(scene_dir):
+    """The names of docs/TERMINOLOGY.md "Old names" read as the names now;
+    `scene check` lists the ones a file uses."""
+    from flight_replay.scene.overlay.config import OverlayConfig
+
+    marker = {"lock": 0.5, "style": "square"}
+    old = OverlayConfig.model_validate(
+        {"designator": marker, "label": {"hit": False, "aim_zero": "hide"}}  # each an old name
+    )
+    assert old.marker.close_time == 0.5 and old.marker.style == "square"
+    assert old.label.opponent is False and old.label.score_zero == "hide"
+    new = OverlayConfig.model_validate(
+        {"marker": {"close_time": 0.5, "style": "square"},
+         "label": {"opponent": False, "score_zero": "hide"}}
+    )  # fmt: skip
+    assert old.model_dump() == new.model_dump() and not new.old_names
+    with pytest.raises(ValueError, match="hit and opponent are the same setting and differ"):
+        OverlayConfig.model_validate({"label": {"hit": False, "opponent": True}})
+    OverlayConfig.model_validate({"label": {"hit": False, "opponent": False}})  # they agree
+
+    path = scene_dir / "game.toml"
+    path.write_text(
+        path.read_text()
+        + "\n[overlay.designator]\nlock = 0.1\n"  # an old name, as the next ones
+        + "[overlay.label]\nhit = false\n"
+        + '[cone]\nstate = "lock"\n'
+    )
+    s = load_scene(path)
+    assert s.config.cone.state == "ring"
+    assert s.config.old_names == [
+        "overlay.designator (now marker)",
+        "overlay.label.hit (now opponent)",
+        "overlay.marker.lock (now close_time)",
+        'cone.state = "lock" (now "ring")',
+    ]
+    assert "old names: overlay.designator (now marker)" in s.summary()

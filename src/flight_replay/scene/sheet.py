@@ -14,8 +14,8 @@ smaller.
   (the shot changed without a blend in between) or ``NEW`` (it changed
   through a blend), at the left of its caption.
 - The timeline shows each panel's time as a white tick, over a scale in
-  seconds of flight; under it, the fight's facts (``scene events``): each
-  scoring interval as a bar in the scoring aircraft's colour, each merge
+  seconds of flight; under it, the game's facts (``scene events``): each
+  scoring interval as a bar in the scoring aircraft's colour, each close pass
   and the win as a tick.
 - With slow motion or holds (``scene/tempo.py``) panels are chosen by pace
   (video time), so a slowed stretch gets more of them, as it gets more of
@@ -55,9 +55,9 @@ class PanelInfo:
 
 @dataclass(frozen=True)
 class Mark:
-    """A fact of the fight on the timeline: a stretch (``start`` < ``end``,
+    """A fact of the game on the timeline: a stretch (``start`` < ``end``,
     drawn as a bar, e.g. a scoring interval) or a moment (a tick with
-    ``text``, e.g. a merge or the win)."""
+    ``text``, e.g. a close pass or the win)."""
 
     start: float
     end: float
@@ -66,14 +66,14 @@ class Mark:
 
 
 def event_marks(ev: dict, colors: dict[str, str]) -> list[Mark]:
-    """Timeline marks from ``scene.events.fight_events``: each scoring
-    interval in the scoring aircraft's colour, each merge, and the win."""
-    d = ev.get("duel")
+    """Timeline marks from ``scene.events.game_events``: each scoring
+    interval in the scoring aircraft's colour, each close pass, and the win."""
+    d = ev.get("game")
     if not d:
         return []
     names = {a["key"]: a["name"] for a in ev["aircraft"]}
     out = [Mark(s["start"], s["end"], colors.get(s["aircraft"], "#ffffff")) for s in d["scoring"]]
-    out += [Mark(m["t"], m["t"], "#ffffff", "merge") for m in d["merges"]]
+    out += [Mark(m["t"], m["t"], "#ffffff", "pass") for m in d["close_passes"]]
     w = d.get("winner")
     if w:
         out.append(Mark(w["t"], w["t"], colors.get(w["aircraft"], "#ffffff"),
@@ -384,9 +384,9 @@ def render_sheet(
     ]  # fmt: skip
     marks: list[Mark] = []
     if events:
-        from flight_replay.scene.events import fight_events, from_scene
+        from flight_replay.scene.events import from_scene, game_events
 
-        ev = fight_events(from_scene(scene))
+        ev = game_events(from_scene(scene))
         marks = event_marks(ev, {a.key: a.color for a in scene.aircraft})
     rgba = compose(frames, infos, shots, span or (scene.start, scene.end), columns, title, marks,
                    getattr(scene, "tempo", None))  # fmt: skip
