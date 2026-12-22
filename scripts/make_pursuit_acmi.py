@@ -1,8 +1,8 @@
 """Write a synthetic pursuit game as an ACMI file: the worked example of docs/DIRECTING.md.
 
 Two aircraft start 240 m apart nose to nose and pass each other; B then
-turns left while A turns hard after it and chases it with pure pursuit,
-turning tighter and matching its speed to stay about 32 m behind, until it
+turns left while A turns hard after it and follows it, heading for where
+B is, turning tighter and matching its speed to stay about 32 m behind, until it
 holds B in its zone long enough to win. Simple kinematics (level turns, the
 bank a level turn needs), so the file contains nothing but made-up numbers.
 Run from the repository root:
@@ -36,7 +36,7 @@ def simulate() -> tuple[np.ndarray, dict[str, np.ndarray]]:
     for tk in t:
         # B: straight until 5.5 s, then a steady left turn, easing off later.
         rate_b = 0.0 if tk < 5.5 else (-math.radians(24) if tk < 13.0 else -math.radians(12))
-        # A: straight until the pass, then pure pursuit with a turn-rate limit.
+        # A: straight until the pass, then towards where B is, with a turn-rate limit.
         dn, de = b["n"] - a["n"], b["e"] - a["e"]
         if not passed and dn * math.cos(a["psi"]) + de * math.sin(a["psi"]) < 0:
             passed = True
@@ -68,8 +68,8 @@ def write(path: Path) -> Path:
         f"0,ReferenceLatitude={LAT0}",
         "0,Title=Synthetic pursuit game (flight-replay example)",
     ]
-    static = {"101": ",Name=Glider,CallSign=A,Color=Blue,Pilot=Pursuit",
-              "102": ",Name=Glider,CallSign=B,Color=Red,Pilot=Evader"}  # fmt: skip
+    static = {"101": ",Name=Glider,CallSign=A,Color=Blue,Pilot=Pilot A",
+              "102": ",Name=Glider,CallSign=B,Color=Red,Pilot=Pilot B"}  # fmt: skip
     for k, tk in enumerate(t):
         lines.append(f"#{tk:.2f}")
         for key, r in rows.items():

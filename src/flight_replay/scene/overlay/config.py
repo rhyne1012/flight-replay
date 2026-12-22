@@ -40,7 +40,7 @@ def take_old_names(data, renamed: dict[str, str]) -> tuple[object, list[str]]:
         value = data.pop(old)
         if new in data and data[new] != value:
             raise ValueError(
-                f"{old} and {new}: the same setting differs; set it once, as {new} "
+                f"{old} and {new} are the same setting and differ; set it once, as {new} "
                 f"({old} is its old name)"
             )
         data[new] = value
@@ -404,8 +404,7 @@ class InsetOptions(_Opts):
         description=(
             "the large picture: scene is the outside 3D view (the shots' cameras) with the "
             "cockpit pictures small; cockpit is one aircraft's cockpit view filling the frame "
-            "with the HUD symbols over it, and the outside view small above its panel (a "
-            "outside view)"
+            "with the HUD symbols over it, and the outside view small above its panel"
         ),
     )
     whose: Literal["first", "second"] = Field(

@@ -1,9 +1,10 @@
 """The wording rule of docs/TERMINOLOGY.md: words of its "Not used" column do
 not appear in the repository's text files.
 
-Checked: the words that have no other meaning here. Words with an ordinary
-engineering meaning (a camera's target, a cache hit, merged tables, the lock
-file) are left to the writer; docs/TERMINOLOGY.md lists them.
+Checked: the words that have no other meaning here, in any form (``duel``,
+``duels``, a name with one of them between underscores). Words with an
+ordinary engineering meaning (a camera's target, a cache hit, merged tables,
+the lock file) are left to the writer; docs/TERMINOLOGY.md lists them.
 """
 
 from __future__ import annotations
@@ -16,20 +17,27 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-NOT_USED = re.compile(
-    r"duel|dogfight|(?<![a-z])fight|attacker|defender|victim|shooter|designator|tactical|"
-    r"scissors|tacview|time[ _]on[ _]target|air[- ]?combat|weapon|missile|"
-    r"\b(?:AIM|HIT|ATA|TGT)\b|(?i:\bclosure\b)|"
-    r"空戰|纏鬥|格鬥|擊落|敵機|攻擊|鎖定|追擊",
+# A word starts and ends where no letter follows on: an underscore, a digit
+# or a hyphen separates words, so ``closure_peak_ms`` holds ``closure``.
+_START, _END = r"(?<![A-Za-z])", r"(?![A-Za-z])"
+
+ANY_CASE = re.compile(
+    _START + r"(?:duel(?:s|ing|ling|list|lists)?|dogfight(?:s|ing)?|fight(?:s|er|ers|ing)?|"
+    r"attackers?|defenders?|victims?|shooters?|designators?|tactical|scissors|tacview|"
+    r"closure|engagements?|weapons?|missiles?|reticles?|"
+    r"time[-_ ]on[-_ ]target|air[- ]?combat|antenna[- ]train|(?:lead|lag|pure)[- ]pursuit)"
+    + _END
+    + r"|空戰|纏鬥|格鬥|擊落|敵機|攻擊|鎖定|追擊",
     re.IGNORECASE,
 )
-# Case matters for the four on-screen words; everything else is checked in any case.
-UPPER = re.compile(r"\b(?:AIM|HIT|ATA|TGT)\b")
+# The earlier on-screen words, in capitals only: aim and hit are ordinary words.
+CAPITALS = re.compile(_START + r"(?:AIM|HIT|ATA|TGT)" + _END)
 
-# Fixed by the ACMI format, and the one place that names the format's viewer.
-KEPT = re.compile(r"text/acmi/tacview|flight recording format of the\s*$|^Tacview viewer\)")
+# Fixed by the ACMI format: its header line. And the one sentence that names
+# the format's viewer (docs/ACMI.md).
+FORMAT = re.compile(r"text/acmi/tacview|^Tacview viewer\)")
 
-# The page that names the words, this test, licence texts, and names that are not ours.
+# The page that names the words, this test, licence texts, names that are not ours.
 SKIPPED = (
     re.compile(r"^docs/TERMINOLOGY\.md$"),
     re.compile(r"^tests/test_wording\.py$"),
@@ -37,9 +45,18 @@ SKIPPED = (
     re.compile(r"/fonts/"),
     re.compile(r"px4_topics\.txt$"),
 )
-# Lines that state an old name on purpose: the old key names that still read,
-# and the words of a past release a test holds a frozen result to.
-OLD_NAME = re.compile(r"old name|RENAMED|the words of 0\.4\.1|now [a-z_\".]+\)|is the old name")
+# Old names written on purpose, each in its file only: the scene file's old
+# keys that still read, and the words a test holds a frozen result of 0.4.1
+# to. The text is taken out of a line; the rest of the line is checked.
+OLD_NAMES = {
+    "src/flight_replay/scene/overlay/config.py": ('"designator": "marker"',),
+    "tests/test_scene_config.py": (
+        '"designator": marker',
+        "[overlay.designator]",
+        "overlay.designator (",
+    ),
+    "tests/test_overlay.py": ('"SCORE_WORD": "AIM", "OPP_WORD": "HIT", "ANGLE_WORD": "ATA"',),
+}
 
 
 def _tracked() -> list[str]:
@@ -52,14 +69,11 @@ def _tracked() -> list[str]:
     return [f for f in out.split("\0") if f]
 
 
-def _found(text: str) -> list[str]:
-    out = []
-    for m in NOT_USED.finditer(KEPT.sub("", text)):
-        word = m.group(0)
-        if word.upper() in ("AIM", "HIT", "ATA", "TGT") and not UPPER.fullmatch(word):
-            continue  # aim, hit: ordinary words in lower case
-        out.append(word)
-    return out
+def _found(text: str, allowed: tuple[str, ...] = ()) -> list[str]:
+    text = FORMAT.sub("", text)
+    for old in allowed:
+        text = text.replace(old, "")
+    return [m.group(0) for p in (ANY_CASE, CAPITALS) for m in p.finditer(text)]
 
 
 def test_words_not_used():
@@ -72,17 +86,33 @@ def test_words_not_used():
             text = (ROOT / name).read_text(encoding="utf-8")
         except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
             continue  # pictures, fonts, arrays hold no wording
+        allowed = OLD_NAMES.get(name, ())
         for i, line in enumerate(text.split("\n"), 1):
-            if OLD_NAME.search(line):
-                continue
-            found += [f"{name}:{i}: {w}" for w in _found(line)]
+            found += [f"{name}:{i}: {w}" for w in _found(line, allowed)]
     assert not found, f"{len(found)} places use a word docs/TERMINOLOGY.md replaces:\n" + "\n".join(
         found[:60]
     )
 
 
-def test_the_check_finds_the_words():
-    assert _found("a duel of two") == ["duel"]
-    assert _found("the AIM time") == ["AIM"]
-    assert _found("the camera's aim, a cache hit, a flight, merged tables") == []
-    assert _found("FileType=text/acmi/tacview") == []
+@pytest.mark.parametrize(
+    "text",
+    [
+        "a duel of two", "the AIM time", "AIM_WORD", "closure_peak_ms", "time-on-target",
+        "make_duel_acmi.py", "lag pursuit", "antenna train angle", "an engagement",
+        "# old name: missile", "the fighter's HUD", "FIGHT.acmi", "纏鬥",
+    ],
+)  # fmt: skip
+def test_the_check_finds_the_words(text):
+    assert _found(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "the camera's aim, a cache hit, a flight, merged tables, the lock file",
+        "FileType=text/acmi/tacview", "FLIGHT_REPLAY_DATA", "a pursuit game", "angle of attack",
+        "the target of the camera", "enclosure", "data", "what it shows",
+    ],
+)  # fmt: skip
+def test_the_check_passes_ordinary_words(text):
+    assert not _found(text)

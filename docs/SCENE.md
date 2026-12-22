@@ -1,7 +1,8 @@
 # 3D replay scene
 
 The scene renders recorded flights as a video seen from an outside camera:
-a game between a few aircraft from an ACMI file, or many simulated flights
+a few aircraft from an ACMI file (two of them may be the pair of a pursuit
+game), or many simulated flights
 from track files (a fleet). Built: the scene file, camera shots, several
 models, ground shadows, the 2D layer, the scoring cone in 3D, and the fleet
 and comparison views. Not built yet: map tiles
@@ -13,7 +14,7 @@ decisions taken on the way, are in [HISTORY.md](HISTORY.md).
 
 ## 1. Goal
 
-Render a recorded flight, or a game between several aircraft, as a video seen
+Render a recorded flight, or the flights of several aircraft, as a video seen
 from an outside camera: aircraft models, their tracks, a simple ground and sky,
 and flight information drawn in the same style as the HUD. It replaces a
 desktop replay program and a screen recorder with one command that an AI agent

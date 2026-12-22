@@ -50,22 +50,22 @@ uv run flight-replay hud clip tests/anchors/stab-30s/flight.ulg --from 10 --to 1
 
 輸入 ACMI 檔，輸出經過導演之影片：由選定之攝影機（側視、越肩、俯視）分鏡拍攝，
 每架飛機附標籤，顯示其累積得分時間；畫面下緣之對照條比較兩機之速度、高度、負載因數、
-機鼻視線夾角、距離與接近速度（以節與英尺為主，公制以小字列於其下）；對手進入得分錐時錐體變色，一方之累積得分時間達規定時間即判定勝方。
+機鼻方向與兩機連線之夾角、距離與接近速度（以節與英尺為主，公制以小字列於其下）；對手進入得分錐時錐體變色，一方之累積得分時間達規定時間即判定勝方。
 
 ![模擬一對一追逐對局之三維畫面：得分方之得分錐籠罩另一架飛機，各機旁之標籤顯示其累積得分時間，畫面下緣之對照條比較兩機](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-clear.jpg)
 
-*模擬一對一追逐對局中 A 得分之瞬間：A 之得分錐（機鼻偏離 10° 以內、距離 20 至 40 公尺）涵蓋 B，
+*模擬一對一追逐對局中 A 得分之瞬間：A 之得分錐（以機鼻方向為軸、半頂角 10°、距離 20 至 40 公尺）涵蓋 B，
 A 之標籤以綠色累計其得分時間。畫面下緣之對照條比較兩機，中央為距離 R 與接近速度 VC。*
 
-![越過得分方肩後拍攝其首次進入得分，隨後攝影機連續上升至俯視畫面](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-clear-scoring.webp)
+![越過得分方肩後拍攝其首次開始得分，隨後攝影機連續上升至俯視畫面](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-clear-scoring.webp)
 
 *A 得分前後 5.5 秒：越過 A 之肩後拍攝，隨後攝影機連續上升至俯視。*
 
-![勝負判定瞬間：籠罩 B 之得分錐及其邊緣、被得分之飛機四周之圓角角括號、A 標籤中綠色之 WIN 及其時間 1.0 s，以及畫面下緣之對照條](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-clear-win.jpg)
+![勝負判定瞬間：籠罩 B 之得分錐及其邊緣、位於對方得分錐內之飛機四周之圓角角括號、A 標籤中綠色之 WIN 及其時間 1.0 s，以及畫面下緣之對照條](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-clear-win.jpg)
 
-*勝負判定瞬間：得分錐，以及被得分之飛機四周之角括號（得分錐涵蓋該機時向內收合）；
+*勝負判定瞬間：得分錐，以及位於對方得分錐內之飛機四周之角括號（得分錐涵蓋該機時向內收合）；
 A 之累積得分時間達到判勝時間時，其標籤顯示 WIN。標籤與對照條皆置於毛玻璃底板之上。
-被得分之時間無須另列，即為對方之 SCORE。對照條中各數值以節與英尺為主，
+對方之累積得分時間即其 SCORE，無須另列。對照條中各數值以節與英尺為主，
 公尺每秒與公尺以小字列於其下。*
 
 ![同一瞬間開啟座艙小畫面：各機對照條上方為該機座艙視角，疊有地平線、俯仰刻度、航跡標記與機頭符號，自身得分錐呈現為環繞機頭之圓環；B 位於 A 之圓環內](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-clear-inset.jpg)

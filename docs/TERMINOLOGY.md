@@ -23,7 +23,7 @@ in a tracked text file.
 | scoring time | summed time with the opponent in the zone | time on target |
 | scored on | the opponent scores against this aircraft now | hit |
 | marker | the brackets drawn round the aircraft being scored on (`[overlay.marker]`) | designator |
-| close pass | the two pass each other at short range after closing fast | merge |
+| close pass | the range between the two reaches a least value after they closed fast | merge |
 | closing speed | rate at which the range falls | closure |
 | nose-to-opponent angle | angle between the nose and the line to the opponent | angle off, antenna train angle |
 | outside view | the 3D scene seen from a camera that is not on an aircraft | tactical view |
@@ -34,7 +34,7 @@ On screen: `SCORE` (own scoring time), `OPP` (the opponent's scoring time),
 `ANGLE` (nose-to-opponent angle), `WIN`.
 
 In Chinese (`README.zh-TW.md`): 追逐對局, 得分方, 對手, 累積得分時間, 得分錐,
-標示框, 近距離交會, 接近速度, 機鼻視線夾角, 外部視角.
+標示框, 近距離交會, 接近速度, 機鼻方向與兩機連線之夾角, 外部視角.
 
 ## Words kept
 

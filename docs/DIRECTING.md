@@ -1,4 +1,4 @@
-# Directing a game clip
+# Directing a pursuit clip
 
 For the AI agent that chooses the cameras of a 3D scene clip
 ([SCENE.md](SCENE.md)). Read it every time you direct a clip.
@@ -326,7 +326,7 @@ own is refused.
 
 **Synthetic games.** `scripts/make_games.py OUT --seeds 2 --variants`
 writes pursuit games of ten kinds (head-on then a chase, following from behind, alternating turns,
-one- and two-circle, vertical, separation, data ending early, a 4 s game,
+turning the same or opposite ways after a pass, vertical, separation, data ending early, a 4 s game,
 a close pass, quick role swaps) with a scene file each, and the same games
 turned, mirrored, at 10 or 30 Hz, with noisy headings, uneven timestamps or
 gaps: for checking a director on games unlike each other.

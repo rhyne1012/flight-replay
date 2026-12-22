@@ -270,7 +270,8 @@ class ScoringConfig(_Table):
     """[scoring]: the game's scoring, the one setting the overlay, the cones and
     `scene events` all use: the rule (an aircraft scores while the other is
     within half_angle of its nose and between min_range and max_range; the
-    summed time that wins), where scoring comes from and which pair pursuit games."""
+    summed time that wins), where scoring comes from and which two aircraft
+    are the pair."""
 
     half_angle: float = Field(10.0, gt=0, lt=90)  # half angle of the zone, degrees off the nose
     min_range: float = Field(20.0, ge=0)  # nearest range that scores, m

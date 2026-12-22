@@ -372,7 +372,7 @@ name, with the 3D replay scene added. Install with
 
 ### 3D replay scene (`flight-replay scene`, extra `[scene]`)
 
-- A game between a few aircraft from an ACMI 2.x file, seen from an
+- A few aircraft from an ACMI 2.x file, seen from an
   outside camera: aircraft models, trails, ground, sky, haze and ground
   shadows, rendered on the GPU or on a software Vulkan driver.
 - One TOML scene file: aircraft, models, colours, display scale,

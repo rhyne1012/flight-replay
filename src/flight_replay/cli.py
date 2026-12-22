@@ -1528,7 +1528,7 @@ def scene_events(
         ),
     ] = None,
 ) -> None:
-    """Print the facts of a game, for planning its shots. Needs no GPU.
+    """Print the facts of a pursuit game, for planning its shots. Needs no GPU.
 
     Per aircraft: data span, height above ground and altitude, speed, peak
     load factor, turns and reversals. For the game: closest approach, when

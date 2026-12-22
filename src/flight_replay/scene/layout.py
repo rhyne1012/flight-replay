@@ -4,7 +4,7 @@ an aircraft's cockpit view (``[overlay.inset] main``).
 The renderer, the GPU-free projector and the overlay all take the main
 view here, so that a plan made without a GPU is the plan the renderer
 draws. With the cockpit as the main picture, the outside view is shown
-small over that aircraft's panel (a outside view, ``outside_view``),
+small over that aircraft's panel (``outside_view``),
 framed for the small picture's shape without the keep-out of the cockpit
 pictures.
 """

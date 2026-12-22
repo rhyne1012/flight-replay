@@ -531,7 +531,7 @@ def test_old_option_names_still_read_and_are_listed(scene_dir):
          "label": {"opponent": False, "score_zero": "hide"}}
     )  # fmt: skip
     assert old.model_dump() == new.model_dump() and not new.old_names
-    with pytest.raises(ValueError, match="hit and opponent: the same setting differs"):
+    with pytest.raises(ValueError, match="hit and opponent are the same setting and differ"):
         OverlayConfig.model_validate({"label": {"hit": False, "opponent": True}})
     OverlayConfig.model_validate({"label": {"hit": False, "opponent": False}})  # they agree
 

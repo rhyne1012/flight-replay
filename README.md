@@ -244,7 +244,7 @@ average is near the number of CPUs this process may use (what `nproc`
 prints) or the GPU is busy. Both print the jobs, the usable CPUs and the
 load at their start.
 
-Speed: about real time on a desktop GPU. A 13 s 1080p game clip takes
+Speed: about real time on a desktop GPU. A 13 s 1080p pursuit clip takes
 roughly 10 to 20 s depending on what else the machine is doing; a preview
 sheet takes a few seconds. Picture quality comes first.
 
@@ -297,7 +297,7 @@ HUD commands are under `flight-replay hud` (`flight-replay hud frame`), and
 
 | Document | What is in it |
 |---|---|
-| [docs/DIRECTING.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/DIRECTING.md) | directing a game clip: the loop, cameras, blends, warnings |
+| [docs/DIRECTING.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/DIRECTING.md) | directing a pursuit clip: the loop, cameras, blends, warnings |
 | [docs/SCENE.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/SCENE.md) | the scene file: every table, the overlay, fleets, scoring |
 | [docs/ACMI.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/ACMI.md) | what is read from an ACMI file, and what to write |
 | [docs/TRACKS.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/TRACKS.md) | the track file for fleet scenes |

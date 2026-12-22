@@ -9,12 +9,12 @@ aircraft that follows another cuts inside its turn. Made-up numbers only.
 Kinds (``--kind``, default all):
 
   headon      pass nose to nose, then one chases the other round a turn
-  follow      start behind; the aircraft ahead turns, the one behind follows and closes
+  follow      A starts behind B; B turns, A follows and closes
   weave       side by side, both reversing their turns every few seconds
-  circle      after a head-on pass both turn: one-circle or two-circle (by seed)
-  vertical    the aircraft ahead pulls into a loop, the one behind follows it round
+  circle      after a head-on pass both turn, the same way or opposite ways (by seed)
+  vertical    B pulls into a loop, A follows it round
   separation  pass, both extend far apart, turn back and pass again
-  early_end   as headon, but the data of the aircraft ahead stops at 60 % of the game
+  early_end   as headon, but B's data stops at 60 % of the game
   short       a 4 s chase from behind
   close_pass  a pass a few metres apart, then a quick reversal to behind the other
   swap        roles swap quickly: whoever is behind changes every 1.5 to 2 s
@@ -160,10 +160,10 @@ def away_from_ground(c: Craft, want: np.ndarray, floor: float = 50.0) -> np.ndar
 
 def simulate(kind: str, seed: int) -> tuple[np.ndarray, dict[str, np.ndarray], float | None]:
     """Times, rows (north, east, height, roll, pitch, heading) per aircraft and
-    the time the data of the aircraft ahead stops (or None)."""
+    the time B's data stops (or None)."""
     rng = np.random.default_rng(seed)
     alt = 120.0 + rng.uniform(-20, 20)
-    side = rng.choice([-1.0, 1.0])  # which way the aircraft ahead turns
+    side = rng.choice([-1.0, 1.0])  # which way B turns
     v = 20.0 + rng.uniform(-2, 2)
     seconds = {"short": 4.0, "circle": 20.0, "separation": 22.0, "vertical": 14.0}.get(kind, 16.0)
     seconds += rng.uniform(-1, 1) if kind != "short" else 0.0
@@ -195,7 +195,7 @@ def simulate(kind: str, seed: int) -> tuple[np.ndarray, dict[str, np.ndarray], f
         ab = b.pos - a.pos
         if not passed and ab @ a.vel_dir < 0:
             passed = True
-        # the aircraft ahead, B
+        # aircraft B
         if kind in ("headon", "early_end", "close_pass"):
             wb = turning(b, side * 30.0) if passed or tk > 4.0 else heading_dir(180)
         elif kind == "follow" or kind == "short":
@@ -214,7 +214,7 @@ def simulate(kind: str, seed: int) -> tuple[np.ndarray, dict[str, np.ndarray], f
         else:  # separation
             wb = heading_dir(180) if tk < back else (towards(b, a, 0.0) if tk > back + 4 else
                                                    turning(b, side * 45.0))  # fmt: skip
-        # the aircraft behind, A
+        # aircraft A
         if kind in ("headon", "early_end", "follow", "short", "vertical"):
             wa = (
                 towards(a, b, 0.25)
@@ -234,7 +234,7 @@ def simulate(kind: str, seed: int) -> tuple[np.ndarray, dict[str, np.ndarray], f
                 wa = towards(a, b, 0.3)
             sa = v
         elif kind == "circle":
-            one = seed % 2 == 0  # one-circle: both turn the same way seen from each
+            one = seed % 2 == 0  # both turn the same way seen from each (else opposite ways)
             wa = turning(a, (side if one else -side) * 36.0) if passed else heading_dir(0)
             if passed and tk > seconds * 0.6:
                 wa = towards(a, b, 0.3)

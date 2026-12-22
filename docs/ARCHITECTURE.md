@@ -13,7 +13,7 @@ flight-replay makes two kinds of picture from flight data:
   flight, or over a synthetic sky and ground. Code: `hud/`, `map/`,
   `video/`, `preview.py`. Sections 2 to 7 below.
 - **The 3D replay scene**, `flight-replay scene ...`: aircraft seen from an
-  outside camera, either a game between a few aircraft read from an ACMI
+  outside camera, either a few aircraft read from an ACMI
   file or many simulated flights read from track files (a fleet). Code:
   `scene/`, `source/acmi.py`, `source/tracks.py`; it needs the optional
   extra `flight-replay[scene]` (a GPU library and a mesh loader). Section 11
