@@ -10,17 +10,64 @@ docs/SCENE.md ("Overlay").
 from __future__ import annotations
 
 import math
-from typing import Literal
+from typing import ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    field_validator,
+    model_validator,
+)
 
 from flight_replay.scene.scoring import ScoringRule
 
 LABEL_ROWS = ("speed", "height", "g", "off_angle")
 
 
+def take_old_names(data, renamed: dict[str, str]) -> tuple[object, list[str]]:
+    """``data`` with each old key of ``renamed`` put under its name now, and
+    the old keys that were used. An old key and its new one may both be
+    given only when they say the same."""
+    if not isinstance(data, dict) or not any(old in data for old in renamed):
+        return data, []
+    data = dict(data)
+    used = []
+    for old, new in renamed.items():
+        if old not in data:
+            continue
+        value = data.pop(old)
+        if new in data and data[new] != value:
+            raise ValueError(
+                f"{old} and {new}: the same setting differs; set it once, as {new} "
+                f"({old} is its old name)"
+            )
+        data[new] = value
+        used.append(old)
+    return data, used
+
+
 class _Opts(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True, allow_inf_nan=False)
+
+    # Keys that were renamed: old name to the name now. The old one still reads.
+    RENAMED: ClassVar[dict[str, str]] = {}
+    _old_names: list[str] = PrivateAttr(default_factory=list)
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _renamed(cls, data, handler):
+        data, used = take_old_names(data, cls.RENAMED)
+        self = handler(data)
+        if used:
+            self._old_names = used
+        return self
+
+    @property
+    def old_names(self) -> list[str]:
+        """The old key names this table was written with, as "old (now new)"."""
+        return [f"{old} (now {self.RENAMED[old]})" for old in self._old_names]
 
 
 class TitleOptions(_Opts):
@@ -114,11 +161,13 @@ class TempoOptions(_Opts):
 class LabelOptions(_Opts):
     """A data block next to each aircraft, joined to it by a leader."""
 
+    RENAMED: ClassVar[dict[str, str]] = {"hit": "opponent", "aim_zero": "score_zero"}
+
     show: bool = True  # draw the labels
     style: Literal["auto", "tag", "block", "outline", "chip"] = Field(
         "auto",
         description=(
-            "tag: the callsign in a tab of the aircraft's colour on the leader side and its AIM "
+            "tag: the callsign in a tab of the aircraft's colour on the leader side and its SCORE "
             "time, the values being in the bottom strip; block: rows on a flat dark plate with "
             "an identity bar on the leader side; outline: the HUD's outlined type, no plate; "
             "chip: the callsign in a colour chip only; auto: tag when the strip shows, else block"
@@ -145,28 +194,28 @@ class LabelOptions(_Opts):
     score: bool = Field(
         True,
         description=(
-            "AIM: own time on target with a rule to the winning time, green while scoring, boxed "
+            "SCORE: own scoring time with a rule to the winning time, green while scoring, boxed "
             "in white on a win; in a block once above zero, in a tag always (faint at zero)"
         ),
     )
-    hit: bool = Field(
+    opponent: bool = Field(
         True,
         description=(
-            "HIT (block and outline styles): time the opponent has had this aircraft in its zone, "
-            "on the AIM row; amber HIT value while it grows"
+            "OPP (block and outline styles): time the opponent has had this aircraft in its zone, "
+            "on the SCORE row; amber OPP value while it grows"
         ),
     )
     callsign: bool = Field(
         True,
         description=(
             "tag: the callsign in the tab; false leaves it out, a narrow tab of the aircraft's "
-            "colour beside the AIM time only (for when the strip names the aircraft)"
+            "colour beside the SCORE time only (for when the strip names the aircraft)"
         ),
     )
-    aim_zero: Literal["faint", "hide"] = Field(
+    score_zero: Literal["faint", "hide"] = Field(
         "faint",
         description=(
-            "a tag's AIM while it is zero: faint shows it quiet; hide leaves it out, the tab "
+            "a tag's SCORE while it is zero: faint shows it quiet; hide leaves it out, the tab "
             "alone, until the aircraft first scores"
         ),
     )
@@ -182,8 +231,8 @@ class LabelOptions(_Opts):
     win: Literal["word", "box"] = Field(
         "word",
         description=(
-            "how a tag shows its win: word says WIN in the AIM value's size, in the green of "
-            "scoring, with the time small after it; box keeps AIM and boxes the time in white, "
+            "how a tag shows its win: word says WIN in the SCORE value's size, in the green of "
+            "scoring, with the time small after it; box keeps SCORE and boxes the time in white, "
             "as in 0.6"
         ),
     )
@@ -191,9 +240,9 @@ class LabelOptions(_Opts):
         "identity",
         description=(
             "colour of the block's identity bar (block and outline styles): identity keeps the "
-            "aircraft's colour, so it is known by its colour while it scores or is hit (the AIM "
-            "and HIT values turn green and amber); state turns the bar green while scoring and "
-            "amber while hit, as in 0.5"
+            "aircraft's colour, so it is known by its colour while it scores or is scored on (the "
+            "SCORE and OPP values turn green and amber); state turns the bar green while scoring "
+            "and amber while scored on, as in 0.5"
         ),
     )
     leaders: list[float] | None = Field(
@@ -228,13 +277,13 @@ class LabelOptions(_Opts):
 
 
 class LineOfSightOptions(_Opts):
-    """The line between the two aircraft of the duel, with range and closure."""
+    """The line between the two aircraft of the game, with range and closing speed."""
 
     show: bool = True  # draw the line
     readout: Literal["auto"] | bool = Field(
         "auto",
         description=(
-            "range and closure rate on the line: auto shows them there unless the bottom strip "
+            "range and closing speed on the line: auto shows them there unless the bottom strip "
             "shows them"
         ),
     )
@@ -247,8 +296,10 @@ class LineOfSightOptions(_Opts):
     )
 
 
-class DesignatorOptions(_Opts):
-    """A mark around the aircraft being scored on (the fighter's target designator)."""
+class MarkerOptions(_Opts):
+    """A mark around the aircraft being scored on."""
+
+    RENAMED: ClassVar[dict[str, str]] = {"lock": "close_time"}
 
     show: bool = True  # draw it while an aircraft scores
     pad: float = Field(14.0, ge=0)  # space between the aircraft and the mark, px at 1080 lines
@@ -266,7 +317,7 @@ class DesignatorOptions(_Opts):
             "mark's dark outline keeps it readable)"
         ),
     )
-    lock: float = Field(
+    close_time: float = Field(
         0.25,
         ge=0,
         description=(
@@ -291,20 +342,20 @@ class TrailOptions(_Opts):
 
 
 class StripOptions(_Opts):
-    """A head-to-head strip along the bottom of a duel: each aircraft's values
+    """A head-to-head strip along the bottom of a pursuit game: each aircraft's values
     in a panel at its side (the first of the pair on the left) and range and
-    closure between them; the labels keep off it."""
+    closing speed between them; the labels keep off it."""
 
-    show: bool = True  # draw it (only in a duel of exactly two aircraft with a scoring pair)
+    show: bool = True  # draw it (only for exactly two aircraft with a scoring pair)
     rows: list[Literal["speed", "height", "g", "off_angle"]] = Field(
         default_factory=lambda: list(LABEL_ROWS),
         description="values in each panel, in this order (speed as [overlay.label] speed chooses)",
     )
-    range: bool = True  # range and closure rate between the panels
+    range: bool = True  # range and closing speed between the panels
     second: Literal["auto", "metric", "aviation", "none"] = Field(
         "auto",
         description=(
-            "each speed, height, range and closure also in the other system, small under it: "
+            "each speed, height, range and closing speed also in the other system, small under it: "
             "auto is metric (m/s, m) under aviation units and aviation (kt, ft) under metric; "
             "a unit the same in both (range in m with aviation units) is shown once; none "
             "shows one system only"
@@ -316,7 +367,7 @@ class InsetOptions(_Opts):
     """A small picture (16:9) of the view from an aircraft: from its cockpit,
     the centre on its nose axis, or from the camera its model mounts
     ([models.NAME.view]), with a few HUD symbols over it. Above the strip's
-    panels, as wide as they are (only with the strip: a duel of two), or in
+    panels, as wide as they are (only with the strip: a pursuit game of two), or in
     the bottom corners of the safe area (any scene: the pair, else the first
     two aircraft)."""
 
@@ -354,7 +405,7 @@ class InsetOptions(_Opts):
             "the large picture: scene is the outside 3D view (the shots' cameras) with the "
             "cockpit pictures small; cockpit is one aircraft's cockpit view filling the frame "
             "with the HUD symbols over it, and the outside view small above its panel (a "
-            "tactical view)"
+            "outside view)"
         ),
     )
     whose: Literal["first", "second"] = Field(
@@ -512,19 +563,21 @@ class PlacementOptions(_Opts):
 class OverlayConfig(_Opts):
     """[overlay]: the 2D information layer over the 3D scene."""
 
+    RENAMED: ClassVar[dict[str, str]] = {"designator": "marker"}
+
     show: bool = True  # false: no overlay (as --no-overlay)
     units: Literal["aviation", "metric"] = "aviation"  # aviation: kt and ft; metric: km/h and m
     range_unit: Literal["auto", "m", "ft"] = Field(
         "auto",
         description=(
             "unit of the range: auto follows units (ft with aviation, m with metric), as a "
-            "fighter's HUD keeps one system"
+            "plane's HUD keeps one system"
         ),
     )
     speed_unit: Literal["auto", "kt", "km/h", "m/s"] = Field(
         "auto",
         description=(
-            "unit of speed and closure rate (and of the speed tape of the HUD over a large "
+            "unit of speed and closing speed (and of the speed tape of the HUD over a large "
             "cockpit picture): auto follows units (kt with aviation, km/h with metric); the small "
             "second value under it stays the other system's, and is left out where it would be "
             "the same unit (m/s under m/s)"
@@ -532,7 +585,7 @@ class OverlayConfig(_Opts):
     )
     pair: list[str] | None = Field(
         None,
-        description="deprecated: [scoring] pair, the ACMI ids of the duel's two aircraft",
+        description="deprecated: [scoring] pair, the ACMI ids of the game's two aircraft",
     )
     digit_rate: float = Field(4.0, gt=0, le=30)  # most changes of a readout's digits per second
     plate: Literal["clear", "glass", "flat"] = Field(
@@ -554,7 +607,7 @@ class OverlayConfig(_Opts):
         default_factory=LineOfSightOptions,
         description="[overlay.line_of_sight]",
     )
-    designator: DesignatorOptions = Field(default_factory=DesignatorOptions)  # [overlay.designator]
+    marker: MarkerOptions = Field(default_factory=MarkerOptions)  # [overlay.marker]
     trail: TrailOptions = Field(default_factory=TrailOptions)  # [overlay.trail]
     strip: StripOptions = Field(default_factory=StripOptions)  # [overlay.strip]
     inset: InsetOptions = Field(default_factory=InsetOptions)  # [overlay.inset]
@@ -580,7 +633,7 @@ SECTIONS = {
     "overlay.clock": ClockOptions,
     "overlay.label": LabelOptions,
     "overlay.line_of_sight": LineOfSightOptions,
-    "overlay.designator": DesignatorOptions,
+    "overlay.marker": MarkerOptions,
     "overlay.trail": TrailOptions,
     "overlay.strip": StripOptions,
     "overlay.inset": InsetOptions,
@@ -607,3 +660,14 @@ def describe_overlay() -> list[dict]:
 
 
 SECTIONS_KEYS = {k.split(".", 1)[1] for k in SECTIONS if "." in k}
+
+
+def old_names(overlay: OverlayConfig | None) -> list[str]:
+    """Every old key name the [overlay] table was written with, each as
+    "overlay.label.hit (now opponent)"."""
+    if overlay is None:
+        return []
+    out = [f"overlay.{n}" for n in overlay.old_names]
+    for table in ("label", "marker"):
+        out += [f"overlay.{table}.{n}" for n in getattr(overlay, table).old_names]
+    return out

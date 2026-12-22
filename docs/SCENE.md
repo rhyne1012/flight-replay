@@ -1,7 +1,7 @@
 # 3D replay scene
 
 The scene renders recorded flights as a video seen from an outside camera:
-a fight between a few aircraft from an ACMI file, or many simulated flights
+a game between a few aircraft from an ACMI file, or many simulated flights
 from track files (a fleet). Built: the scene file, camera shots, several
 models, ground shadows, the 2D layer, the scoring cone in 3D, and the fleet
 and comparison views. Not built yet: map tiles
@@ -13,7 +13,7 @@ decisions taken on the way, are in [HISTORY.md](HISTORY.md).
 
 ## 1. Goal
 
-Render a recorded flight, or a fight between several aircraft, as a video seen
+Render a recorded flight, or a game between several aircraft, as a video seen
 from an outside camera: aircraft models, their tracks, a simple ground and sky,
 and flight information drawn in the same style as the HUD. It replaces a
 desktop replay program and a screen recorder with one command that an AI agent
@@ -64,7 +64,7 @@ and a new kind of camera, one that is not fixed to the aircraft.
                frame ──> PNG or encoder (x264, NVENC)
 ```
 
-- **Input.** ACMI 2.2 text (the Tacview format) is read by `source/acmi.py`
+- **Input.** ACMI 2.2 text is read by `source/acmi.py`
   into one `FlightData` per object, on the same channels as a ULog. The
   simulators that write ACMI need no change. A ULog can feed the scene too,
   once position is mapped.
@@ -92,12 +92,12 @@ src/flight_replay/
     camera.py            camera modes (orbit, fit, chase, fixed, top, follow, world), shots, blends
                          and keeping both shots' aircraft in view during a blend
     shotcheck.py         `scene check` warnings: fast blends, aircraft a shot loses
-    events.py            `scene events`: facts of the fight for planning shots
+    events.py            `scene events`: facts of the game for planning shots
     sheet.py             `scene preview`: contact sheet of the clip
-    scoring.py           the duel's scoring rule and the scene's one scoring
-                         timeline (pair, source, time on target, win), read by
+    scoring.py           the game's scoring rule and the scene's one scoring
+                         timeline (pair, source, scoring time, win), read by
                          the overlay, the cones and `scene events`
-    cone.py              scoring cone: the duel rule's zone as a translucent
+    cone.py              scoring cone: the game rule's zone as a translucent
                          volume, nine looks (default rim)
     renderer.py          builds the scene, renders one frame for a time
     clip.py              frame loop and encoder
@@ -154,7 +154,7 @@ ACMI file, and what a simulator should write for it, is in
 [ACMI.md](ACMI.md) (a draft proposal).
 
 ```toml
-input = "duel.acmi"            # the ACMI file; the command's ACMI argument overrides it
+input = "game.acmi"            # the ACMI file; the command's ACMI argument overrides it
 
 [output]
 size = "1920x1080"
@@ -172,15 +172,15 @@ ground = 0.0                   # ground level, m AMSL (default: the file's refer
 # fields = ["#96b278", "#a5be87"]   # field colours of the ground (default: the palette's)
 # ground_style = "grid"        # fields (default) | grid: metric lines ([environment.grid])
 
-[models.fighter]               # any number of named models
-file = "models/fighter.glb"    # omitted: the built-in placeholder (then `span` applies)
+[models.plane]               # any number of named models
+file = "models/plane.glb"    # omitted: the built-in placeholder (then `span` applies)
 nose = "-x"                    # model axes to the nose and to the top
 up = "+z"
 unit = 1.0                     # metres per file unit (0.001 for millimetres)
 scale = 6.0                    # display scale: drawn this many times life size
 # origin = [x, y, z]           # model point at the aircraft position, model axes, metres
 
-# [models.fighter.view]        # the camera of the aircraft's own picture ([overlay.inset])
+# [models.plane.view]        # the camera of the aircraft's own picture ([overlay.inset])
 # position = [1.9, 0.5, 0.0]   # model axes, metres (default: the origin)
 # pitch = -30                  # degrees up from the nose axis (negative: down)
 # yaw = 0                      # degrees to the right of the nose axis
@@ -188,7 +188,7 @@ scale = 6.0                    # display scale: drawn this many times life size
 # symbols = "hud"              # over the picture: hud ([overlay.inset] symbols) | viewfinder | none
 # fov = 120                    # this camera's own horizontal field of view (default: [overlay.inset] fov)
 
-# [[models.fighter.moving]]    # parts of the file that turn with the data (any number)
+# [[models.plane.moving]]    # parts of the file that turn with the data (any number)
 # parts = ["wing"]             # the file's part names (`scene check` lists them)
 # pivot = [0.04, 0.0, 0.0]     # a point on the hinge line, model axes, metres
 # axis = [0, 0, 1]             # direction of the hinge line, model axes
@@ -197,7 +197,7 @@ scale = 6.0                    # display scale: drawn this many times life size
 # offset = 0.0                 # degrees at channel value 0
 
 [aircraft_defaults]            # every object unless its [[aircraft]] entry says otherwise
-model = "fighter"              # default "placeholder": the built-in shape, 2 m span
+model = "plane"              # default "placeholder": the built-in shape, 2 m span
 trail = 10.0                   # seconds; 0 = none
 trail_width = 3.0              # pixels
 
@@ -401,7 +401,7 @@ from = 7.2                     # flight seconds: the rate is reached here
 to = 7.8                       # and kept until here
 rate = 0.25                    # flight seconds per video second, times [output] speed
 ease = 0.4                     # flight seconds of change before from and after to
-caption = "A on target"        # optional line the overlay shows while it plays
+caption = "A scores"           # optional line the overlay shows while it plays
 
 [[hold]]
 at = 12.9                      # flight seconds of the frozen moment
@@ -435,10 +435,10 @@ runs on which:
 
 | Thing | Clock | Why |
 |---|---|---|
-| Aircraft, trails (`trail` is flight seconds), shadows, cones and their colour ramp (0.1 to 0.15 s) | flight | facts of the flight; the cone's ramp marks the moment the target enters the zone, and slowing it with the flight keeps it in step with the aircraft |
-| Scoring states, AIM and HIT times, the clock | flight | the clock keeps showing flight time, so it visibly runs slow and stops in a hold |
+| Aircraft, trails (`trail` is flight seconds), shadows, cones and their colour ramp (0.1 to 0.15 s) | flight | facts of the flight; the cone's ramp marks the moment the opponent enters the zone, and slowing it with the flight keeps it in step with the aircraft |
+| Scoring states, SCORE and OPP times, the clock | flight | the clock keeps showing flight time, so it visibly runs slow and stops in a hold |
 | Camera shots and their smoothing windows | flight | they follow the aircraft |
-| Camera blends | flight by default; `blend_clock = "video"` per shot | a blend counted in flight seconds lasts four times longer at 1/4 and stops in a hold; that is right when the blend should stay tied to the fight, wrong when it should keep its pace. `scene check` warns about a flight-time blend through slow motion or a hold. Either way a blend must end before the next shot starts (counted in its own clock, with the slow motion and holds between) |
+| Camera blends | flight by default; `blend_clock = "video"` per shot | a blend counted in flight seconds lasts four times longer at 1/4 and stops in a hold; that is right when the blend should stay tied to the game, wrong when it should keep its pace. `scene check` warns about a flight-time blend through slow motion or a hold. Either way a blend must end before the next shot starts (counted in its own clock, with the slow motion and holds between) |
 | `orbit` and `follow` `turn_rate` | video by default; `turn_clock = "flight"` | a circling camera keeps circling through slow motion and holds (the classic use), unless told to stop with the flight |
 | A hold's `orbit` and `push` | video | they happen while the flight stands still; eased over the hold, back over `release` (a cut after the hold ends the move at once); a hold that starts while the last one's move returns adds its move to it, so the camera goes on from where it is |
 | Label and readout moves (`[overlay.placement] dwell`, `ease`, `max_speed`, `fade`) | video | the plan and the drawn path are made on a grid of pace, so a move takes 0.3 s of video in slow motion too, not 1.2 s, and `max_speed` is px per second of video |
@@ -543,7 +543,7 @@ scene kilometres wide.
 ## Overlay
 
 The 2D information layer over the rendered frame: labels pinned to the
-aircraft, the head-to-head strip along the bottom of a duel, the line of
+aircraft, the head-to-head strip along the bottom of a pursuit game, the line of
 sight, the title and the clock. The scoring cone in 3D (`scene/cone.py`)
 shares its scoring (`scene/scoring.py`, "Scoring" below). Not built yet:
 user channels in labels and in the strip.
@@ -556,13 +556,13 @@ sizes are pixels of a frame 1080 lines high and scale with the frame.
 [overlay]
 units = "aviation"             # aviation: KT, FT; metric: KM/H, M
 range_unit = "auto"            # range: auto (ft with aviation, m with metric) | m | ft
-speed_unit = "auto"            # speed and closure: auto (kt with aviation, km/h with metric) | kt | km/h | m/s
+speed_unit = "auto"            # speed and closing speed: auto (kt with aviation, km/h with metric) | kt | km/h | m/s
 digit_rate = 4.0               # digits change at most this often a second
 plate = "clear"                # plates: clear (light frosted, chosen) | glass (darker, 0.6.1-0.9) | flat (0.6)
 
 [overlay.title]
 text = "Policy v2 vs scripted pilot"   # any language; Chinese uses the bundled Noto Sans TC
-subtitle = "Synthetic duel · seed 0"
+subtitle = "Synthetic pursuit game · seed 0"
 style = "shadow"               # shadow (chosen) | plate | outline
 
 [overlay.clock]
@@ -579,19 +579,19 @@ style = "auto"                 # auto: tag with the strip, else block | tag | bl
 rows = ["speed", "height", "g", "off_angle"]   # block and outline: two to a row
 speed = "auto"                 # auto: airspeed when the file has it, else ground | air | ground
 role = "pilot"                 # after the callsign: pilot | name (the file's Name) | none
-score = true                   # AIM: own time on target, rule to the winning time
+score = true                   # SCORE: own scoring time, rule to the winning time
 win = "word"                   # tag on a win: word (WIN in green, the time small) | box (as in 0.6)
 callsign = true                # tag: the callsign in the tab; false: a narrow tab of the colour only
-aim_zero = "faint"             # tag: AIM at zero faint | hide (the tab alone until it first scores)
+score_zero = "faint"           # tag: SCORE at zero faint | hide (the tab alone until it first scores)
 size = 1.0                     # the labels at the aircraft, times the style's own size
-hit = true                     # block and outline: HIT, time against this aircraft
+opponent = true                # block and outline: OPP, the opponent's scoring time
 leaders = [70, 110, 150]       # leader lengths placement may use (default: the style's own)
 offscreen = "edge"             # aircraft outside the frame: label at the edge | hide
 
-[overlay.strip]                # a duel only: each aircraft's values along the bottom
+[overlay.strip]                # a pursuit game only: each aircraft's values along the bottom
 show = true
 rows = ["speed", "height", "g", "off_angle"]
-range = true                   # range R and closure VC between the two panels
+range = true                   # range R and closing speed VC between the two panels
 second = "auto"                # the other system small under each value: auto | metric | aviation | none
 
 [overlay.inset]                # each aircraft's own view in a small picture
@@ -613,11 +613,11 @@ main_symbols = "hud"           # over the large cockpit: hud (onboard HUD, trimm
 style = "plate"                # the line between the two; R and VC on it where the strip has not
 readout = "auto"               # auto: on the line unless the strip shows them | true | false
 
-[overlay.designator]
+[overlay.marker]
 show = true                    # mark round the aircraft being scored on
 style = "brackets"             # brackets (four rounded corners) | square (as in 0.6)
 color = "white"                # white | scorer (the colour of the aircraft that scores)
-lock = 0.25                    # video s the brackets take to close in when the zone takes it
+close_time = 0.25              # video s the brackets take to close in when the zone takes it
 
 [overlay.trail]
 style = "dots"                 # dots (chosen) | line | ribbon | 3d | none
@@ -634,7 +634,7 @@ safe_area = 0.05               # margin kept free at each edge, share of the fra
 cache = true                   # keep plans in $FLIGHT_REPLAY_DATA/cache/overlay
 ```
 
-The duel's pair and scoring rule are the scene's `[scoring]` table ("Scoring"
+The game's pair and scoring rule are the scene's `[scoring]` table ("Scoring"
 below), shared with the cones and `scene events`. `[overlay] pair` and
 `[overlay.scoring]` (`half_angle`, `min_range`, `max_range`, `win_time`,
 `source`) are deprecated aliases of `[scoring]`'s keys: they still work, and
@@ -753,7 +753,7 @@ outside view shows throughout. `scene check` does not report lost aircraft durin
 the cockpit large: its camera then frames the small picture. `scene direct`
 plans the outside view only and refuses these layouts.
 
-**Glass and the designator.** Chosen from sample frames on 2026-12-14.
+**Glass and the marker.** Chosen from sample frames on 2026-12-14.
 The plates of the tags, the strip, blocks and the range readout are frosted
 glass (`[overlay] plate = "glass"`): what is under a plate is blurred and
 tinted dark (#0B0F14 at 55 %, so white text keeps its contrast over a bright
@@ -768,28 +768,28 @@ phone interfaces): a lighter tint (#0B0F14 at 30 %), twice the blur (sigma
 it, which keeps it legible where the plate no longer darkens enough on its
 own. `plate = "glass"` keeps the darker glass described above;
 `plate = "flat"` keeps the square translucent plates of 0.6. The
-designator round the aircraft being scored on is four rounded corner
-brackets that leave the aircraft clear (`[overlay.designator] style =
+marker round the aircraft being scored on is four rounded corner
+brackets that leave the aircraft clear (`[overlay.marker] style =
 "square"`: the plain square). When the zone takes the aircraft the brackets
-come in from further out and fade in, easing to a stop in `lock` seconds of
+come in from further out and fade in, easing to a stop in `close_time` seconds of
 video at normal speed (0.25), then hold still. The green of scoring is one
 green in two shades: #40C878 for rules, fills and the scoring cone, #80F0AE
 for text on a plate.
 
-**Tag and strip (a duel, the default).** Chosen from sample frames on
+**Tag and strip (a pursuit game, the default).** Chosen from sample frames on
 2026-12-13. The label at each aircraft is a *tag*: the callsign in a tab of
-the aircraft's colour on the leader side, then only the aircraft's own time
-on target, "AIM", in bold with a thin rule to the winning time. It is green
+the aircraft's colour on the leader side, then only the aircraft's own scoring
+time, "SCORE", in bold with a thin rule to the winning time. It is green
 while the aircraft scores and faint at zero. On a win it says WIN in the
-AIM value's size in the same green, with the time small and dim after it
-(`win = "box"`: AIM boxed in white, as in 0.6); the tag is sized for both,
+SCORE value's size in the same green, with the time small and dim after it
+(`win = "box"`: SCORE boxed in white, as in 0.6); the tag is sized for both,
 so it keeps its width. Being scored on is not said again: it is the
-opponent's AIM, and the designator shows it on the aircraft. The values are in the
+opponent's SCORE, and the marker shows it on the aircraft. The values are in the
 head-to-head *strip* along the bottom of the safe area: a panel per aircraft
 (the first of the pair on the left, its tab on the outer side) with speed,
-height, load factor and ATA (speed as `[overlay.label] speed` chooses), and
-range and closure in the middle, laid out the same way. Every value is in
-one system, as a fighter's HUD keeps one (kt and ft by default;
+height, load factor and ANGLE (speed as `[overlay.label] speed` chooses), and
+range and closing speed in the middle, laid out the same way. Every value is in
+one system, as an aircraft HUD keeps one (kt and ft by default;
 `range_unit = "auto"` follows `units`), with its value in the other system
 small under it (`[overlay.strip] second`: m/s and m under aviation units,
 kt and ft under metric, or none; a unit the same in both is shown once:
@@ -803,36 +803,35 @@ is as wide as the longer callsign and each column as wide as its widest in
 the flight (or `--`), so a third digit grows to the left and nothing moves. The strip is smaller than the tags: it is read,
 not watched. The tags keep off it, and the tempo captions and tape sit
 above it. Where the frame is too narrow, the strip's middle is left out
-first (range and closure go back on the line of sight), then the whole
+first (range and closing speed go back on the line of sight), then the whole
 strip (and the labels are blocks). `[overlay.label] style = "block"` with
 `[overlay.strip] show = false` and `range_unit = "m"` puts the values back
 in the blocks; `bar = "state"` as well colours their bars as in 0.5 (the
-callsign is larger and the leader firmer since). Without a duel of exactly
+callsign is larger and the leader firmer since). Without a pursuit game of exactly
 two aircraft there is no strip, and labels are blocks.
 
 **Tag and mark options.** Added on 2026-12-21, each off by default. Where
 the strip names the aircraft, `[overlay.label] callsign = false` leaves the
 callsign out of the tag: a narrow tab of the aircraft's colour beside its
-AIM time (alone, without a duel, the tab is a small square of the colour).
-`aim_zero = "hide"` leaves the AIM time out while it is zero and the
+SCORE time (alone, without a pursuit game, the tab is a small square of the colour).
+`score_zero = "hide"` leaves the SCORE time out while it is zero and the
 aircraft is not scoring, so a tag is the tab alone until its aircraft first
 scores (`faint`, the default, shows it quiet). `size` scales the labels at
 the aircraft in every style (text, plates, tabs, rules and leader lines;
-the leader lengths stay those of `leaders`). `[overlay.designator] color =
+the leader lengths stay those of `leaders`). `[overlay.marker] color =
 "scorer"` draws the mark round the aircraft being scored on in the colour
 of the aircraft that scores, with its dark outline, instead of white.
 
 **Data block.** Callsign and role; speed and height, load factor and
-off-nose angle ("ATA": antenna train angle, 0 = dead ahead); then a state
-row only while there is something to show. AIM is the aircraft's own time
-on target with a rule to the winning time; it turns green while scoring and
-gets a white box on a win. HIT is the time accumulated *against* it (the
-opponent's time on target), smaller, beside AIM on the same line: amber
-while it grows, white once it stops. "HIT" was chosen over "TGT" because a
-reader takes it as something received (hits taken), while "TGT" reads as the
-aircraft's own target. The identity bar on the leader side keeps the
+off-nose angle ("ANGLE": the angle between the nose and the line to the
+opponent, 0 = dead ahead); then a state
+row only while there is something to show. SCORE is the aircraft's own
+scoring time with a rule to the winning time; it turns green while scoring and
+gets a white box on a win. OPP is the time accumulated *against* it (the
+opponent's scoring time), smaller, beside SCORE on the same line: amber
+while it grows, white once it stops. The identity bar on the leader side keeps the
 aircraft's colour (`bar = "identity"`, the default), so the aircraft is
-known by its colour just when it scores or is hit; the AIM and HIT values
+known by its colour just when it scores or is scored on; the SCORE and OPP values
 carry green and amber. With `bar = "state"` (as in 0.5) the bar turns green
 while it scores, amber while it is scored on, and splits (green over amber)
 when both happen at once; the row text repeats the state, so colour is not
@@ -844,7 +843,7 @@ m), changed at most 4 times a second on ticks of the video's pace (in slow
 motion they keep their pace, each reading the flight at it), each tick
 reading the value half a tick ahead; a value only moves when it is 0.6
 step away from what is shown, and in steps twice as coarse while it moves
-faster than 4 steps a second. Time on target counts in tenths, rounded down.
+faster than 4 steps a second. Scoring time counts in tenths, rounded down.
 Load factor is measured from the track (local quadratic fit over 0.8 s) and
 shown as `--` within 0.4 s of the ends of the data and across gaps.
 
@@ -866,10 +865,10 @@ at T. Planning works in reference pixels of a frame 1080 lines high (the
 output's aspect), so a preview sheet and the clip share one plan. Every
 0.1 s each label has 30 candidate places (10 directions round its aircraft
 times 3 leader lengths); each is scored for covering an aircraft, a
-designator square, the line of sight, the other label, the readout, the
+marker square, the line of sight, the other label, the readout, the
 title and clock, the safe area, the last 2 s of trail, and for taste
 (behind the motion, away from the opponent). Covering an aircraft, a
-designator square, the title or clock, another label or the readout, or
+marker square, the title or clock, another label or the readout, or
 leaving the safe area, and a label at rest on the line of sight, cost far
 more than anything else: they are faults, chosen only where there is no
 other place. A Viterbi pass picks the cheapest sequence; moving costs
@@ -895,7 +894,7 @@ before anything is drawn (`correction = "steady"`, the default): for each
 block, every 1/30 s of video, a shortest-path search over a grid of offsets
 from where the block hangs finds its way for the whole file. It pays for
 being away from the planned place and for moving, and far more for covering
-an aircraft, another block, a designator square, the title or clock or (a
+an aircraft, another block, a marker square, the title or clock or (a
 label) the line of sight, or for leaving the safe area. It moves at most one
 cell a step, a cell being what `max_speed` covers in 1/30 s; knowing what comes, it sets off in time to go
 round an aircraft instead of being pushed off it at the last moment. The
@@ -918,7 +917,7 @@ the screen when that place is clear in the new shot and not far from where
 the block belongs there; it then glides to its place. A block that cannot
 hold fades out over `fade` before the cut and in at its new place after it,
 as every block does with `cut = "fade"`; `cut = "jump"` puts it at its new
-place at once. Hold was chosen after looking at the cuts of the real duel:
+place at once. Hold was chosen after looking at the cuts of the real game:
 a block that keeps its place across a cut gives the eye something to hold
 on to while the picture changes, and the blocks that cannot hold fade
 instead of blinking to the other side of the screen.
@@ -926,7 +925,7 @@ instead of blinking to the other side of the screen.
 `correction = "shortest"` is the correction of 0.4: when each frame is
 drawn, each box moves the least distance that puts it inside the safe area
 and off the title and clock (always), clear of the other boxes, and off the
-designator squares, the aircraft and (at rest) the line of sight as far as
+marker squares, the aircraft and (at rest) the line of sight as far as
 those allow. It can throw a block to the other side of an aircraft from
 one frame to the next. The placement of 0.4 is one table away:
 
@@ -944,14 +943,14 @@ Either way the leader is drawn to the box where it is.
 **Leaders.** A leader runs from the aircraft towards the point of its
 block's border nearest to the aircraft and ends there, so it never crosses
 its own plate or text; it starts just outside the drawn aircraft, or on the
-border of the designator square when one is drawn round it. Off screen it
+border of the marker square when one is drawn round it. Off screen it
 runs from the nearest point of the frame's edge the same way. Planning
 costs what each leader crosses (another leader, block, aircraft or the
 readout) along the leader as drawn; its preference for short leaders is
 the block's distance from its aircraft, which the attachment leaves as it
 is. The synthetic
 test `test_leaders_keep_off_the_blocks_through_cuts_and_blends` checks
-every frame of a clip with cuts and blends, for each label style. On the two real duels this
+every frame of a clip with cuts and blends, for each label style. On the two real pursuit games this
 moves a box in a few frames by a few pixels; in the synthetic tests
 (`test_placement_keeps_clear*`, every 1/120 s, with cuts and blends between
 `fit`, `chase` and `top`) no fault is left.
@@ -960,8 +959,8 @@ moves a box in a few frames by a few pixels; in the synthetic tests
 point is outside the frame keeps its label with `offscreen = "edge"` (the
 default): the leader starts at the nearest point of the frame's edge,
 pointing to where the aircraft left, and the label is placed inside the
-safe area like any other. This keeps the opponent's label (its AIM time in
-a tag, its numbers and HIT time in a block) on screen through a chase shot without a label popping in and out at
+safe area like any other. This keeps the opponent's label (its SCORE time in
+a tag, its numbers and OPP time in a block) on screen through a chase shot without a label popping in and out at
 the frame's edge. `offscreen = "hide"` leaves the label out instead. An
 aircraft behind the camera never has a label.
 
@@ -981,14 +980,14 @@ instead; the others switch it off.
 
 **From the renderer.** `SceneRenderer.projector` gives each aircraft's
 screen position, depth, projected outline points and the projected radius of
-its model (the designator's size); `SceneRenderer.coverage()` returns the
+its model (the marker's size); `SceneRenderer.coverage()` returns the
 coverage of the last frame. Measured on an RTX 3090 at 1920x1080 on the
-12.9 s duel: planning about 0.5 s once per scene idle, 1 s loaded (the
+12.9 s game: planning about 0.5 s once per scene idle, 1 s loaded (the
 projected geometry; the plan itself comes from the cache after the first
 run, 1 to 3 s without), coverage pass about 1 ms and overlay drawing 8 to
 17 ms a frame (more with long trails over much of the frame).
 
-**Speed of a clip.** On an RTX 3090 at 1920x1080 (the 12.9 s duel, two
+**Speed of a clip.** On an RTX 3090 at 1920x1080 (the 12.9 s game, two
 models of 150 000 triangles, shadows, cones, overlay with dot trails) one
 process spends about 22 ms a frame on an idle machine and 39 ms with 11 of
 14 cores busy with other work, nearly all of it Python on one core while
@@ -1000,7 +999,7 @@ its own. The frame is read straight from the GPU into the caller's array
 (`scene/readback.py`); the copy is queued as soon as the frame is drawn, so
 the overlay's work overlaps the GPU's. The trail layer is made once and
 only the tiles the aircraft cover pass through it. `scripts/bench_scene.py`
-prints this table for the synthetic duel (or any scene file) and times
+prints this table for the synthetic pursuit game (or any scene file) and times
 whole clips with `--jobs`.
 
 Since a frame depends on its time alone, `scene clip` makes frames in
@@ -1009,7 +1008,7 @@ with its own renderer and overlay, the plan made once and sent to each; the
 frames are written into shared memory and encoded in order, and are the
 same as those of `--jobs 1` (`test_frame_pool_gives_the_frames_of_one_process`).
 Each process starts a renderer and compiles its shaders (2 to 5 s, once)
-and takes about 0.5 GB of GPU memory. The 12.9 s duel took, wall time with
+and takes about 0.5 GB of GPU memory. The 12.9 s game took, wall time with
 start-up: on an idle machine 11.3 s with one process, 9.6 s with two and
 10.1 s with four; with 11 of 14 cores busy (load average 10 to 14) 20.5 s,
 17.9 s, 18.1 s (three) and 18.8 s (four). Start-up (about 3 s idle, 7 s
@@ -1030,11 +1029,11 @@ characters, for Chinese titles; 1.9 MB, made by
 
 A scene file with a `[tracks]` table is a fleet scene: many flights from a
 track file in local metres ([TRACKS.md](TRACKS.md)) instead of an ACMI
-duel. `scene frame` (`--at` and `--video`), `clip`, `preview` (with
-`--at`, `--strip` and `--video`) and `check` take it as they take a duel
-scene (`preview` without the duel's event marks); `scene events` is for
-duels and says so; `flight-replay scene fleet` lists every table and
-option. The duel's tables that a fleet uses are the same: `[output]`,
+game. `scene frame` (`--at` and `--video`), `clip`, `preview` (with
+`--at`, `--strip` and `--video`) and `check` take it as they take a pursuit game
+scene (`preview` without the game's event marks); `scene events` is for
+pursuit games and says so; `flight-replay scene fleet` lists every table and
+option. The game's tables that a fleet uses are the same: `[output]`,
 `[environment]`, `[models.NAME]` and `[[shot]]`. A fleet plays at one
 speed (`[output] speed`): `[[tempo]]` and `[[hold]]` are refused in a fleet
 scene, so its video time is its flight time over the speed, and a shot's
@@ -1107,7 +1106,7 @@ style = "line"                 # line (pixels) or ribbon (a band along the wings
 width = 3.0
 color = "current"              # current or history (each point in the colour it had)
 
-[annotations.title]            # the duel overlay's look: no plate, soft shadow
+[annotations.title]            # the pursuit overlay's look: no plate, soft shadow
 text = "60 runs, one release point"
 subtitle = "Controllers A and B"
 lines = ["colour: green near trim, red far from it"]
@@ -1163,7 +1162,7 @@ gap = 6                        # px at 1080 lines
 
 Every `[fleet]` key works per panel, `model` and `triangles` too (each
 panel draws its own model). Each panel's shots must fit the tracks as a
-duel's do (each starts before the end, the first does not blend, no blend
+game's do (each starts before the end, the first does not blend, no blend
 is longer than its shot). `scene check` checks each panel's shots on its
 own flights at the panel's own shape, and finds a counter's channel or
 `by` field missing from the track file when the scene is loaded. One title
@@ -1176,7 +1175,7 @@ legends say the same (scale and ends, or group colours); otherwise each
 panel gets its own legend, in the same corner of that panel. Give the
 panels one `range` to compare different channels on one scale.
 
-**Cameras.** Every duel camera works on a fleet; the flights are its
+**Cameras.** Every game camera works on a fleet; the flights are its
 subjects by id, and `[[reference]]` entries add paths a shot can name
 without drawing them (`key`, and `flight` = a flight of the file, or a
 straight `start` and `velocity`). Two options serve groups: `share` (a
@@ -1202,8 +1201,8 @@ number of aircraft.
 
 ## Scoring
 
-One table of the scene file sets the duel's scoring for everything that
-shows it: the overlay (AIM, HIT, the bar colours, the designator), the
+One table of the scene file sets the game's scoring for everything that
+shows it: the overlay (SCORE, OPP, the bar colours, the marker), the
 cones and `scene events` (and `scene check`, which prints it).
 
 ```toml
@@ -1211,22 +1210,22 @@ cones and `scene events` (and `scene check`, which prints it).
 half_angle = 10.0      # the zone: within this of the nose, degrees (strictly less)
 min_range = 20.0       # and from this range, m (inclusive)
 max_range = 40.0       # to this one, m (inclusive)
-win_time = 1.0         # summed time on target that wins, s
+win_time = 1.0         # summed scoring time that wins, s
 caps = "sphere"        # ends of the zone: sphere (straight-line range, the referee's)
                        # or flat (distance along the nose axis, end discs)
 source = "auto"        # auto: the file's user.Scoring and user.ScoreTime when both
                        # aircraft have them, else computed; file; computed
-# pair = ["101", "102"]  # the duel's two aircraft (default: the first two shown)
+# pair = ["101", "102"]  # the game's two aircraft (default: the first two shown)
 ```
 
 The scene resolves this once into one scoring timeline
 (`scene/scoring.py`): the pair, where scoring comes from, whether each one
-scores and its summed time on target on a 0.05 s grid that ends exactly at
+scores and its summed scoring time on a 0.05 s grid that ends exactly at
 the end of the recording, and when each one wins (found inside a grid step;
 a summed time within 1 ms of `win_time` has won). The overlay, the cones
 and `scene events` all read that timeline, so they cannot disagree; a cone
 only smooths how a change of state looks. Computed scoring counts each grid
-step that starts in the zone for its own length, so the time on target
+step that starts in the zone for its own length, so the scoring time
 never runs past the end of the recording. Aircraft outside the pair never
 score; their cones stay idle.
 
@@ -1247,7 +1246,7 @@ Two more tables of the scene file:
 [cone]                 # absent: no cones
 look = "rim"           # how the zone is drawn: veil, tinted, mist, outline, rim,
                        # haze, capped, contour, sheath (scene/cone.py LOOKS)
-state = "deepen"       # how scoring shows: green, deepen, fill, lock (STATES)
+state = "deepen"       # how scoring shows: green, deepen, fill, ring (STATES)
 
 [environment]
 sun_azimuth = 222.0    # degrees from north
@@ -1269,13 +1268,13 @@ nothing flashes:
   the zone is a pale tint at a third of the look's density, so it stays
   quiet; scoring, it turns into the full colour at about four times that
   density, over 0.35 s.
-- `fill`: as `deepen`, and the summed time on target, as a share of
+- `fill`: as `deepen`, and the summed scoring time, as a share of
   `win_time`, fills the zone from the 20 m end towards the 40 m end in the
   full colour, behind a thin ring at the front. The cone is the gauge: full
   at the win. The score does not go down, so the fill stays where it is
   while not scoring, at idle weight.
-- `lock`: as `deepen`, and while scoring a thin ring in the owner's colour
-  at the target's current range, sliding along the zone with it.
+- `ring`: as `deepen`, and while scoring a thin ring in the owner's colour
+  at the opponent's current range, sliding along the zone with it.
 
 In the owner-colour states the half of the zone between the eye and the
 middle of each view ray is drawn at an eighth of the density of the other

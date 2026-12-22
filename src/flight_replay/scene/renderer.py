@@ -350,7 +350,7 @@ class SceneRenderer:
         return self._cockpit.render(i, t, hfov_deg, cone)
 
     def outside(self, pace: float, size: tuple[int, int]):
-        """The shot's camera as a small picture of ``size`` (the tactical view
+        """The shot's camera as a small picture of ``size`` (the outside view
         when the cockpit is the main picture), made after the frame at
         ``pace``: an ``OutsidePicture`` (the image and its view)."""
         from flight_replay.scene.cockpit import ViewPass

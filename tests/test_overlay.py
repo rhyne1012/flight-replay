@@ -112,7 +112,7 @@ def test_measures_by_hand():
     assert m.speed[1, i] == pytest.approx(15.0)
     assert m.height[0, i] == pytest.approx(100.0)
     assert m.range[i] == pytest.approx(25.0)  # 30 - (20 - 15) * 1
-    assert m.closure[i] == pytest.approx(5.0)  # the range shrinks at 5 m/s
+    assert m.closing[i] == pytest.approx(5.0)  # the range shrinks at 5 m/s
     assert m.off[0, i] == pytest.approx(0.0)  # B dead ahead of A
     assert m.off[1, i] == pytest.approx(180.0)  # A dead astern of B
     assert m.g[0, m.index(2.0)] == pytest.approx(1.0)  # level flight
@@ -252,39 +252,39 @@ def test_states_and_bar_colours():
     # scoring: green; being scored on: amber; both: split, green on top
     s = craft_state(True, False, False, False, 0.4, 0.0)
     assert bar_colors(s, BLUE) == [GREEN]
-    victim = craft_state(False, False, True, False, 0.0, 0.4)
-    assert victim.hit and bar_colors(victim, BLUE) == [AMBER]
+    other = craft_state(False, False, True, False, 0.0, 0.4)
+    assert other.scored_on and bar_colors(other, BLUE) == [AMBER]
     both = craft_state(True, False, True, False, 0.4, 0.2)
     assert bar_colors(both, BLUE) == [GREEN, AMBER]
     idle = craft_state(False, False, False, False, 0.3, 0.2)
     assert bar_colors(idle, BLUE) == [BLUE]
     assert bar_colors(None, BLUE) == [BLUE]
-    # after a win the colours stop, the designator (on_target) stays while the zone holds
+    # after a win the colours stop, the marker (in_zone) stays while the zone holds
     won = craft_state(True, True, False, False, 1.0, 0.2)
-    assert won.won and not won.scoring and won.on_target
+    assert won.won and not won.scoring and won.in_zone
     assert bar_colors(won, BLUE) == [BLUE]
     loser = craft_state(False, False, True, True, 0.2, 1.0)
-    assert not loser.hit and bar_colors(loser, BLUE) == [BLUE]
+    assert not loser.scored_on and bar_colors(loser, BLUE) == [BLUE]
 
 
 def test_hit_row_follows_the_opponent_scoring():
-    """Time against an aircraft is the opponent's time on target: shown while
-    above zero, amber (state.hit) only while it grows."""
+    """Time against an aircraft is the opponent's scoring time: shown while
+    above zero, amber (state.scored_on) only while it grows."""
     from flight_replay.scene.overlay.state import Readouts
 
     m = chase_measures()
     r = Readouts(m, units("aviation", "m"))
     s = r.state(1, 0.5)  # A scores on B
-    assert s.hit and s.against == pytest.approx(0.5) and s.aim == 0.0
-    later = r.state(1, 3.0)  # A has won: B's HIT stays, no longer amber
-    assert not later.hit and later.against >= 1.0
+    assert s.scored_on and s.against == pytest.approx(0.5) and s.score == 0.0
+    later = r.state(1, 3.0)  # A has won: B's OPP stays, no longer amber
+    assert not later.scored_on and later.against >= 1.0
     assert r.state(0, 3.0).won
 
 
-# --- the synthetic duel for placement and drawing ----------------------------------------
+# --- the synthetic pursuit game for placement and drawing ----------------------------------------
 
 
-def duel_scene(
+def pursuit_scene(
     config: OverlayConfig | None = None,
     size=(960, 540),
     seconds=10.0,
@@ -329,15 +329,15 @@ def duel_scene(
     projector = Projector(aircraft, origin, size, lambda t: director.view(t, tracks), tracks.keys)
     members = [Member(a.key, a.name, f"pilot {a.name}", a.color, a.trail_s) for a in aircraft]
     config = config or OverlayConfig.model_validate(
-        {"title": {"text": "Synthetic duel", "subtitle": "two circles"}}
+        {"title": {"text": "Synthetic pursuit game", "subtitle": "two circles"}}
     )
     return aircraft, Overlay(config, members, projector, flights, seconds, cuts, tempo)
 
 
 def directed_shots():
-    """Cuts and blends between camera modes over the synthetic duel: a side
+    """Cuts and blends between camera modes over the synthetic pursuit game: a side
     view, a cut to a chase of A (B leaves and re-enters the frame), a blend
-    to a top view through the merge, a cut to a chase of B, a blend back to
+    to a top view through the close pass, a cut to a chase of B, a blend back to
     a side view."""
     from flight_replay.scene.camera import Chase, Fit, Shot, Top
 
@@ -353,7 +353,7 @@ def directed_shots():
 def placement_faults(ov, times) -> list[tuple[float, object, str]]:
     """Every fault of the overlay's placement at ``times``, as drawn: a label
     or the readout outside the safe area, over the title or clock, over
-    another label or the readout, over an aircraft or a designator square;
+    another label or the readout, over an aircraft or a marker square;
     a label at rest over the line of sight (moving, it may cross it)."""
     from flight_replay.scene.overlay.placement import (
         los_segment,
@@ -385,7 +385,7 @@ def placement_faults(ov, times) -> list[tuple[float, object, str]]:
                 if a.visible and points_in(a.points, box[None])[0] > 0:
                     out.append((t, k, f"over aircraft {a.key}"))
             if any(rect_overlap_area(box, q) > 0 for q in squares):
-                out.append((t, k, "over a designator square"))
+                out.append((t, k, "over a marker square"))
             at_rest = k != "readout" and not _moving(plan.labels[k], t)
             if (seg is not None and at_rest and segment_in_boxes(seg[0], seg[1], box) > 0
                     and not (_at_edge(ov, on[k]) and _sliding(ov, k, t))):  # fmt: skip
@@ -394,8 +394,8 @@ def placement_faults(ov, times) -> list[tuple[float, object, str]]:
 
 
 @pytest.fixture(scope="module")
-def duel():
-    return duel_scene()
+def game():
+    return pursuit_scene()
 
 
 def _boxes_at(ov, t):
@@ -429,13 +429,13 @@ def _sliding(ov, k, t: float, step: float = 1 / 240) -> bool:
     return a is not None and b is not None and np.abs(np.subtract(a[0], b[0])).max() > 1.0
 
 
-def test_placement_keeps_clear(duel):
+def test_placement_keeps_clear(game):
     """At every 1/30 s and every 1/120 s: no label or readout over an
-    aircraft, a designator square, another label or the readout, the title
+    aircraft, a marker square, another label or the readout, the title
     or clock, or outside the safe area; no label at rest over the line of
     sight. A label on its way round its aircraft may pass over the line of
     sight: it must cross it to get from one side of it to the other."""
-    _, ov = duel
+    _, ov = game
     assert placement_faults(ov, np.arange(0.0, 10.0, 1 / 30)) == []
     assert placement_faults(ov, np.arange(0.0, 10.0, 1 / 120)) == []
 
@@ -447,13 +447,13 @@ SCORING_ZONE = {"max_range": 150.0, "half_angle": 12.0}  # A scores on B from ab
 def test_placement_keeps_clear_through_cuts_and_blends(offscreen):
     """The same at every frame (and every 1/120 s) of a clip with cuts and
     blends between camera modes, an aircraft leaving the frame and the
-    designator square, including the first frame after each cut and every
+    marker square, including the first frame after each cut and every
     frame of every move."""
     config = OverlayConfig.model_validate(
-        {"title": {"text": "Synthetic duel", "subtitle": "cuts and blends"},
+        {"title": {"text": "Synthetic pursuit game", "subtitle": "cuts and blends"},
          "scoring": SCORING_ZONE, "label": {"offscreen": offscreen}}
     )  # fmt: skip
-    _, ov = duel_scene(config, shots=directed_shots())
+    _, ov = pursuit_scene(config, shots=directed_shots())
     plan = ov.plan()
     assert sum(np.count_nonzero(np.diff(t.states)) for t in plan.labels.values()) > 0
     times = np.unique(np.concatenate([np.arange(0.0, 10.0, 1 / 120), ov.cuts]))
@@ -464,7 +464,7 @@ def leader_faults(ov, times) -> list[tuple[float, object, str]]:
     """Every fault of the leaders as drawn at ``times``: a leader that does
     not end on its own block's border, runs through its own block (its
     plate or text) or through another block or the readout, starts inside
-    a designator square or passes through one."""
+    a marker square or passes through one."""
     from flight_replay.scene.overlay.placement import clip_line
 
     def through(p, q, rect, inset: float) -> bool:
@@ -494,9 +494,9 @@ def leader_faults(ov, times) -> list[tuple[float, object, str]]:
             for q in squares:
                 inner = (q[0] + 0.5, q[1] + 0.5, q[2] - 0.5, q[3] - 0.5)
                 if np.all(start > inner[:2]) and np.all(start < inner[2:]):
-                    out.append((t, i, "leader starts inside a designator square"))
+                    out.append((t, i, "leader starts inside a marker square"))
                 elif through(start, end, q, 0.5):
-                    out.append((t, i, "leader through a designator square"))
+                    out.append((t, i, "leader through a marker square"))
     return out
 
 
@@ -507,14 +507,14 @@ def leader_faults(ov, times) -> list[tuple[float, object, str]]:
 def test_leaders_keep_off_the_blocks_through_cuts_and_blends(style, offscreen):
     """At every frame (30 fps, and the first frame after each cut) of a clip
     with cuts and blends, an aircraft leaving the frame (its label pinned to
-    the frame's edge) and designator squares: each leader ends on its own
+    the frame's edge) and marker squares: each leader ends on its own
     block's border and runs through no block, its own included, and stops
-    at the border of a designator square round its aircraft."""
+    at the border of a marker square round its aircraft."""
     config = OverlayConfig.model_validate(
-        {"title": {"text": "Synthetic duel", "subtitle": "cuts and blends"},
+        {"title": {"text": "Synthetic pursuit game", "subtitle": "cuts and blends"},
          "scoring": SCORING_ZONE, "label": {"style": style, "offscreen": offscreen}}
     )  # fmt: skip
-    _, ov = duel_scene(config, shots=directed_shots())
+    _, ov = pursuit_scene(config, shots=directed_shots())
     times = np.unique(np.concatenate([np.arange(0.0, 10.0, 1 / 30), ov.cuts]))
     assert leader_faults(ov, times) == []
 
@@ -534,7 +534,7 @@ def test_leader_attaches_at_the_nearest_point_of_its_block():
     assert np.allclose(start, d * (max(pts @ d) + 8.0))
     box = np.array([40.0, -20.0, 140.0, 40.0])  # level with it: the near side
     assert np.allclose(leader(xy, pts, box, 8.0)[1], [40.0, 0.0])
-    square = np.array([-25.0, -25.0, 25.0, 25.0])  # a designator square round the aircraft
+    square = np.array([-25.0, -25.0, 25.0, 25.0])  # a marker square round the aircraft
     start, end = leader(xy, pts, box, 8.0, square)
     assert np.allclose(start, [25.0, 0.0]) and np.allclose(end, [40.0, 0.0])
     start, end = leader(xy, pts, np.array([5.0, -20.0, 140.0, 40.0]), 8.0)  # no room
@@ -551,7 +551,7 @@ def test_offscreen_label_at_the_frame_edge():
     seen = {}
     for mode in ("edge", "hide"):
         config = OverlayConfig.model_validate({"label": {"offscreen": mode}})
-        _, ov = duel_scene(config, shots=shots)
+        _, ov = pursuit_scene(config, shots=shots)
         w, h = ov.frame[2], ov.frame[3]
         for t in np.arange(0.0, 10.0, 0.1):
             on, labels, _ = _boxes_at(ov, float(t))
@@ -572,10 +572,10 @@ def test_offscreen_label_at_the_frame_edge():
     assert seen.get("edge", 0) > 3 and seen.get("hide", 0) > 3
 
 
-def test_placement_never_jumps(duel):
+def test_placement_never_jumps(game):
     """Between frames 1/240 s apart, a label moves (relative to its aircraft)
     by at most a few reference pixels; over the clip it moves only a few times."""
-    _, ov = duel
+    _, ov = game
     prev = None
     worst = 0.0
     for t in np.arange(0.0, 10.0, 1 / 240):
@@ -595,8 +595,8 @@ def test_placement_never_jumps(duel):
 def test_frame_depends_on_its_time_alone():
     """The overlay over a frame at time T is the same whether it is the only
     frame drawn or one of a clip's frames drawn in order (no state)."""
-    _, ov_clip = duel_scene()
-    _, ov_one = duel_scene()
+    _, ov_clip = pursuit_scene()
+    _, ov_one = pursuit_scene()
     from flight_replay.scene.clip import frame_times
 
     times = frame_times(0.0, 6.0, 10, 1.0)
@@ -614,54 +614,54 @@ def test_overlay_options_switch_elements_off():
             "clock": {"show": False},
             "label": {"show": False},
             "line_of_sight": {"show": False},
-            "designator": {"show": False},
+            "marker": {"show": False},
             "trail": {"style": "none"},
             "strip": {"show": False},
         }
     )
-    _, ov = duel_scene(config)
+    _, ov = pursuit_scene(config)
     blank = np.zeros((540, 960, 4), np.uint8)
     blank[..., 3] = 255
     assert np.array_equal(ov.draw(blank.copy(), 3.0), blank)
 
 
 def test_label_rows_and_hit_option():
-    """The block's state row (AIM, HIT) adds height only while there is
-    something to show, and ``hit = false`` drops HIT."""
+    """The block's state row (SCORE, OPP) adds height only while there is
+    something to show, and ``opponent = false`` drops OPP."""
     from flight_replay.scene.overlay.elements import Content
 
-    _, ov = duel_scene(OverlayConfig.model_validate({"label": {"style": "block"}}))
+    _, ov = pursuit_scene(OverlayConfig.model_validate({"label": {"style": "block"}}))
     lab = ov.label
     plain = Content("A", "", BLUE, {}, craft_state(False, False, False, False, 0.0, 0.0))
-    victim = Content("A", "", BLUE, {}, craft_state(False, False, True, False, 0.0, 0.3))
-    assert lab.spec(victim).height > lab.spec(plain).height
-    assert lab.spec(victim).anchor_y == lab.spec(plain).anchor_y  # it grows downwards
-    cfg = OverlayConfig.model_validate({"label": {"style": "block", "hit": False}})
-    _, ov2 = duel_scene(cfg)
-    assert ov2.label.spec(victim).height == ov2.label.spec(plain).height
+    other = Content("A", "", BLUE, {}, craft_state(False, False, True, False, 0.0, 0.3))
+    assert lab.spec(other).height > lab.spec(plain).height
+    assert lab.spec(other).anchor_y == lab.spec(plain).anchor_y  # it grows downwards
+    cfg = OverlayConfig.model_validate({"label": {"style": "block", "opponent": False}})
+    _, ov2 = pursuit_scene(cfg)
+    assert ov2.label.spec(other).height == ov2.label.spec(plain).height
 
 
 def test_bar_keeps_the_identity_colour_unless_asked_for_the_state():
     """``bar = "identity"`` (default): the bar is the aircraft's colour while
-    it is hit; ``bar = "state"``: amber then, as in 0.5."""
+    it is scored on; ``bar = "state"``: amber then, as in 0.5."""
     import skia
 
     from flight_replay.hud.draw import Pen
     from flight_replay.scene.overlay.elements import Content
     from flight_replay.scene.overlay.state import AMBER
 
-    victim = Content(
+    other = Content(
         "A", "", BLUE, {"speed": "30"}, craft_state(False, False, True, False, 0.0, 0.3)
     )
 
     def bar_pixel(option):
         label = {"style": "block", **({"bar": option} if option else {})}
         cfg = OverlayConfig.model_validate({"label": label, "plate": "flat"})
-        ov = duel_scene(cfg)[1]
+        ov = pursuit_scene(cfg)[1]
         lab = ov.label
         frame = np.zeros((300, 400, 4), np.uint8)
         pen = Pen(skia.Surface(frame).getCanvas(), ov.style)
-        lab.draw(pen, 1.0, (100, 50, 300, 250), True, (90, 150), (100, 150), victim)
+        lab.draw(pen, 1.0, (100, 50, 300, 250), True, (90, 150), (100, 150), other)
         pen.flush()
         return tuple(int(v) for v in frame[150, 102, :3])
 
@@ -674,16 +674,16 @@ def test_label_role_and_leader_options_do_what_they_say():
 
     from pydantic import ValidationError
 
-    _, ov = duel_scene(OverlayConfig.model_validate({"label": {"role": "name"}}))
+    _, ov = pursuit_scene(OverlayConfig.model_validate({"label": {"role": "name"}}))
     ov.members = [replace(m, name="Glider") for m in ov.members]
     assert ov.content(0, 1.0).role == "Glider"  # the file's Name, not the callsign again
-    _, ov = duel_scene(OverlayConfig.model_validate({"label": {"role": "pilot"}}))
+    _, ov = pursuit_scene(OverlayConfig.model_validate({"label": {"role": "pilot"}}))
     assert ov.content(0, 1.0).role == "pilot A"
-    chip = duel_scene(OverlayConfig.model_validate({"label": {"style": "chip"}}))[1]
+    chip = pursuit_scene(OverlayConfig.model_validate({"label": {"style": "chip"}}))[1]
     assert chip.lengths == (50.0,)  # the chip's own leader by default
     cfg = {"label": {"style": "chip", "leaders": [90, 30]}}
-    assert duel_scene(OverlayConfig.model_validate(cfg))[1].lengths == (30.0, 90.0)
-    assert duel_scene()[1].lengths == (70.0, 110.0, 150.0)
+    assert pursuit_scene(OverlayConfig.model_validate(cfg))[1].lengths == (30.0, 90.0)
+    assert pursuit_scene()[1].lengths == (70.0, 110.0, 150.0)
     with pytest.raises(ValidationError, match=r"strip\.second"):
         OverlayConfig.model_validate({"strip": {"second": "imperial"}})
 
@@ -728,7 +728,7 @@ def test_cli_lists_overlay_options():
 
     out = CliRunner().invoke(app, ["scene", "overlay"])
     assert out.exit_code == 0
-    assert "[overlay.label]" in out.output and "hit = true" in out.output
+    assert "[overlay.label]" in out.output and "opponent = true" in out.output
 
 
 def test_chinese_title_draws():
@@ -736,7 +736,7 @@ def test_chinese_title_draws():
     from flight_replay.hud.typeset import Face
 
     face = Face("BarlowSemiCondensed-Medium.ttf", 30.0)
-    runs, width = face.runs("空戰 duel 2")
+    runs, width = face.runs("追逐 game 2")
     assert width > 0 and len(runs) >= 2
     assert all(len(r.glyphs) and min(r.glyphs) > 0 for r in runs)  # no missing glyphs
 
@@ -887,11 +887,11 @@ def test_drawn_offset_and_fade_at_a_cut():
 
 def _directed(placement: dict | None = None, look: dict | None = None):
     config = OverlayConfig.model_validate(
-        {"title": {"text": "Synthetic duel", "subtitle": "cuts and blends"},
+        {"title": {"text": "Synthetic pursuit game", "subtitle": "cuts and blends"},
          "scoring": SCORING_ZONE, "placement": {"cache": False, **(placement or {})},
          **(look or {})}
     )  # fmt: skip
-    return duel_scene(config, shots=directed_shots())[1]
+    return pursuit_scene(config, shots=directed_shots())[1]
 
 
 AS_IN_0_4 = {"correction": "shortest", "cut": "jump", "max_speed": 0, "switch_cost": 150,
@@ -959,8 +959,8 @@ def test_options_as_in_0_4_plan_as_0_4_did():
 def test_options_as_in_0_4_place_the_blocks_where_0_4_1_did(monkeypatch):
     """With the options of 0.4 the blocks are where release 0.4.1 put them
     (frozen in tests/reference/overlay/placement-0.4.1.npz, made with the
-    0.4.1 code from the same synthetic duel). The block's size is held to
-    0.4.1's: its callsign has grown since."""
+    0.4.1 code from the same synthetic pursuit game). The block's size is held to
+    0.4.1's: its callsign has grown since, and its words were others."""
     import dataclasses
     from pathlib import Path
 
@@ -968,6 +968,9 @@ def test_options_as_in_0_4_place_the_blocks_where_0_4_1_did(monkeypatch):
     from flight_replay.scene.overlay.layer import scaled
 
     monkeypatch.setitem(look.BLOCK_LOOKS, "block", dataclasses.replace(look.BLOCK, head_cap=24.0))
+    old = {"SCORE_WORD": "AIM", "OPP_WORD": "HIT", "ANGLE_WORD": "ATA"}  # the words of 0.4.1
+    for name, word in old.items():
+        monkeypatch.setattr(look, name, word)
     ref = np.load(Path(__file__).parent / "reference" / "overlay" / "placement-0.4.1.npz")
     ov = _directed(AS_IN_0_4, LOOK_0_4)
     for k, p in enumerate(ref["paces"]):
@@ -1059,12 +1062,12 @@ def test_plan_key_reads_the_aircraft_between_the_plan_steps():
 # --- the tag and the bottom strip (chosen 2026-12-13) ----------------------------------
 
 
-def test_a_duel_has_tags_and_the_strip_by_default():
-    """A duel: tags with AIM only, the values in the strip, range and closure
+def test_a_pursuit_game_has_tags_and_the_strip_by_default():
+    """A pursuit game: tags with SCORE only, the values in the strip, range and closing speed
     in its middle (so not on the line), and the blocks keep off the strip."""
     from flight_replay.scene.overlay.elements import BlockLabel, TagLabel
 
-    _, ov = duel_scene()
+    _, ov = pursuit_scene()
     assert isinstance(ov.label, TagLabel)
     assert ov.strip is not None and ov.strip.centre is not None
     assert not ov._has_readout()
@@ -1074,19 +1077,19 @@ def test_a_duel_has_tags_and_the_strip_by_default():
     for box in (left, centre, right):
         assert any(k[0] <= box[0] and k[1] <= box[1] and k[2] >= box[2] and k[3] >= box[3]
                    for k in ov.keepouts)  # fmt: skip
-    off = duel_scene(OverlayConfig.model_validate({"strip": {"show": False}}))[1]
+    off = pursuit_scene(OverlayConfig.model_validate({"strip": {"show": False}}))[1]
     assert off.strip is None and isinstance(off.label, BlockLabel) and off._has_readout()
-    no_range = duel_scene(OverlayConfig.model_validate({"strip": {"range": False}}))[1]
+    no_range = pursuit_scene(OverlayConfig.model_validate({"strip": {"range": False}}))[1]
     assert no_range.strip.centre is None and no_range._has_readout()
     both = {"strip": {"range": True}, "line_of_sight": {"readout": True}}
-    assert duel_scene(OverlayConfig.model_validate(both))[1]._has_readout()
+    assert pursuit_scene(OverlayConfig.model_validate(both))[1]._has_readout()
 
 
 def test_strip_values_in_both_systems():
     """Aviation first, metric small under it (m/s, m), from the measured
     value, not from the rounded first one; metric first puts kt and ft under
     it; none shows one system. The range follows the first system."""
-    _, ov = duel_scene()
+    _, ov = pursuit_scene()
     assert ov.units.range[1] == "FT" and ov.second.u.speed[1] == "m/s"
     assert set(ov.strip.seconds) == {"speed", "height"}
     for t in (2.0, 5.0, 8.0):
@@ -1096,7 +1099,7 @@ def test_strip_values_in_both_systems():
         ft = float(ov.readouts.field("height", 0, t))
         m = float(ov.second.field("height", 0, t))
         assert abs(m - ft * 0.3048) <= 2.0
-    metric = duel_scene(OverlayConfig.model_validate({"units": "metric"}))[1]
+    metric = pursuit_scene(OverlayConfig.model_validate({"units": "metric"}))[1]
     assert metric.units.range[1] == "M" and metric.second.u.speed[1] == "kt"
     # The metres under feet are the metres a metric overlay shows first, not
     # feet rounded to 5 and converted (which would land between them).
@@ -1105,55 +1108,55 @@ def test_strip_values_in_both_systems():
                for t in ts)  # fmt: skip
     converted = [str(round(float(ov.readouts.field("height", 0, t)) * 0.3048)) for t in ts]
     assert converted != [ov.second.field("height", 0, t) for t in ts]
-    one = duel_scene(OverlayConfig.model_validate({"strip": {"second": "none"}}))[1]
+    one = pursuit_scene(OverlayConfig.model_validate({"strip": {"second": "none"}}))[1]
     assert one.second is None and one.strip.seconds == {}
-    metres = duel_scene(OverlayConfig.model_validate({"range_unit": "m"}))[1]
+    metres = pursuit_scene(OverlayConfig.model_validate({"range_unit": "m"}))[1]
     assert metres.units.range[1] == "M"
 
 
 def test_speed_in_metres_per_second():
-    """speed_unit = "m/s": speed and closure in M/S in the strip, on the line
+    """speed_unit = "m/s": speed and closing speed in M/S in the strip, on the line
     and in blocks; under metric units the small value stays kt, and under
     aviation units (whose second system is metric) it is not shown twice."""
     assert units("metric", "m", "m/s").speed == (1.0, "M/S")
     assert units("aviation", "ft", "km/h").speed[1] == "KM/H"
     assert units("aviation", "ft").height[1] == "FT"
     cfg = OverlayConfig.model_validate({"units": "metric", "speed_unit": "m/s"})
-    ms = duel_scene(cfg)[1]
-    kmh = duel_scene(OverlayConfig.model_validate({"units": "metric"}))[1]
+    ms = pursuit_scene(cfg)[1]
+    kmh = pursuit_scene(OverlayConfig.model_validate({"units": "metric"}))[1]
     assert ms.units.speed[1] == "M/S" and ms.units.height[1] == "M"
     assert ms.second.u.speed[1] == "kt" and "speed" in ms.strip.seconds
     assert ms.strip.centre["speed_unit"] == "M/S"
-    assert ms.strip.centre["closure_second"][0] == "kt"
+    assert ms.strip.centre["closing_second"][0] == "kt"
     for t in (2.0, 5.0, 8.0):
         v_ms = float(ms.readouts.field("speed", 0, t))
         v_kmh = float(kmh.readouts.field("speed", 0, t))
         assert abs(v_ms * 3.6 - v_kmh) <= 4.0
-    aviation = duel_scene(OverlayConfig.model_validate({"speed_unit": "m/s"}))[1]
+    aviation = pursuit_scene(OverlayConfig.model_validate({"speed_unit": "m/s"}))[1]
     assert aviation.units.speed[1] == "M/S" and aviation.units.height[1] == "FT"
     assert "speed" not in aviation.strip.seconds  # not m/s under m/s
     assert "height" in aviation.strip.seconds  # m under ft as before
-    assert aviation.strip.centre["closure_second"] is None
+    assert aviation.strip.centre["closing_second"] is None
     with pytest.raises(ValueError):
         OverlayConfig.model_validate({"speed_unit": "mph"})
 
 
 def test_strip_leaves_out_what_does_not_fit():
-    """A narrow frame: the strip's middle goes first (range and closure go
+    """A narrow frame: the strip's middle goes first (range and closing speed go
     back on the line), then the whole strip (and the tags give way to
     blocks)."""
     from flight_replay.scene.overlay.elements import BlockLabel
 
-    _, ov = duel_scene(size=(640, 540))
+    _, ov = pursuit_scene(size=(640, 540))
     assert ov.strip is not None and ov.strip.centre is None and ov._has_readout()
-    _, ov = duel_scene(size=(400, 540))
+    _, ov = pursuit_scene(size=(400, 540))
     assert ov.strip is None and isinstance(ov.label, BlockLabel)
 
 
 def test_tag_shows_aim_only_and_quietly():
-    """The tag: the callsign in its colour tab on the leader side, AIM and a
+    """The tag: the callsign in its colour tab on the leader side, SCORE and a
     rule; green only while scoring; nothing about being scored on (that is
-    the opponent's AIM)."""
+    the opponent's SCORE)."""
     import skia
 
     from flight_replay.hud.draw import Pen
@@ -1167,7 +1170,7 @@ def test_tag_shows_aim_only_and_quietly():
     alone = Content("A", "", BLUE, {}, None)
     assert lab.spec(quiet) == lab.spec(scoring)  # being scored on changes nothing
     assert lab.spec(alone).width == lab.tab_width(alone) < lab.spec(quiet).width
-    ov = duel_scene()[1]
+    ov = pursuit_scene()[1]
 
     def pixels(c, bar_left):
         spec = lab.spec(c)
@@ -1189,7 +1192,7 @@ def test_tag_shows_aim_only_and_quietly():
     green = (rgb[..., 1] > rgb[..., 0] + 60) & (rgb[..., 1] > rgb[..., 2] + 30)
     assert not green.any()  # no green while not scoring
     body = rgb[int(box[1]) : int(box[3]), int(box[0]) : int(box[2] - lab.tab_width(quiet))]
-    assert body.max() < 140  # AIM at zero is faint (white at 75/255 over the plate)
+    assert body.max() < 140  # SCORE at zero is faint (white at 75/255 over the plate)
     plain = Content("A", "", BLUE, {}, craft_state(False, False, False, False, 0.0, 0.0))
     assert np.array_equal(pixels(plain, False)[0], frame)  # being scored on draws nothing
 
@@ -1205,7 +1208,7 @@ def test_glass_plate_is_rounded_frosted_and_lit_from_the_top():
     from flight_replay.scene.overlay.look import TAG
 
     c = Content("A", "", BLUE, {}, craft_state(True, False, False, False, 0.5, 0.0))
-    ov = duel_scene()[1]
+    ov = pursuit_scene()[1]
 
     def draw(look):
         lab = TagLabel(look, 1.0)
@@ -1235,7 +1238,7 @@ def test_glass_plate_is_rounded_frosted_and_lit_from_the_top():
 def test_tag_says_win_in_green_and_keeps_its_width():
     """On a win the tag says WIN in the scoring green with the time after it;
     its width is the same before and after (it is sized for both), and
-    win = "box" keeps AIM boxed in white."""
+    win = "box" keeps SCORE boxed in white."""
     import skia
 
     from flight_replay.hud.draw import Pen
@@ -1246,7 +1249,7 @@ def test_tag_says_win_in_green_and_keeps_its_width():
     flat = dataclasses.replace(TAG, glass=None)
     before = Content("A", "", BLUE, {}, craft_state(True, False, False, False, 0.9, 0.0))
     won = Content("A", "", BLUE, {}, craft_state(True, True, False, False, 1.0, 0.0))
-    ov = duel_scene()[1]
+    ov = pursuit_scene()[1]
     for mode in ("word", "box"):
         lab = TagLabel(flat, 1.0, win=mode)
         assert lab.spec(before) == lab.spec(won)
@@ -1267,21 +1270,21 @@ def test_tag_says_win_in_green_and_keeps_its_width():
     assert greens(box) == 0
 
 
-def test_designator_brackets_close_in_when_the_zone_takes_the_aircraft():
+def test_marker_brackets_close_in_when_the_zone_takes_the_aircraft():
     """The brackets start further out and faint as the zone takes the
-    aircraft and settle in place after ``lock`` seconds; lock = 0 puts them in
+    aircraft and settle in place after ``close_time`` seconds; close_time = 0 puts them in
     place at once; style = "square" draws the plain square."""
     import skia
 
     from flight_replay.hud.draw import Pen
-    from flight_replay.scene.overlay.elements import draw_designator
+    from flight_replay.scene.overlay.elements import draw_marker
 
-    ov = duel_scene()[1]
+    ov = pursuit_scene()[1]
 
-    def extent(locked, style="brackets"):
+    def extent(closed, style="brackets"):
         frame = np.zeros((400, 400, 4), np.uint8)
         pen = Pen(skia.Surface(frame).getCanvas(), ov.style)
-        draw_designator(pen, 1.0, (200, 200), 40.0, 14.0, style, locked)
+        draw_marker(pen, 1.0, (200, 200), 40.0, 14.0, style, closed)
         pen.flush()
         drawn = frame[..., 3] > 0
         xs = np.nonzero(drawn)[1]
@@ -1293,13 +1296,13 @@ def test_designator_brackets_close_in_when_the_zone_takes_the_aircraft():
     assert extent(1.0)[0] == extent(1.7)[0]  # holds still once in place
     corners, square = settled[2], extent(1.0, "square")[2]
     assert corners[200, 146] == 0 and square[200, 146]  # brackets leave the sides open
-    ov.config.designator.lock = 0.0
-    assert ov._locked(0, 0.0, 0.0) == 1.0
+    ov.config.marker.close_time = 0.0
+    assert ov._closed(0, 0.0, 0.0) == 1.0
 
 
 def test_tag_without_the_callsign_is_a_narrow_tab_and_the_aim_time():
     """[overlay.label] callsign = false: the tab keeps the aircraft's colour
-    but no text and is narrow; the AIM time is drawn as before."""
+    but no text and is narrow; the SCORE time is drawn as before."""
     import skia
 
     from flight_replay.hud.draw import Pen
@@ -1312,7 +1315,7 @@ def test_tag_without_the_callsign_is_a_narrow_tab_and_the_aim_time():
     assert bare.tab_width(c) == TAG.bare_tab < named.tab_width(c)
     assert bare.spec(c).width == named.spec(c).width - named.tab_width(c) + TAG.bare_tab
     assert bare.spec(c).height == named.spec(c).height
-    ov = duel_scene()[1]
+    ov = pursuit_scene()[1]
 
     def tab_whites(lab):
         spec = lab.spec(c)
@@ -1330,12 +1333,12 @@ def test_tag_without_the_callsign_is_a_narrow_tab_and_the_aim_time():
     assert tuple(int(v) for v in frame[104, 104, :3]) == BLUE[:3]
     # the scene file's key reaches the tag
     cfg = OverlayConfig.model_validate({"label": {"style": "tag", "callsign": False}})
-    assert duel_scene(cfg)[1].label.callsign is False
+    assert pursuit_scene(cfg)[1].label.callsign is False
 
 
 def test_tag_hides_its_aim_at_zero_when_asked():
-    """aim_zero = "hide": at zero the tag is the tab alone; once the aircraft
-    scores (or has scored) the AIM time shows as with "faint"."""
+    """score_zero = "hide": at zero the tag is the tab alone; once the aircraft
+    scores (or has scored) the SCORE time shows as with "faint"."""
     from flight_replay.scene.overlay.elements import Content, TagLabel
     from flight_replay.scene.overlay.look import TAG
 
@@ -1364,7 +1367,7 @@ def test_label_size_scales_every_style():
         sizes = []
         for k in (1.0, 1.5):
             cfg = OverlayConfig.model_validate({"label": {"style": style, "size": k}})
-            ov = duel_scene(cfg)[1]
+            ov = pursuit_scene(cfg)[1]
             spec = ov.label.spec(ov._label_content(0, 1.0))
             sizes.append((spec.width, spec.height))
         assert sizes[1][0] > 1.3 * sizes[0][0] and sizes[1][1] > 1.3 * sizes[0][1], style
@@ -1372,25 +1375,25 @@ def test_label_size_scales_every_style():
         OverlayConfig.model_validate({"label": {"size": 0}})
 
 
-def test_designator_in_the_scorers_colour():
-    """[overlay.designator] color = "scorer" draws the brackets in the colour
+def test_marker_in_the_scorers_colour():
+    """[overlay.marker] color = "scorer" draws the brackets in the colour
     of the aircraft that scores; the default stays white."""
     import skia
 
     from flight_replay.hud.draw import Pen
-    from flight_replay.scene.overlay.elements import draw_designator
+    from flight_replay.scene.overlay.elements import draw_marker
 
-    ov = duel_scene()[1]
+    ov = pursuit_scene()[1]
     frame = np.zeros((400, 400, 4), np.uint8)
     pen = Pen(skia.Surface(frame).getCanvas(), ov.style)
-    draw_designator(pen, 1.0, (200, 200), 40.0, 14.0, "brackets", 1.0, BLUE)
+    draw_marker(pen, 1.0, (200, 200), 40.0, 14.0, "brackets", 1.0, BLUE)
     pen.flush()
     rgb = frame[..., :3].astype(int)
     assert (rgb[..., 2] > rgb[..., 0] + 60).sum() > 100  # blue lines
     assert (rgb.min(axis=-1) > 200).sum() == 0  # nothing white
     assert ov._mark_color(0) == (255, 255, 255, 255)
-    cfg = OverlayConfig.model_validate({"designator": {"color": "scorer"}})
-    ov = duel_scene(cfg)[1]
+    cfg = OverlayConfig.model_validate({"marker": {"color": "scorer"}})
+    ov = pursuit_scene(cfg)[1]
     assert ov._mark_color(0) == BLUE and ov._mark_color(1)[:3] == (0xD5, 0x5E, 0x00)
     # in a prepared frame the mark round the aircraft scored on is the scorer's colour
     scoring = craft_state(True, False, False, False, 0.4, 0.0)
@@ -1398,8 +1401,8 @@ def test_designator_in_the_scorers_colour():
     for scorer in (0, 1):
         pair = [scoring, scored_on] if scorer == 0 else [scored_on, scoring]
         ov.readouts.states = lambda t, pair=pair: pair
-        targets = [m for t in np.arange(0.0, 10.0, 0.5) for m in ov.prepare(float(t)).targets]
-        assert targets and all(c == ov._mark_color(scorer) for _, _, c in targets)
+        marks = [m for t in np.arange(0.0, 10.0, 0.5) for m in ov.prepare(float(t)).marks]
+        assert marks and all(c == ov._mark_color(scorer) for _, _, c in marks)
 
 
 def test_insets_sit_over_the_panels_and_labels_keep_off_them():
@@ -1408,7 +1411,7 @@ def test_insets_sit_over_the_panels_and_labels_keep_off_them():
     without the strip or when not shown."""
     from flight_replay.scene.overlay.look import INSET, SAFE_GAP
 
-    ov = duel_scene(OverlayConfig.model_validate({"inset": {"show": True}}))[1]
+    ov = pursuit_scene(OverlayConfig.model_validate({"inset": {"show": True}}))[1]
     left, _, right = ov.strip.boxes(ov.safe)
     boxes = ov.insets.boxes
     assert [i for i, _, _ in boxes] == list(ov.pair)
@@ -1421,13 +1424,13 @@ def test_insets_sit_over_the_panels_and_labels_keep_off_them():
     assert boxes[0][2] and not boxes[1][2]
     b0 = boxes[0][1]
     assert ov.insets.size(ov.u) == (round((b0[2] - b0[0]) * ov.u), round((b0[3] - b0[1]) * ov.u))
-    one = duel_scene(OverlayConfig.model_validate({"inset": {"show": True, "aircraft": "first"}}))[
-        1
-    ]
+    one = pursuit_scene(
+        OverlayConfig.model_validate({"inset": {"show": True, "aircraft": "first"}})
+    )[1]
     assert [i for i, _, _ in one.insets.boxes] == [one.pair[0]]
-    assert duel_scene()[1].insets is None
+    assert pursuit_scene()[1].insets is None
     off = OverlayConfig.model_validate({"inset": {"show": True}, "strip": {"show": False}})
-    assert duel_scene(off)[1].insets is None
+    assert pursuit_scene(off)[1].insets is None
 
 
 def test_insets_draw_the_picture_symbols_edge_and_tab():
@@ -1441,7 +1444,7 @@ def test_insets_draw_the_picture_symbols_edge_and_tab():
     from flight_replay.scene.overlay.look import INSET
 
     def frame_with(options):
-        ov = duel_scene(OverlayConfig.model_validate({"inset": {"show": True, **options}}))[1]
+        ov = pursuit_scene(OverlayConfig.model_validate({"inset": {"show": True, **options}}))[1]
         w, h = ov.insets.size(ov.u)
         grey = np.full((h, w, 4), (90, 90, 90, 255), np.uint8)
         pic = CockpitPicture(grey, np.eye(3), np.array([20.0, 0.0, 0.0]))
@@ -1477,7 +1480,7 @@ def test_tempo_captions_and_tape_sit_above_the_strip():
     tempo = TimeMap([Tempo(3.0, 4.0, 0.25, 0.5, caption="a quarter speed")])
     for style in ("tape", "readout"):
         cfg = OverlayConfig.model_validate({"tempo": {"style": style}})
-        _, ov = duel_scene(cfg, tempo=tempo)
+        _, ov = pursuit_scene(cfg, tempo=tempo)
         top = min(b[1] for b in ov.strip.boxes(ov.safe) if b)
         boxes = ov.cue.boxes(ov.safe, ov.frame, ov.safe[1], True)
         low = [b for b in boxes if b[3] > ov.safe[3] / 2]  # the tape and the captions
@@ -1489,13 +1492,13 @@ def test_strip_only_with_exactly_two_aircraft():
     blocks with their values."""
     from flight_replay.scene.overlay.elements import BlockLabel
 
-    _, ov = duel_scene(third=True)
+    _, ov = pursuit_scene(third=True)
     assert ov.pair is not None and ov.strip is None and isinstance(ov.label, BlockLabel)
 
 
 def test_strip_widths_hold_what_the_flight_shows():
     """A tab as wide as the longer callsign; a value cell as wide as ``--``
-    and as the widest value; the tag as wide as the longest AIM time of the
+    and as the widest value; the tag as wide as the longest SCORE time of the
     flight (it keeps counting after a win)."""
     from flight_replay.hud.typeset import Face
     from flight_replay.scene.overlay.elements import Strip, TagLabel
@@ -1514,21 +1517,21 @@ def test_strip_widths_hold_what_the_flight_shows():
     value = Face(STRIP.value_font, STRIP.value_cap)
     assert short.cells[0][1] >= value.width("--") > value.width("0")
     assert strip(["A", "B"], "000").cells[0][1] == pytest.approx(value.width("000"))
-    assert TagLabel(TAG, 1.0, template="00.0").aim_w > TagLabel(TAG, 1.0).aim_w
+    assert TagLabel(TAG, 1.0, template="00.0").score_w > TagLabel(TAG, 1.0).score_w
     zone = {**SCORING_ZONE, "win_time": 0.3}
-    _, ov = duel_scene(OverlayConfig.model_validate({"scoring": zone}))
+    _, ov = pursuit_scene(OverlayConfig.model_validate({"scoring": zone}))
     most = max(float(np.nanmax(ov.measures.score[i])) for i in ov.pair)
     assert most > 0.3  # counted on after the win
-    assert ov.readouts.aim_template() == "0" * len(f"{int(most)}") + ".0"
+    assert ov.readouts.score_template() == "0" * len(f"{int(most)}") + ".0"
 
 
 def test_strip_never_says_the_same_unit_twice():
-    _, ov = duel_scene(OverlayConfig.model_validate({"range_unit": "m"}))
+    _, ov = pursuit_scene(OverlayConfig.model_validate({"range_unit": "m"}))
     c = ov.strip.centre
-    assert c["range_second"] is None and c["closure_second"] is not None  # m under m: once
-    _, ov = duel_scene(OverlayConfig.model_validate({"strip": {"second": "aviation"}}))
+    assert c["range_second"] is None and c["closing_second"] is not None  # m under m: once
+    _, ov = pursuit_scene(OverlayConfig.model_validate({"strip": {"second": "aviation"}}))
     c = ov.strip.centre
-    assert ov.strip.seconds == {} and c["range_second"] is None and c["closure_second"] is None
+    assert ov.strip.seconds == {} and c["range_second"] is None and c["closing_second"] is None
 
 
 def test_insets_sit_in_the_bottom_corners_without_the_strip():
@@ -1536,7 +1539,7 @@ def test_insets_sit_in_the_bottom_corners_without_the_strip():
     the safe area's bottom corners, the first aircraft's on the left, with
     or without the strip."""
     cfg = {"inset": {"show": True, "place": "corners", "width": 400}, "strip": {"show": False}}
-    ov = duel_scene(OverlayConfig.model_validate(cfg))[1]
+    ov = pursuit_scene(OverlayConfig.model_validate(cfg))[1]
     assert ov.strip is None
     (i0, b0, left0), (i1, b1, left1) = ov.insets.boxes
     assert (i0, i1) == tuple(ov.pair) and left0 and not left1
@@ -1547,7 +1550,7 @@ def test_insets_sit_in_the_bottom_corners_without_the_strip():
     assert b0[0] == pytest.approx(x0) and b1[2] == pytest.approx(x1)
     assert ov.camera_keepout() is not None  # the framing keeps off them as over the strip
     asked = OverlayConfig.model_validate({"inset": {"show": True, "place": "corners"}})
-    with_strip = duel_scene(asked)[1]
+    with_strip = pursuit_scene(asked)[1]
     assert with_strip.strip is not None
     assert with_strip.insets.boxes[0][1][3] == pytest.approx(with_strip.safe[3])
 

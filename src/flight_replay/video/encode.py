@@ -221,7 +221,7 @@ class Encoder:
         self._cleanup()
 
     def _cleanup(self) -> None:
-        """Kill ffmpeg if it still runs, reap it (an interruption while
+        """Stop ffmpeg by force if it still runs, reap it (an interruption while
         waiting does not leave it running) and remove the partial file
         (gone already after a move into place)."""
         try:
@@ -232,7 +232,7 @@ class Encoder:
                     self._proc.wait()
                     break
                 except KeyboardInterrupt:
-                    continue  # it was killed: the wait is short; reap it first
+                    continue  # it was stopped: the wait is short; reap it first
         finally:
             for f in (self._proc.stdin, self._proc.stderr):
                 if f is not None and not f.closed:

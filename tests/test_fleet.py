@@ -113,7 +113,7 @@ def test_after_end_hide_and_hold(tracks):
 # --- the scene file -------------------------------------------------------------------
 
 
-def test_peek_tells_fleet_from_duel(tmp_path, fleet_file):
+def test_peek_tells_fleet_from_game(tmp_path, fleet_file):
     f = tmp_path / "s.toml"
     f.write_text(f'[tracks]\nfile = "{fleet_file}"\n')
     assert peek(f) is not None

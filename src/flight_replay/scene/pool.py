@@ -96,8 +96,8 @@ def _worker(scene, overlay: bool, supersample: float, slot_names, shape, tasks, 
 
 
 def _stop(p) -> None:
-    """Wait a while for a worker to end, then kill it; an interruption while
-    waiting kills it too before it goes on."""
+    """Wait a while for a worker to end, then stop it by force; an interruption while
+    waiting stops it too before it goes on."""
     try:
         p.join(timeout=10)
     finally:
@@ -198,7 +198,7 @@ class FramePool:
         """Stop the workers and give back the shared memory and the queues.
 
         Every step runs even when an earlier one fails or is interrupted
-        (a worker that will not stop is killed); the first such error goes
+        (a worker that will not stop is stopped by force); the first such error goes
         on once all is given back."""
         if self._closed:
             return

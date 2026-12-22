@@ -3,7 +3,7 @@
 A scene file with a ``[tracks]`` table is a fleet scene: many flights from a
 track file in local metres (docs/TRACKS.md) instead of an ACMI file. It
 shares ``[output]``, ``[environment]``, ``[models.NAME]`` and ``[[shot]]``
-with the duel scene and adds:
+with the pursuit scene and adds:
 
 - ``[tracks]``: the file, how its names map and how flights are placed;
 - ``[fleet]``: model, colour, visibility and trails of the flights;
@@ -285,7 +285,7 @@ class TitleOptions(_Table):
     subtitle: str = ""  # second line, smaller
     lines: list[str] = Field(default_factory=list)  # further lines, smaller still
     style: Literal["shadow", "plate"] = Field(
-        "shadow", description="shadow: no plate, soft dark shadow (as the duel); plate: dark plate"
+        "shadow", description="shadow: no plate, soft dark shadow (as the game); plate: dark plate"
     )
     font: str = "BarlowSemiCondensed-Medium.ttf"  # face of the shadow style
     cap: float = Field(30.0, gt=4, le=200)  # cap height of the first line, px at 1080 lines
@@ -471,16 +471,16 @@ def panel_data(data: dict[str, Any], i: int) -> dict[str, Any]:
     return d
 
 
-# Tables of a duel scene that a fleet scene does not take.
-DUEL_ONLY = ("tempo", "hold")
+# Tables of a pursuit scene that a fleet scene does not take.
+PURSUIT_ONLY = ("tempo", "hold")
 
 
 def parse_fleet(data: dict[str, Any], where: str = "scene") -> FleetSceneConfig:
-    duel = [k for k in DUEL_ONLY if k in data]
-    if duel:
+    game = [k for k in PURSUIT_ONLY if k in data]
+    if game:
         raise SceneError(
-            f"{where}: {', '.join(f'[[{k}]]' for k in duel)}: slow motion and holds are for "
-            "duel scenes; a fleet scene plays at one speed ([output] speed)"
+            f"{where}: {', '.join(f'[[{k}]]' for k in game)}: slow motion and holds are for "
+            "pursuit scenes; a fleet scene plays at one speed ([output] speed)"
         )
     try:
         cfg = FleetSceneConfig.model_validate(data)
@@ -541,7 +541,7 @@ class FleetPanel:
 class FleetScene:
     """A fleet scene file checked against its track file: what will be rendered.
 
-    It offers what the scene commands use of a duel ``Scene`` (``size``,
+    It offers what the scene commands use of a pursuit game ``Scene`` (``size``,
     ``fps``, ``speed``, ``start``, ``end``, ``frames``, ``shots``,
     ``shot_end``, ``renderer``, ``overlay``, ``summary``, ``file.duration``),
     so ``scene frame``, ``clip``, ``preview`` and ``check`` take either.
@@ -553,7 +553,7 @@ class FleetScene:
     end: float
     path: Path
     t0: float  # the file's first time: scene time 0
-    aircraft: list = field(default_factory=list)  # none: `scene events` is for duels
+    aircraft: list = field(default_factory=list)  # none: `scene events` is for pursuit games
     is_fleet: bool = True
 
     @property
@@ -828,7 +828,7 @@ def _panel(cfg: FleetSceneConfig, caption: str, cache: dict) -> FleetPanel:
 
 
 def _shot_problems(shots, dur: float, speed: float, head: str) -> list[str]:
-    """What the duel's check says of shots, for one panel's: each starts
+    """What the game's check says of shots, for one panel's: each starts
     before the end of the tracks, the first does not blend, and a blend is
     no longer than its shot."""
     out = []

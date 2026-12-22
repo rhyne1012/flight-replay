@@ -1,4 +1,4 @@
-"""Choosing the shots of a duel clip from what the viewer would see.
+"""Choosing the shots of a pursuit clip from what the viewer would see.
 
 Every candidate camera (fits from several sides and heights, tops, chases
 of either aircraft) is evaluated at every planning sample by the picture
@@ -8,7 +8,7 @@ large, overlapping each other, the view turning, moving or zooming fast;
 at a scoring moment, both aircraft in the picture count double. Apart from
 the cost, each sample has a "story" value: a view over the shoulder of the
 aircraft that scores or is behind, with both in the picture, which shows
-who attacks whom; the pace weighs it (calm: not at all, lively: most),
+who is behind whom; the pace weighs it (calm: not at all, lively: most),
 against the cost of changing shot. A plan is a series of
 shots joined by cuts; its cost is the sum of its shots' samples plus a
 cost per change, more when the two aircraft swap sides on screen across
@@ -17,11 +17,11 @@ finds the cheapest plan (``auto``) by dynamic programming over candidate
 change times every ``STEP_S`` seconds, keeping every shot at least the
 pace's minimum length and never changing inside a scoring interval, near
 the win or at a pass. ``single_fit`` (the best one fit for the whole clip)
-and ``greedy`` (a camera per phase of the fight, by fixed rules) are
+and ``greedy`` (a camera per phase of the game, by fixed rules) are
 simpler plans to compare it with.
 
-Bearings are taken from the fight's own axis (its horizontal extent's
-main direction), so a fight turned about the vertical or mirrored is
+Bearings are taken from the game's own axis (its horizontal extent's
+main direction), so a game turned about the vertical or mirrored is
 filmed the same way.
 """
 
@@ -49,7 +49,7 @@ from flight_replay.scene.tempo import TimeMap
 
 STEP_S = 0.5  # spacing of the times a shot may change at
 SAMPLE_S = 0.1  # spacing of the planning samples, flight seconds
-# pace: least shot length (s), cost of a change, weight of the attacker's view,
+# pace: least shot length (s), cost of a change, weight of the view from behind,
 # weight of a view turning faster than 45 deg/s (a chase in a hard turn)
 PACES = {"calm": (4.0, 3.0, 0.0, 1.5), "normal": (2.5, 1.5, 1.0, 1.0),
          "lively": (1.8, 0.8, 2.0, 0.3)}  # fmt: skip
@@ -59,8 +59,8 @@ NEAR_PASS_S = 0.3
 
 
 @dataclass
-class Fight:
-    """What the planner knows of a duel clip."""
+class Game:
+    """What the planner knows of a pursuit clip."""
 
     tracks: Tracks
     size: tuple[int, int]
@@ -68,7 +68,7 @@ class Fight:
     end: float
     scoring: list[tuple[str, float, float]]  # who scores, from, to
     win: tuple[str, float] | None
-    passes: list[float]  # times of closest approach at each merge
+    passes: list[float]  # times of closest approach at each close pass
     behind: list[tuple[str, str, float, float]]  # who is behind whom, from, to
     tempo: TimeMap | None = None  # slow motion and holds (None: none, speed 1)
     zones: tuple = ()  # the overlay's zones, device units (Scene.screen_zones)
@@ -113,7 +113,7 @@ class Fight:
         return p
 
     def axis(self) -> float:
-        """The fight's main horizontal direction, degrees from north, with its
+        """The game's main horizontal direction, degrees from north, with its
         sense from the first aircraft's mean velocity along it."""
         p = self.points().reshape(-1, 3)[:, :2]
         p = p[np.isfinite(p).all(axis=1)]
@@ -145,26 +145,26 @@ class Fight:
         return any(abs(t - p) < NEAR_PASS_S for p in self.passes)
 
 
-def fight_of(scene, tracks: Tracks | None = None) -> Fight:
+def game_of(scene, tracks: Tracks | None = None) -> Game:
     """The planner's facts of a resolved ``Scene``."""
-    from flight_replay.scene.events import fight_events, from_scene
+    from flight_replay.scene.events import from_scene, game_events
 
     tracks = tracks or scene.tracks()
     if tracks.keepout is None:
         tracks.keepout = scene.camera_keepout()
-    ev = fight_events(from_scene(scene)).get("duel") or {}
+    ev = game_events(from_scene(scene)).get("game") or {}
     scoring = [(s["aircraft"], s["start"], s["end"]) for s in ev.get("scoring", [])]
     win = ev.get("winner")
-    passes = [m["t"] for m in ev.get("merges", [])]
+    passes = [m["t"] for m in ev.get("close_passes", [])]
     behind = [(b["behind"], b["of"], b["start"], b["end"]) for b in ev.get("behind", [])]
-    return Fight(tracks, scene.size, scene.start, scene.end, scoring,
+    return Game(tracks, scene.size, scene.start, scene.end, scoring,
                  (win["aircraft"], win["t"]) if win else None, passes, behind,
                  scene.tempo, scene.screen_zones())  # fmt: skip
 
 
-def candidates(fight: Fight, closeness: str = "medium") -> list[CameraMode]:
+def candidates(game: Game, closeness: str = "medium") -> list[CameraMode]:
     """The cameras the planner chooses from."""
-    axis = fight.axis()
+    axis = game.axis()
     out: list[CameraMode] = []
     for off in range(0, 360, 45):
         for elev in (15.0, 35.0):
@@ -172,9 +172,9 @@ def candidates(fight: Fight, closeness: str = "medium") -> list[CameraMode]:
     for off in (90.0, 270.0):
         out.append(Top(up=round((axis + off) % 360, 1), margin=0.3))
     want = CLOSENESS[closeness]
-    h = fight.size[1]
-    for j, key in enumerate(fight.keys):
-        r = float(fight.tracks.radius[j])
+    h = game.size[1]
+    for j, key in enumerate(game.keys):
+        r = float(game.tracks.radius[j])
         for fov in (50.0, 65.0):
             rng = r * h / (want * math.tan(math.radians(fov) / 2))
             rng = float(np.clip(rng, 8.0, 80.0))
@@ -190,31 +190,31 @@ class Looked:
 
     views: list[View]
     cost: np.ndarray  # per sample
-    story: np.ndarray  # per sample: how well it shows who attacks whom (see ``frame_cost``)
+    story: np.ndarray  # per sample: how well it shows who is behind whom (see ``frame_cost``)
     spin: np.ndarray  # per sample: how much faster than 45 deg/s the view turns, / 45
     motion: np.ndarray  # the part of ``cost`` from the eye moving or zooming since the last sample
     side: np.ndarray  # x of aircraft 0 minus x of aircraft 1 on screen (NaN: not both in)
 
 
-def frame_cost(fight: Fight, views: Sequence[View], closeness: str = "medium") -> Looked:
+def frame_cost(game: Game, views: Sequence[View], closeness: str = "medium") -> Looked:
     """Cost of each sample's picture (per second of it)."""
-    tr = fight.tracks
+    tr = game.tracks
     idx = list(range(len(tr.keys)))
-    points = fight.points()
+    points = game.points()
     boxes = tr.keepout.boxes if tr.keepout is not None else ()
-    seen = see(views, points, tr.radius, fight.size, boxes, fight.zones)
-    req = fight.required()
-    n = len(fight.times)
+    seen = see(views, points, tr.radius, game.size, boxes, game.zones)
+    req = game.required()
+    n = len(game.times)
     dt = SAMPLE_S
     turn, eye, zoom = rates(views, seen, dt, np.zeros(n, bool))
     key_moment = np.zeros(n, bool)
-    for _, a, b in fight.scoring:
-        key_moment |= (fight.times >= a - 0.3) & (fight.times <= b + 0.3)
-    if fight.win is not None:
-        key_moment |= np.abs(fight.times - fight.win[1]) <= NEAR_WIN_S
+    for _, a, b in game.scoring:
+        key_moment |= (game.times >= a - 0.3) & (game.times <= b + 0.3)
+    if game.win is not None:
+        key_moment |= np.abs(game.times - game.win[1]) <= NEAR_WIN_S
     weight = np.where(key_moment, 2.0, 1.0)
     want = CLOSENESS[closeness]
-    h = fight.size[1]
+    h = game.size[1]
     cost = np.zeros(n)
     for j in idx:
         r = req[:, j]
@@ -230,27 +230,27 @@ def frame_cost(fight: Fight, views: Sequence[View], closeness: str = "medium") -
     cost += np.where(key_moment, 3.0, 1.5) * seen.overlap
     # crowded: two aircraft drawn close together on screen (seen nearly along
     # the line between them), short of overlapping
-    apart = _apart(seen, fight.size)
+    apart = _apart(seen, game.size)
     cost += 0.5 * np.clip(1.0 - apart / 3.0, 0.0, 1.0) * ~seen.overlap
     spin = np.maximum(turn - 45.0, 0.0) / 45.0
     motion = np.maximum(eye - 1.0, 0.0) + 0.5 * np.maximum(zoom - 1.0, 0.0)
     cost += motion
-    # who attacks whom: over the scoring aircraft's shoulder while it scores
-    # (1 a second), over the attacker's while it is behind (0.5); only when both
+    # who is behind whom: over the scoring aircraft's shoulder while it scores
+    # (1 a second), over the shoulder of the one behind (0.5); only when both
     # are clearly seen: whole in the picture, not tiny, apart on screen
     clear = ((seen.whole | ~req).all(axis=1) & ((seen.size >= 2 * TINY_PX) | ~req).all(axis=1)
              & (apart >= 2.0))  # fmt: skip
     story = np.zeros(n)
-    spans = [(who, a, b, 1.0) for who, a, b in fight.scoring]
-    spans += [(who, a, b, 0.5) for who, _, a, b in fight.behind]
+    spans = [(who, a, b, 1.0) for who, a, b in game.scoring]
+    spans += [(who, a, b, 0.5) for who, _, a, b in game.behind]
     for who, a, b, gain in spans:
         if who not in tr.keys:
             continue
         i = tr.keys.index(who)
-        m = (fight.times >= a) & (fight.times <= b)
+        m = (game.times >= a) & (game.times <= b)
         if not m.any():
             continue
-        heads = tr.headings(i, fight.times[m])
+        heads = tr.headings(i, game.times[m])
         fwd = np.array([v.basis()[0] for k, v in enumerate(views) if m[k]])
         flat = fwd * np.array([1.0, 1.0, 0.0])
         flat /= np.maximum(np.linalg.norm(flat, axis=1, keepdims=True), 1e-9)
@@ -276,8 +276,8 @@ def _apart(seen, size: tuple[int, int]) -> np.ndarray:
     return out
 
 
-def look(fight: Fight, cams: Sequence[CameraMode], closeness: str = "medium") -> list[Looked]:
-    return [frame_cost(fight, [c.view(float(t), fight.tracks) for t in fight.times], closeness)
+def look(game: Game, cams: Sequence[CameraMode], closeness: str = "medium") -> list[Looked]:
+    return [frame_cost(game, [c.view(float(t), game.tracks) for t in game.times], closeness)
             for c in cams]  # fmt: skip
 
 
@@ -318,29 +318,29 @@ def _describe(cam: CameraMode) -> str:
     return cam.name
 
 
-def _boundaries(fight: Fight) -> list[int]:
+def _boundaries(game: Game) -> list[int]:
     """Sample indices where a shot may start (0 always)."""
-    n = len(fight.times)
+    n = len(game.times)
     per = max(round(STEP_S / SAMPLE_S), 1)
     out = [0]
     for k in range(per, n, per):
-        if not fight.protected(k):
+        if not game.protected(k):
             out.append(k)
     return out
 
 
-def auto(fight: Fight, cams: Sequence[CameraMode], looked: Sequence[Looked],
+def auto(game: Game, cams: Sequence[CameraMode], looked: Sequence[Looked],
          pace: str = "normal") -> Plan:  # fmt: skip
     """The cheapest series of shots (cuts only)."""
     min_s, base, tell, dizzy = PACES[pace]
-    n = len(fight.times)
+    n = len(game.times)
     per = [x.cost - tell * x.story + dizzy * x.spin for x in looked]
     cum = np.stack([np.concatenate([[0.0], np.cumsum(v)]) for v in per])  # (C, n+1)
     # a shot's first sample: the move from the sample before was never shown
     entry = np.stack([x.motion + dizzy * x.spin for x in looked])  # (C, n)
-    vid = np.append(fight.video, fight.video_s)
+    vid = np.append(game.video, game.video_s)
     nc = len(cams)
-    bounds = [*_boundaries(fight), n]
+    bounds = [*_boundaries(game), n]
     nb = len(bounds)
     best = np.full((nb, nc), np.inf)
     back: dict[tuple[int, int], tuple[int, int]] = {}
@@ -390,44 +390,44 @@ def auto(fight: Fight, cams: Sequence[CameraMode], looked: Sequence[Looked],
             break
         j, c = i, pc
     seq.reverse()
-    shots = [Shot(float(fight.times[k]) if k else fight.start, cams[c]) for k, c in seq]
+    shots = [Shot(float(game.times[k]) if k else game.start, cams[c]) for k, c in seq]
     return Plan(shots, cost, [_describe(cams[c]) for _, c in seq])
 
 
-def single_fit(fight: Fight, cams: Sequence[CameraMode], looked: Sequence[Looked]) -> Plan:
+def single_fit(game: Game, cams: Sequence[CameraMode], looked: Sequence[Looked]) -> Plan:
     """The best single fit for the whole clip."""
     fits = [i for i, c in enumerate(cams) if isinstance(c, Fit)]
     i = min(fits, key=lambda i: float((looked[i].cost + looked[i].spin).sum()))
-    return Plan([Shot(fight.start, cams[i])], float(looked[i].cost.sum()), [_describe(cams[i])])
+    return Plan([Shot(game.start, cams[i])], float(looked[i].cost.sum()), [_describe(cams[i])])
 
 
-def greedy(fight: Fight, cams: Sequence[CameraMode], looked: Sequence[Looked],
+def greedy(game: Game, cams: Sequence[CameraMode], looked: Sequence[Looked],
            pace: str = "normal") -> Plan:  # fmt: skip
     """Fixed rules: a side fit (the best fit) while nobody is behind; over
-    the attacker's shoulder (its best chase) from a little before it gets
+    the shoulder of the aircraft behind (its best chase) from a little before it gets
     behind or scores to the end of that; no change shorter than the pace's
     minimum or at a protected time."""
     min_s = PACES[pace][0]
-    fit = single_fit(fight, cams, looked).shots[0].camera
-    spans = [(who, a, b) for who, _, a, b in fight.behind] + list(fight.scoring)
+    fit = single_fit(game, cams, looked).shots[0].camera
+    spans = [(who, a, b) for who, _, a, b in game.behind] + list(game.scoring)
     spans.sort(key=lambda s: s[1])
-    vid = np.append(fight.video, fight.video_s)
-    n = len(fight.times)
+    vid = np.append(game.video, game.video_s)
+    n = len(game.times)
     starts = [0]
-    shots: list[Shot] = [Shot(fight.start, fit)]
+    shots: list[Shot] = [Shot(game.start, fit)]
     names = [_describe(fit)]
 
     def index(t: float) -> int:
-        return min(int(np.searchsorted(fight.times, t)), n - 1)
+        return min(int(np.searchsorted(game.times, t)), n - 1)
 
     for who, a, b in spans:
         k0 = index(a)
         while k0 > 0 and vid[index(a)] - vid[k0] < 1.0:  # a second of video before
             k0 -= 1
-        while k0 > 0 and fight.protected(k0):
+        while k0 > 0 and game.protected(k0):
             k0 -= 1
         k1 = index(b)
-        if vid[k0] - vid[starts[-1]] < min_s or fight.video_s - vid[k0] < min_s:
+        if vid[k0] - vid[starts[-1]] < min_s or game.video_s - vid[k0] < min_s:
             continue
         if vid[k1] - vid[k0] < 1.0:
             continue
@@ -435,14 +435,14 @@ def greedy(fight: Fight, cams: Sequence[CameraMode], looked: Sequence[Looked],
         i = min(chases, key=lambda i: float((looked[i].cost + looked[i].spin)[k0:k1].sum()))
         if shots[-1].camera == cams[i]:
             continue
-        shots.append(Shot(float(fight.times[k0]), cams[i]))
+        shots.append(Shot(float(game.times[k0]), cams[i]))
         starts.append(k0)
         names.append(_describe(cams[i]))
         kb = min(k1 + 5, n - 1)  # half a second after
-        while kb < n - 1 and fight.protected(kb):
+        while kb < n - 1 and game.protected(kb):
             kb += 1
-        if fight.video_s - vid[kb] >= min_s and vid[kb] - vid[k0] >= min_s:
-            shots.append(Shot(float(fight.times[kb]), fit))
+        if game.video_s - vid[kb] >= min_s and vid[kb] - vid[k0] >= min_s:
+            shots.append(Shot(float(game.times[kb]), fit))
             starts.append(kb)
             names.append(_describe(fit))
     return Plan(shots, math.nan, names)

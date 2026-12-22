@@ -1,7 +1,7 @@
 """Every scene kind through every `scene` subcommand.
 
 This project has twice shipped a feature that silently skipped one kind of
-scene. Here each kind (a duel, a duel with slow motion and a hold, a fleet
+scene. Here each kind (a pursuit game, a pursuit game with slow motion and a hold, a fleet
 in one picture, a fleet in three panels) meets each row (a subcommand, or
 a way of calling one), and every cell either checks what the command made
 (the file, its size and frame count, that it is not blank, and for a clip
@@ -32,8 +32,8 @@ runner = CliRunner()
 W, H = 96, 54
 FPS = 5
 
-DUEL = f"""
-input = "duel.acmi"
+PURSUIT = f"""
+input = "game.acmi"
 [output]
 size = "{W}x{H}"
 fps = {FPS}
@@ -41,7 +41,7 @@ to = 3.0
 [scoring]
 pair = ["101", "102"]
 [overlay.title]
-text = "Duel"
+text = "Game"
 [[shot]]
 camera = "fit"
 aircraft = ["101", "102"]
@@ -96,8 +96,8 @@ camera = "top"
 
 # kind -> (scene file text, flight seconds, video seconds, panels)
 KINDS = {
-    "duel": (DUEL, 3.0, 3.0, 1),
-    "duel-tempo": (DUEL + TEMPO, 3.0, 4.6, 1),
+    "game": (PURSUIT, 3.0, 3.0, 1),
+    "game-tempo": (PURSUIT + TEMPO, 3.0, 4.6, 1),
     "fleet-1": (FLEET, 2.0, 2.0, 1),
     "fleet-3": (FLEET + PANELS, 2.0, 2.0, 3),
 }
@@ -108,8 +108,8 @@ def scenes(tmp_path_factory) -> dict[str, Path]:
     out = {}
     for kind, (text, *_) in KINDS.items():
         d = tmp_path_factory.mktemp(kind)
-        if kind.startswith("duel"):
-            write_acmi(d / "duel.acmi")
+        if kind.startswith("game"):
+            write_acmi(d / "game.acmi")
         else:
             tiny_fleet(d / "f.npz")
         (d / "s.toml").write_text(text)
@@ -192,7 +192,7 @@ def cell_frame_video(kind: str, scene: Path) -> None:
         panels_show_something(frame(scene, "video", v), panels)
     # before any slow motion, video time is flight time: the same frame
     assert np.array_equal(frame(scene, "video", 0.6), frame(scene, "at", 0.6))
-    if kind == "duel-tempo":
+    if kind == "game-tempo":
         # in the slow range and in the hold, video time is not flight time
         assert not np.array_equal(frame(scene, "video", 1.4), frame(scene, "at", 1.4))
         held = [frame(scene, "video", v) for v in (2.8, 3.4)]  # the hold: 2.6 to 3.6 s
@@ -278,7 +278,7 @@ def cell_preview(kind: str, scene: Path, monkeypatch) -> None:
     ((times, title),) = calls
     # evenly spread over the clip's video (pace), its ends included
     assert times == pytest.approx(np.linspace(0.0, video, 4)), times
-    if kind == "duel-tempo":
+    if kind == "game-tempo":
         assert f"({video:.2f} s of video)" in title, title
     else:
         assert "of video" not in title, title
@@ -289,7 +289,7 @@ def cell_preview_strip(kind: str, scene: Path, monkeypatch) -> None:
     calls = _sheet_calls(monkeypatch)
     out = scene.parent / "strip.png"
     small = ["--panel-width", 64, "--columns", 3, "--supersample", 1]
-    around = 1.4 if kind == "duel-tempo" else flight / 2  # in the slow range
+    around = 1.4 if kind == "game-tempo" else flight / 2  # in the slow range
     run(["scene", "preview", "--scene", scene, "--strip", around, "--video", "--count", 3,
          *small, "-o", out])  # fmt: skip
     img = read_png(out)
@@ -305,7 +305,7 @@ def cell_preview_strip(kind: str, scene: Path, monkeypatch) -> None:
 def cell_check(kind: str, scene: Path) -> None:
     text = run(["scene", "check", scene])
     assert "ok" in text.splitlines()[-1]
-    if kind == "duel-tempo":
+    if kind == "game-tempo":
         assert "hold" in text and "tempo" in text, text
     if kind == "fleet-3":
         for k in (1, 2, 3):
@@ -370,7 +370,7 @@ def cell_cameras(kind: str, scene: Path) -> None:
 
 def cell_overlay(kind: str, scene: Path) -> None:
     tables = _listed_tables("overlay")
-    if kind.startswith("duel"):
+    if kind.startswith("game"):
         used = {t for t in _file_tables(scene) if t.startswith("overlay")}
         assert used and used <= tables, (used, tables)
         return
@@ -390,7 +390,7 @@ def cell_fleet(kind: str, scene: Path) -> None:
         assert used and used <= tables, (used - tables, tables)
         assert "panel" in tables
         return
-    # a duel file has no [fleet] table: refused plainly, not ignored
+    # a pursuit file has no [fleet] table: refused plainly, not ignored
     bad = scene.parent / "fleet.toml"
     bad.write_text(scene.read_text() + '[fleet.color]\nby = "fixed"\n')
     r = runner.invoke(app, ["scene", "check", str(bad)])

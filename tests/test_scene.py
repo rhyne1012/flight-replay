@@ -315,7 +315,7 @@ def test_cli_scene_frame_and_clip(gpu, tmp_path):
     from flight_replay.video.probe import probe
 
     runner = CliRunner()
-    acmi = _acmi(tmp_path / "duel.acmi")
+    acmi = _acmi(tmp_path / "game.acmi")
     png = tmp_path / "f.png"
     common = ["--size", "320x180", "--range", "60", "--scale", "3"]
     r = runner.invoke(app, ["scene", "frame", str(acmi), "--at", "5", "-o", str(png), *common])
@@ -335,7 +335,7 @@ def test_cli_scene_errors(scene_cache, tmp_path):
     from flight_replay.cli import app
 
     runner = CliRunner()
-    acmi = _acmi(tmp_path / "duel.acmi")
+    acmi = _acmi(tmp_path / "game.acmi")
     out = str(tmp_path / "f.png")
     r = runner.invoke(app, ["scene", "frame", str(acmi), "--at", "50", "-o", out])
     assert r.exit_code == 2 and "--at must be within" in r.output
@@ -424,10 +424,10 @@ def test_cli_scene_file(gpu, tmp_path):
     from flight_replay.cli import app
 
     runner = CliRunner()
-    _acmi(tmp_path / "duel.acmi")
-    scene = tmp_path / "duel.toml"
+    _acmi(tmp_path / "game.acmi")
+    scene = tmp_path / "game.toml"
     scene.write_text(
-        'input = "duel.acmi"\n[output]\nsize = "320x180"\nfps = 10\n'
+        'input = "game.acmi"\n[output]\nsize = "320x180"\nfps = 10\n'
         "[models.big]\nscale = 3.0\n[aircraft_defaults]\nmodel = 'big'\n"
         "[[aircraft]]\nobject = '102'\ncolor = '#ff20ff'\n"
         "[[shot]]\ncamera = 'fit'\n[[shot]]\nfrom = 4\ncamera = 'chase'\ntarget = 101\nblend = 2\n"

@@ -1,6 +1,6 @@
 """The 2D information layer of the 3D scene (docs/SCENE.md, "Overlay").
 
-- the duel's scoring rule and timeline are in ``scene/scoring.py``, shared with the cones;
+- the game's scoring rule and timeline are in ``scene/scoring.py``, shared with the cones;
 - ``measure.py``: every quantity shown, measured once over the file;
 - ``hold.py``: digits rounded, held against flicker, at most 4 changes a second;
 - ``state.py``: readouts and scoring states as shown;

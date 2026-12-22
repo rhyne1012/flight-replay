@@ -190,7 +190,7 @@ replaces it.
 
 ## The 3D replay scene (stages S1 to S6)
 
-A 3D view from an outside camera, for flights and for fights between several
+A 3D view from an outside camera, for flights and for games between several
 aircraft, with ACMI files as input. Its design is in [SCENE.md](SCENE.md).
 
 ### S1: minimum scene (built)

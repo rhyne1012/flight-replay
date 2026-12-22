@@ -56,7 +56,7 @@ def test_file_values_come_first():
     )
     i = m.index(0.0)  # the file has values where the trajectory gives none
     assert m.speed[0, i] == pytest.approx(50 * KT_MS)
-    assert m.ground_speed[0, m.index(2.0)] == pytest.approx(20.0)  # kept for closure, turns
+    assert m.ground_speed[0, m.index(2.0)] == pytest.approx(20.0)  # kept for closing speed, turns
     assert m.height[0, i] == pytest.approx(300 * FT_M)
     assert m.g[0, i] == pytest.approx(2.5)
     assert m.controls[0]["throttle"][i] == pytest.approx(0.6)
@@ -114,7 +114,7 @@ def test_load_factor_from_a_10_hz_trajectory():
 
 def test_ground_speed_is_horizontal():
     """Climbing straight up at 20 m/s: no ground speed; the speed along the
-    track (merges use it) is 20 m/s."""
+    track (close passes use it) is 20 m/s."""
 
     def climb(ts):
         ned = np.stack([0 * ts, 0 * ts, -100 - 20 * ts], -1)

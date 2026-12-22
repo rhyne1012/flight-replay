@@ -1,4 +1,4 @@
-"""Tacview ACMI 2.2 reader: synthetic files written by the tests themselves."""
+"""ACMI 2.2 reader: synthetic files written by the tests themselves."""
 
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ def test_header_reference_and_text_properties(tmp_path):
         [
             "0,ReferenceTime=2025-03-01T12:00:00Z",
             *REFERENCE,
-            "0,Title=Synthetic duel\\, two aircraft",
+            "0,Title=Synthetic pursuit game\\, two aircraft",
             "0,Author=tests",
             "0,DataSource=test writer",
             "#10.0",
@@ -91,7 +91,7 @@ def test_header_reference_and_text_properties(tmp_path):
     assert a.version == "2.2"
     assert a.reference_time == datetime(2025, 3, 1, 12, tzinfo=UTC)
     assert a.reference_lat == LAT0 and a.reference_lon == LON0
-    assert a.title == "Synthetic duel, two aircraft"
+    assert a.title == "Synthetic pursuit game, two aircraft"
     assert a.author == "tests"
     assert a.properties == {"DataSource": "test writer"}
     assert a.t0 == 10.0 and a.duration == pytest.approx(0.5)

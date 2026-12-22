@@ -26,6 +26,11 @@ from flight_replay.hud.draw import Glass, Shadow
 
 RGBA = tuple[int, int, int, int]
 
+# The words written beside the scoring readouts.
+SCORE_WORD = "SCORE"  # an aircraft's own scoring time
+OPP_WORD = "OPP"  # the opponent's scoring time against it
+ANGLE_WORD = "ANGLE"  # the angle between its nose and the line to the opponent
+
 PLATE: RGBA = (11, 15, 20, 128)  # #0B0F14 at 50 %: white text over it keeps >= 5.9:1
 # Frosted glass for the plates (chosen from sample frames on 2026-12-14): what is
 # under a plate blurred, tinted darker than the flat plate, rounded, with a rim;
@@ -72,8 +77,8 @@ class BlockLook:
     leader: float
     leader_outline: float
     caps: bool  # role in capitals
-    rule: float = 4.0  # height of the AIM progress rule
-    hit_rule: float = 2.0  # height of the HIT progress rule (secondary)
+    rule: float = 4.0  # height of the SCORE progress rule
+    opp_rule: float = 2.0  # height of the OPP progress rule (secondary)
     rule_gap: float = 14.0  # baseline of the state row to its rules
     glass: Glass | None = GLASS  # frosted plate, where there is a plate; None: the flat plate
 
@@ -102,8 +107,8 @@ BLOCK_LOOKS = {"block": BLOCK, "outline": OUTLINED}
 class TagLook:
     """The tag (chosen from sample frames on 2026-12-13): the callsign in a tab
     of the aircraft's colour on the leader side, then only the aircraft's own
-    time on target (AIM) in bold with a thin rule to the winning time. Being
-    scored on is read from the opponent's tag and the designator square, so
+    scoring time (SCORE) in bold with a thin rule to the winning time. Being
+    scored on is read from the opponent's tag and the marker square, so
     nothing is said twice; the values are in the bottom strip."""
 
     plate: RGBA = PLATE
@@ -111,20 +116,20 @@ class TagLook:
     tab_font: str = "B612-Bold.ttf"
     tab_cap: float = 30.0
     tab_pad: float = 11.0  # each side of the callsign in its tab
-    name_font: str = "B612-Bold.ttf"  # "AIM" and "s"
+    name_font: str = "B612-Bold.ttf"  # "SCORE" and "s"
     name_cap: float = 20.0
     value_font: str = "B612-Bold.ttf"
     value_cap: float = 34.0
     pad_x: float = 14.0
     pad_top: float = 14.0
     pad_bottom: float = 15.0
-    gap: float = 8.0  # between AIM, its value and "s"
+    gap: float = 8.0  # between SCORE, its value and "s"
     win_gap: float = 11.0  # between WIN and the time after it
     rule: float = 2.5
     rule_gap: float = 11.0  # value baseline to the rule
     track: RGBA = (255, 255, 255, 45)  # the rule's empty part
-    named: RGBA = (255, 255, 255, 200)  # AIM and s above zero, not scoring
-    quiet: RGBA = (255, 255, 255, 75)  # AIM at zero: there, but quiet
+    named: RGBA = (255, 255, 255, 200)  # SCORE and s above zero, not scoring
+    quiet: RGBA = (255, 255, 255, 75)  # SCORE at zero: there, but quiet
     leader: float = 2.2
     leader_outline: float = 1.6
     bare_tab: float = 18.0  # width of a tab without the callsign ([overlay.label] callsign)
@@ -153,7 +158,7 @@ def scaled_look(look, k: float):
 class StripLook:
     """The head-to-head strip: a panel per aircraft (identity tab on the outer
     side, values in a row, each with its value in the other system small
-    under it) and range and closure between them, on plates level with the
+    under it) and range and closing speed between them, on plates level with the
     bottom of the safe area. Smaller than the tags: it is read, not watched."""
 
     plate: RGBA = PLATE
@@ -174,7 +179,7 @@ class StripLook:
     cell_gap: float = 21.6  # between the values of a panel
     unit_gap: float = 5.0  # between a value and its unit
     centre_pad: float = 14.0  # each side inside the centre plate
-    group_gap: float = 28.0  # between range and closure (each laid out as a panel's value)
+    group_gap: float = 28.0  # between range and closing speed (each laid out as a panel's value)
     dim: RGBA = (205, 212, 220, 200)  # units and names
     faint: RGBA = (205, 212, 220, 190)  # the second system
     ink: RGBA = (235, 238, 242, 255)  # values
@@ -210,8 +215,8 @@ class ReadoutLook:
     pad_x: float
     pad_y: float
     gap: float  # between a value and its unit or name
-    group_gap: float  # between range and closure
-    stacked: bool  # range above closure (outline look) or side by side
+    group_gap: float  # between range and closing speed
+    stacked: bool  # range above closing speed (outline look) or side by side
     line: float
     line_outline: float
     dash: tuple[float, float] | None
@@ -281,7 +286,7 @@ class TrailLook:
 
 
 TRAIL = TrailLook()
-DESIGNATOR_LINE = 1.6
+MARKER_LINE = 1.6
 
 
 @dataclass(frozen=True)
@@ -302,7 +307,7 @@ class InsetLook:
 
 INSET = InsetLook()
 
-DESIGNATOR_OUTLINE = 1.4
-DESIGNATOR_ARM = 0.42  # each bracket's arm, a share of the half side
-DESIGNATOR_RADIUS = 6.0  # the brackets' corner radius, px at 1080 lines
-DESIGNATOR_REACH = 0.6  # how much further out (a share of the half side) the brackets start
+MARKER_OUTLINE = 1.4
+MARKER_ARM = 0.42  # each bracket's arm, a share of the half side
+MARKER_RADIUS = 6.0  # the brackets' corner radius, px at 1080 lines
+MARKER_REACH = 0.6  # how much further out (a share of the half side) the brackets start

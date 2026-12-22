@@ -17,13 +17,14 @@ import skia
 
 from flight_replay.hud.draw import Pen, Rect
 from flight_replay.hud.typeset import Face
+from flight_replay.scene.overlay import look as looks
 from flight_replay.scene.overlay.look import (
     CHIP,
-    DESIGNATOR_ARM,
-    DESIGNATOR_LINE,
-    DESIGNATOR_OUTLINE,
-    DESIGNATOR_RADIUS,
-    DESIGNATOR_REACH,
+    MARKER_ARM,
+    MARKER_LINE,
+    MARKER_OUTLINE,
+    MARKER_RADIUS,
+    MARKER_REACH,
     TRAIL,
     BlockLook,
     ChipLook,
@@ -72,12 +73,12 @@ class Content:
 
 class BlockLabel:
     """A data block: callsign and role, readouts two to a row, then the state
-    row (AIM: own time on target; HIT: time against it), each with a rule
+    row (SCORE: own scoring time; OPP: time against it), each with a rule
     to the winning time."""
 
     def __init__(
         self, look: BlockLook, fields: list[str], units: dict[str, str], templates: dict[str, str],
-        score: bool, hit: bool, win_s: float, bar: str = "identity",
+        score: bool, opp: bool, win_s: float, bar: str = "identity",
     ) -> None:  # fmt: skip
         self.look = look
         self.bar = bar  # "identity": the bar keeps the aircraft's colour; "state": as the state
@@ -85,7 +86,7 @@ class BlockLabel:
         self.units = units
         self.templates = templates
         self.score = score
-        self.hit = hit
+        self.opp = opp
         self.win_s = win_s
         lk = look
         self.value = Face(lk.value_font, lk.value_cap)
@@ -99,13 +100,13 @@ class BlockLabel:
             vw = max(self.value.width(templates[n]) for n in names)
             uw = max(self._unit_width(units[n]) for n in names)
             self.cols.append((vw, uw))
-        aim_w = self._state_width("AIM", self.value)
-        hit_w = self._state_width("HIT", self.small)
+        score_w = self._state_width(looks.SCORE_WORD, self.value)
+        opp_w = self._state_width(looks.OPP_WORD, self.small)
         widths = [vw + lk.unit_gap + uw for vw, uw in self.cols]
         if len(widths) < 2:
             widths += [0.0] * (2 - len(widths))
-        widths[0] = max(widths[0], aim_w)
-        widths[1] = max(widths[1], hit_w)
+        widths[0] = max(widths[0], score_w)
+        widths[1] = max(widths[1], opp_w)
         self.col_w = widths
         self.body_w = widths[0] + lk.col_gap + widths[1] if widths[1] > 0 else widths[0]
 
@@ -131,7 +132,7 @@ class BlockLabel:
 
     def _state_row(self, c: Content) -> bool:
         s = c.state
-        return s is not None and ((self.score and s.aim > 0) or (self.hit and s.against > 0))
+        return s is not None and ((self.score and s.score > 0) or (self.opp and s.against > 0))
 
     def spec(self, c: Content) -> LabelSpec:
         lk = self.look
@@ -208,33 +209,33 @@ class BlockLabel:
         g = lk.unit_gap * u
         rule_y = bl + lk.rule_gap * u
         track = (255, 255, 255, 60)
-        if self.score and s.aim > 0:
+        if self.score and s.score > 0:
             col = GREEN_TEXT if s.scoring else WHITE
             name_col = GREEN_TEXT if s.scoring else lk.dim
-            x = tx + pen.write(tx, bl, "AIM", small, name_col, outline=o_small) + g
-            x += pen.write(x, bl, f"{s.aim:.1f}", value, col, outline=o_val) + g
+            x = tx + pen.write(tx, bl, looks.SCORE_WORD, small, name_col, outline=o_small) + g
+            x += pen.write(x, bl, f"{s.score:.1f}", value, col, outline=o_val) + g
             x += pen.write(x, bl, "S", small, name_col, outline=o_small)
             w = self.col_w[0] * u
             h = lk.rule * u
             pen.fill_rect((tx, rule_y, tx + w, rule_y + h), track, outline=self._rule_outline(u))
             fill = GREEN if s.scoring else WHITE
-            pen.fill_rect((tx, rule_y, tx + w * min(1.0, s.aim / self.win_s), rule_y + h), fill)
+            pen.fill_rect((tx, rule_y, tx + w * min(1.0, s.score / self.win_s), rule_y + h), fill)
             if s.won:
                 pen.rect((tx - 6 * u, bl - lk.value_cap * u - 8 * u, x + 6 * u, bl + 8 * u), WHITE,
                          1.5 * u, outline=lk.small_outline * u)  # fmt: skip
-        if self.hit and s.against > 0:
+        if self.opp and s.against > 0:
             hx = tx + (self.col_w[0] + lk.col_gap) * u
-            col = AMBER if s.hit else WHITE
-            name_col = AMBER if s.hit else lk.dim
-            x = hx + pen.write(hx, bl, "HIT", small, name_col, outline=o_small) + g
+            col = AMBER if s.scored_on else WHITE
+            name_col = AMBER if s.scored_on else lk.dim
+            x = hx + pen.write(hx, bl, looks.OPP_WORD, small, name_col, outline=o_small) + g
             x += pen.write(x, bl, f"{s.against:.1f}", small, col, outline=o_small) + g
             pen.write(x, bl, "S", small, name_col, outline=o_small)
             w = self.col_w[1] * u
-            h = lk.hit_rule * u
-            ry = rule_y + (lk.rule - lk.hit_rule) * u
+            h = lk.opp_rule * u
+            ry = rule_y + (lk.rule - lk.opp_rule) * u
             pen.fill_rect((hx, ry, hx + w, ry + h), track, outline=self._rule_outline(u))
             pen.fill_rect((hx, ry, hx + w * min(1.0, s.against / self.win_s), ry + h),
-                          AMBER if s.hit else WHITE)  # fmt: skip
+                          AMBER if s.scored_on else WHITE)  # fmt: skip
 
     def _rule_outline(self, u: float) -> float:
         return 1.0 * u if self.look.plate is None else 0.0
@@ -242,9 +243,9 @@ class BlockLabel:
 
 class TagLabel:
     """The tag: the callsign in a tab of the aircraft's colour on the leader
-    side and the aircraft's own time on target (AIM) with a thin rule to the
+    side and the aircraft's own scoring time (SCORE) with a thin rule to the
     winning time; green while it scores, WIN on a win, quiet at zero.
-    Without a duel, the tab alone."""
+    Without a pursuit game, the tab alone."""
 
     def __init__(
         self,
@@ -256,12 +257,12 @@ class TagLabel:
         callsign: bool = True,
         zero: str = "faint",
     ) -> None:
-        """``template``: the widest AIM time of the flight as zeros (the time
+        """``template``: the widest SCORE time of the flight as zeros (the time
         keeps counting after a win); default: as wide as the winning time.
-        ``win``: "word" says WIN in the AIM value's size and colour of scoring,
-        the time small after it; "box" boxes the AIM time in white.
+        ``win``: "word" says WIN in the SCORE value's size and colour of scoring,
+        the time small after it; "box" boxes the SCORE time in white.
         ``callsign``: False leaves the callsign out, a narrow tab of the
-        aircraft's colour only. ``zero``: "faint" shows AIM quiet at zero,
+        aircraft's colour only. ``zero``: "faint" shows SCORE quiet at zero,
         "hide" leaves it out (the tab alone) until the aircraft first scores."""
         self.look = look
         self.win_s = win_s
@@ -275,11 +276,11 @@ class TagLabel:
         self.value = Face(lk.value_font, lk.value_cap)
         if template is None:
             template = "0" * len(f"{int(win_s):d}") + ".0"
-        self.aim_w = (self.name.width("AIM") + lk.gap + self.value.width(template)
+        self.score_w = (self.name.width(looks.SCORE_WORD) + lk.gap + self.value.width(template)
                       + lk.gap * 0.6 + self.name.width("s"))  # fmt: skip
         self.template = template
-        if win == "word":  # the tag keeps one width: as wide as the wider of AIM and WIN
-            self.aim_w = max(self.aim_w, self._win_w())
+        if win == "word":  # the tag keeps one width: as wide as the wider of SCORE and WIN
+            self.score_w = max(self.score_w, self._win_w())
 
     def _win_w(self) -> float:
         lk = self.look
@@ -292,17 +293,17 @@ class TagLabel:
             return lk.bare_tab
         return max(self.tab.width(c.callsign) + 2 * lk.tab_pad, lk.tab_cap + 2 * lk.tab_pad - 4)
 
-    def _aim(self, c: Content) -> bool:
+    def _shows_score(self, c: Content) -> bool:
         if not self.score or c.state is None:
             return False
         s = c.state
-        return self.zero != "hide" or s.aim > 0 or s.scoring or s.won
+        return self.zero != "hide" or s.score > 0 or s.scoring or s.won
 
     def spec(self, c: Content) -> LabelSpec:
         lk = self.look
-        if self._aim(c):
+        if self._shows_score(c):
             h = lk.pad_top + lk.value_cap + lk.rule_gap + lk.rule + lk.pad_bottom
-            w = self.tab_width(c) + 2 * lk.pad_x + self.aim_w
+            w = self.tab_width(c) + 2 * lk.pad_x + self.score_w
         else:
             h = lk.tab_cap + 2 * lk.pad_top
             w = self.tab_width(c)
@@ -313,45 +314,47 @@ class TagLabel:
         x0, y0, x1, y1 = (v * u for v in box)
         pen.line(tuple(np.asarray(start) * u), tuple(np.asarray(end) * u), WHITE, lk.leader * u,
                  outline=lk.leader_outline * u, cap="butt")  # fmt: skip
-        aim = self._aim(c)
+        shown = self._shows_score(c)
         tw = self.tab_width(c) * u
-        if aim:
+        if shown:
             pen.plate((x0, y0, x1, y1), lk.plate, lk.glass, u)
         tx = x0 if bar_left else x1 - tw
         pen.tab((tx, y0, tx + tw, y1), c.identity, (x0, y0, x1, y1), lk.glass, u)
         tab = self.tab.with_cap(lk.tab_cap * u)
-        # the callsign sits on the AIM value's baseline, or in the middle of the tab alone
-        bl = y0 + (lk.pad_top + lk.value_cap) * u if aim else (y0 + y1) / 2 + tab.cap / 2
+        # the callsign sits on the SCORE value's baseline, or in the middle of the tab alone
+        bl = y0 + (lk.pad_top + lk.value_cap) * u if shown else (y0 + y1) / 2 + tab.cap / 2
         if self.callsign:
             pen.write(tx + tw / 2, bl, c.callsign, tab, WHITE, "center", outline=0.0)
-        if not aim:
+        if not shown:
             return
         s = c.state
         name = self.name.with_cap(lk.name_cap * u)
         value = self.value.with_cap(lk.value_cap * u)
         x = (x0 + tw if bar_left else x0) + lk.pad_x * u
-        w = self.aim_w * u
+        w = self.score_w * u
         ry = bl + lk.rule_gap * u
         rh = lk.rule * u
         if s.won and self.win == "word":
             nx = x + pen.write(x, bl, "WIN", value, GREEN_TEXT, outline=0.0) + lk.win_gap * u
-            nx += pen.write(nx, bl, f"{s.aim:.1f}", name, lk.named, outline=0.0) + lk.gap * 0.6 * u
+            nx += (
+                pen.write(nx, bl, f"{s.score:.1f}", name, lk.named, outline=0.0) + lk.gap * 0.6 * u
+            )
             pen.write(nx, bl, "s", name, lk.named, outline=0.0)
             pen.fill_rect((x, ry, x + w, ry + rh), GREEN)
             return
-        on = s.aim > 0
+        on = s.score > 0
         if s.scoring:
             ink, named = GREEN_TEXT, GREEN_TEXT
         else:
             ink, named = (WHITE, lk.named) if on else (lk.quiet, lk.quiet)
         g = lk.gap * u
-        nx = x + pen.write(x, bl, "AIM", name, named, outline=0.0) + g
-        nx += pen.write(nx, bl, f"{s.aim:.1f}", value, ink, outline=0.0) + g * 0.6
+        nx = x + pen.write(x, bl, looks.SCORE_WORD, name, named, outline=0.0) + g
+        nx += pen.write(nx, bl, f"{s.score:.1f}", value, ink, outline=0.0) + g * 0.6
         nx += pen.write(nx, bl, "s", name, named, outline=0.0)
         pen.fill_rect((x, ry, x + w, ry + rh), lk.track)
         if on:
             fill = GREEN if s.scoring else lk.named
-            pen.fill_rect((x, ry, x + w * min(1.0, s.aim / self.win_s), ry + rh), fill)
+            pen.fill_rect((x, ry, x + w * min(1.0, s.score / self.win_s), ry + rh), fill)
         if s.won:
             pen.rect((x - 6 * u, bl - lk.value_cap * u - 8 * u, nx + 6 * u, bl + 8 * u), WHITE,
                      1.5 * u)  # fmt: skip
@@ -368,9 +371,9 @@ class Panel:
 
 
 class Strip:
-    """The head-to-head strip along the bottom of a duel: a panel per
+    """The head-to-head strip along the bottom of a pursuit game: a panel per
     aircraft (the identity tab on the outer side, values in a row, each value
-    in the other system small under it) and range and closure between them,
+    in the other system small under it) and range and closing speed between them,
     laid out the same way. Every width comes from the widest text the flight
     shows (a missing value, ``--``, included), so nothing moves as values
     change."""
@@ -382,8 +385,8 @@ class Strip:
     ) -> None:  # fmt: skip
         """``seconds``: field -> (second unit, widest second value), for the
         fields shown in both systems; ``centre``: ``range_unit``,
-        ``speed_unit``, ``range_template``, ``closure_template`` and
-        ``range_second``, ``closure_second`` as (unit, widest) or None; None:
+        ``speed_unit``, ``range_template``, ``closing_template`` and
+        ``range_second``, ``closing_second`` as (unit, widest) or None; None:
         no centre."""
         self.look = look
         lk = look
@@ -405,8 +408,8 @@ class Strip:
             self.centre_cells = [
                 self._cell("R", centre["range_template"], centre["range_unit"],
                            centre.get("range_second")),
-                self._cell("VC", centre["closure_template"], centre["speed_unit"],
-                           centre.get("closure_second")),
+                self._cell("VC", centre["closing_template"], centre["speed_unit"],
+                           centre.get("closing_second")),
             ]  # fmt: skip
             self.centre_w = (sum(c[3] for c in self.centre_cells) + lk.group_gap
                              + 2 * lk.centre_pad)  # fmt: skip
@@ -453,7 +456,7 @@ class Strip:
 
     def draw(self, pen: Pen, u: float, safe: Rect, panels: tuple[Panel, Panel],
              centre: dict[str, str] | None) -> None:  # fmt: skip
-        """``centre``: ``range``, ``closure`` and their ``_second`` texts, or None."""
+        """``centre``: ``range``, ``closing speed`` and their ``_second`` texts, or None."""
         left, cbox, right = self.boxes(safe)
         self._panel(pen, u, left, panels[0], True)
         self._panel(pen, u, right, panels[1], False)
@@ -462,7 +465,7 @@ class Strip:
             x0, y0, x1, y1 = (v * u for v in cbox)
             pen.plate((x0, y0, x1, y1), lk.plate, lk.glass, u)
             x = x0 + lk.centre_pad * u
-            for k, (name, cell) in enumerate(zip(("range", "closure"), self.centre_cells,
+            for k, (name, cell) in enumerate(zip(("range", "closing"), self.centre_cells,
                                                  strict=True)):  # fmt: skip
                 unit = self.centre["range_unit" if k == 0 else "speed_unit"]
                 sc = self.centre[name + "_second"]  # (unit, widest) or None
@@ -550,11 +553,11 @@ class ChipLabel:
 
 
 class Readout:
-    """Range and closure on the line of sight."""
+    """Range and closing speed on the line of sight."""
 
     def __init__(
         self, look: ReadoutLook, range_unit: str, speed_unit: str, range_template: str = "000",
-        closure_template: str = "+000",
+        closing_template: str = "+000",
     ) -> None:  # fmt: skip
         self.look = look
         self.range_unit = range_unit
@@ -563,13 +566,13 @@ class Readout:
         self.small = Face(look.small_font, look.small_cap)
         lk = look
         self.range_w = self.value.width(range_template)
-        self.closure_w = self.value.width(closure_template)
-        self.closure_small_w = self.small.width(closure_template)
+        self.closing_w = self.value.width(closing_template)
+        self.closing_small_w = self.small.width(closing_template)
         g = lk.gap
         self.part1 = self.small.width("R") + g + self.range_w + g + self.small.width(range_unit)
-        self.part2 = self.small.width("VC") + g + self.closure_w + g + self.small.width(speed_unit)
+        self.part2 = self.small.width("VC") + g + self.closing_w + g + self.small.width(speed_unit)
         if lk.stacked:
-            part2 = self.small.width("VC") + g + self.closure_small_w + g
+            part2 = self.small.width("VC") + g + self.closing_small_w + g
             w = max(self.part1 - self.small.width("R") - g, part2 + self.small.width(speed_unit))
             h = lk.value_cap + 18 + lk.small_cap
         else:
@@ -577,7 +580,7 @@ class Readout:
             h = lk.value_cap
         self.size = (w + 2 * lk.pad_x, h + 2 * lk.pad_y)
 
-    def draw(self, pen: Pen, u: float, box: Rect, rng: str, closure: str) -> None:
+    def draw(self, pen: Pen, u: float, box: Rect, rng: str, closing: str) -> None:
         lk = self.look
         x0, y0, x1, y1 = (v * u for v in box)
         value = self.value.with_cap(self.value.cap * u)
@@ -602,8 +605,8 @@ class Readout:
             x += lk.group_gap * u
             face = value
         x += pen.write(x, bl, "VC", small, dim, outline=os_) + g
-        cw = (self.closure_w if face is value else self.closure_small_w) * u
-        pen.write(x + cw, bl, closure, face, WHITE, "right", outline=os_ if lk.stacked else ov)
+        cw = (self.closing_w if face is value else self.closing_small_w) * u
+        pen.write(x + cw, bl, closing, face, WHITE, "right", outline=os_ if lk.stacked else ov)
         pen.write(x + cw + g, bl, self.speed_unit, small, dim, outline=os_)
 
 
@@ -649,23 +652,23 @@ def draw_line_of_sight(pen: Pen, u: float, seg, readout_box: Rect | None, look: 
                  cap="butt")  # fmt: skip
 
 
-def draw_designator(pen: Pen, u: float, center, radius_px: float, pad: float,
-                    style: str = "brackets", locked: float = 1.0,
-                    color: RGBA = WHITE) -> None:  # fmt: skip
+def draw_marker(pen: Pen, u: float, center, radius_px: float, pad: float,
+                style: str = "brackets", closed: float = 1.0,
+                color: RGBA = WHITE) -> None:  # fmt: skip
     """The mark round the aircraft being scored on: four rounded corner
-    brackets, or a plain square, in ``color``. ``locked`` (0 to 1) is how far
+    brackets, or a plain square, in ``color``. ``closed`` (0 to 1) is how far
     it has closed in since the zone took the aircraft: it comes in from
     further out and fades in, easing to a stop."""
-    ease = 1.0 - (1.0 - min(max(locked, 0.0), 1.0)) ** 3
-    half = (radius_px + pad * u) * (1.0 + DESIGNATOR_REACH * (1.0 - ease))
+    ease = 1.0 - (1.0 - min(max(closed, 0.0), 1.0)) ** 3
+    half = (radius_px + pad * u) * (1.0 + MARKER_REACH * (1.0 - ease))
     x, y = center
-    width, outline = DESIGNATOR_LINE * u, DESIGNATOR_OUTLINE * u
+    width, outline = MARKER_LINE * u, MARKER_OUTLINE * u
     with pen.opacity(ease):
         if style == "square":
             pen.rect((x - half, y - half, x + half, y + half), color, width, outline=outline)
         else:
-            arm = half * DESIGNATOR_ARM
-            r = min(DESIGNATOR_RADIUS * u, arm * 0.5)
+            arm = half * MARKER_ARM
+            r = min(MARKER_RADIUS * u, arm * 0.5)
             path = skia.Path()
             for sx in (-1, 1):
                 for sy in (-1, 1):

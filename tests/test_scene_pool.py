@@ -65,11 +65,11 @@ def test_a_clip_refuses_to_write_over_its_input(tmp_path):
     from flight_replay.scene.clip import render_scene_clip
 
     s = _scene(tmp_path, FRAME_SCENE)
-    before = (tmp_path / "duel.acmi").read_bytes()
-    for target in (tmp_path / "duel.acmi", tmp_path / "s.toml"):
+    before = (tmp_path / "game.acmi").read_bytes()
+    for target in (tmp_path / "game.acmi", tmp_path / "s.toml"):
         with pytest.raises(ValueError, match="which this command reads"):
             render_scene_clip(s, target, encoder="x264")
-    assert (tmp_path / "duel.acmi").read_bytes() == before
+    assert (tmp_path / "game.acmi").read_bytes() == before
 
 
 # --- the frame pool -------------------------------------------------------------------
@@ -179,7 +179,7 @@ def test_pool_exits_with_plans_no_worker_took(gpu, tmp_path):
 
 
 CUT_SCENE = """
-input = "duel.acmi"
+input = "game.acmi"
 
 [output]
 size = "320x180"
@@ -201,7 +201,7 @@ def test_a_clip_frame_at_a_cut_is_the_standalone_frame_at_the_cut(tmp_path, temp
     from flight_replay.scene.config import load_scene
     from tests.test_scene_config import write_acmi
 
-    write_acmi(tmp_path / "duel.acmi")
+    write_acmi(tmp_path / "game.acmi")
     (tmp_path / "s.toml").write_text(CUT_SCENE + tempo)
     s = load_scene(tmp_path / "s.toml")
     director = s.director()
@@ -228,9 +228,9 @@ def test_plan_cache_key_tells_apart_inputs_that_plan_differently():
     """Still aircraft and aircraft creeping at 1e-5 px/s plan differently (the
     planner keeps labels behind any motion), so they must not share a key."""
     from flight_replay.scene.overlay.placement import plan
-    from tests.test_overlay import duel_scene
+    from tests.test_overlay import pursuit_scene
 
-    _, ov = duel_scene()
+    _, ov = pursuit_scene()
     g = ov.geometry()
     still = replace(g, velocity=np.where(np.isfinite(g.velocity), 0.0, np.nan))
     creeping = replace(g, velocity=still.velocity.copy())
@@ -335,7 +335,7 @@ def test_pool_interrupted_while_closing_still_gives_everything_back(tmp_path, mo
 
 
 PLAN_SCENE = """
-input = "duel.acmi"
+input = "game.acmi"
 
 [output]
 size = "180x320"
@@ -393,7 +393,7 @@ def _plan_scene(tmp_path):
     from flight_replay.scene.config import load_scene
     from tests.test_scene_config import write_acmi
 
-    write_acmi(tmp_path / "duel.acmi")
+    write_acmi(tmp_path / "game.acmi")
     (tmp_path / "s.toml").write_text(PLAN_SCENE)
     return load_scene(tmp_path / "s.toml")
 

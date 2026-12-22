@@ -10,7 +10,7 @@ from flight_replay.scene.layout import Layout
 from tests.test_scene_config import write_acmi
 
 SCENE = """
-input = "duel.acmi"
+input = "game.acmi"
 
 [output]
 size = "320x180"
@@ -29,7 +29,7 @@ aircraft = ["101", "102"]
 def _scene(tmp_path, extra: str, shots: str = ""):
     from flight_replay.scene.config import load_scene
 
-    write_acmi(tmp_path / "duel.acmi")
+    write_acmi(tmp_path / "game.acmi")
     (tmp_path / "s.toml").write_text(SCENE + shots + extra)
     return load_scene(tmp_path / "s.toml")
 
@@ -48,7 +48,7 @@ def test_a_layout_answers_per_time():
     side = Layout("split", 0)
     assert side.split and not side.any_cockpit and side.hidden(1.0) == ()
     assert side.picture_size((1920, 1080)) == (960, 1080)
-    assert not Layout("cockpit", None).any_cockpit  # no duel: the outside view
+    assert not Layout("cockpit", None).any_cockpit  # no game: the outside view
 
 
 def test_inset_options_that_cannot_go_together():
@@ -191,11 +191,11 @@ def test_split_draws_no_hud_where_the_cockpit_has_no_data(tmp_path):
 def test_a_lone_aircraft_cannot_have_the_cockpit_large(tmp_path):
     from flight_replay.scene.config import load_scene
 
-    write_acmi(tmp_path / "duel.acmi")
+    write_acmi(tmp_path / "game.acmi")
     lone = SCENE.replace('aircraft = ["101", "102"]', 'aircraft = ["101"]')
     lone += '\n[[aircraft]]\nobject = "102"\nshow = false\n' + SWAP.format(blend="")
     (tmp_path / "s.toml").write_text(lone + "\n[overlay.inset]\nshow = true\n")
-    with pytest.raises(ValueError, match="needs a duel"):
+    with pytest.raises(ValueError, match="needs a pursuit game"):
         load_scene(tmp_path / "s.toml").layout()
 
 

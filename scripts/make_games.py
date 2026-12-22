@@ -1,31 +1,31 @@
-"""Write synthetic duels of several kinds as ACMI files, with a scene file each:
-a corpus for judging camera direction on fights unlike each other.
+"""Write synthetic pursuit games of several kinds as ACMI files, with a scene file each:
+a corpus for judging camera direction on games unlike each other.
 
 Each aircraft is a point mass that flies where its behaviour points it:
 lift up to a load limit, banked towards the turn, rolling at a limited
-rate, with gravity, so level turns bank, a pull up becomes a loop and a
-pursuit cuts inside the target's turn. Made-up numbers only.
+rate, with gravity, so level turns bank, a pull up becomes a loop and an
+aircraft that follows another cuts inside its turn. Made-up numbers only.
 
 Kinds (``--kind``, default all):
 
   headon      pass nose to nose, then one chases the other round a turn
-  lag         start behind; the defender turns, the attacker follows in lag and closes
-  scissors    side by side, both reversing their turns every few seconds
+  follow      start behind; the aircraft ahead turns, the one behind follows and closes
+  weave       side by side, both reversing their turns every few seconds
   circle      after a head-on pass both turn: one-circle or two-circle (by seed)
-  vertical    the defender pulls into a loop, the attacker follows it round
+  vertical    the aircraft ahead pulls into a loop, the one behind follows it round
   separation  pass, both extend far apart, turn back and pass again
-  early_end   as headon, but the defender's data stops at 60 % of the fight
-  short       a 4 s lag chase
-  close_pass  a pass a few metres apart, then a quick reversal into a shot
+  early_end   as headon, but the data of the aircraft ahead stops at 60 % of the game
+  short       a 4 s chase from behind
+  close_pass  a pass a few metres apart, then a quick reversal to behind the other
   swap        roles swap quickly: whoever is behind changes every 1.5 to 2 s
 
-Variants of each (``--variants``): the same fight turned about the vertical,
+Variants of each (``--variants``): the same game turned about the vertical,
 mirrored east-west, written at 10, 20 or 30 Hz, with heading noise, uneven
 timestamps or missing samples, so that a director can be checked for
 depending on the compass direction or the data rate. Run from the
 repository root:
 
-    uv run python scripts/make_fights.py OUT_DIR [--kind headon,lag] [--seeds 3] [--variants]
+    uv run python scripts/make_games.py OUT_DIR [--kind headon,follow] [--seeds 3] [--variants]
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ G = 9.80665
 DT = 0.01  # integration step, seconds
 GRAVITY = np.array([0.0, 0.0, G])  # NED: down
 UPWARD = np.array([0.0, 0.0, -1.0])
-KINDS = ("headon", "lag", "scissors", "circle", "vertical", "separation", "early_end",
+KINDS = ("headon", "follow", "weave", "circle", "vertical", "separation", "early_end",
          "short", "close_pass", "swap")  # fmt: skip
 
 
@@ -136,9 +136,10 @@ def toward(c: Craft, other: Craft, rate_dps: float) -> np.ndarray:
     return turning(c, side * rate_dps)
 
 
-def aiming(c: Craft, other: Craft, lead_s: float) -> np.ndarray:
-    """Pure (0), lead (> 0) or lag (< 0) pursuit of ``other``."""
-    return _unit(other.pos + other.vel * lead_s - c.pos)
+def towards(c: Craft, other: Craft, ahead_s: float) -> np.ndarray:
+    """The direction from ``c`` to where ``other`` will be in ``ahead_s``
+    seconds (0: where it is now; below 0: where it was)."""
+    return _unit(other.pos + other.vel * ahead_s - c.pos)
 
 
 def keeping(c: Craft, other: Craft, range_m: float, base: float) -> float:
@@ -159,10 +160,10 @@ def away_from_ground(c: Craft, want: np.ndarray, floor: float = 50.0) -> np.ndar
 
 def simulate(kind: str, seed: int) -> tuple[np.ndarray, dict[str, np.ndarray], float | None]:
     """Times, rows (north, east, height, roll, pitch, heading) per aircraft and
-    the time the defender's data stops (or None)."""
+    the time the data of the aircraft ahead stops (or None)."""
     rng = np.random.default_rng(seed)
     alt = 120.0 + rng.uniform(-20, 20)
-    side = rng.choice([-1.0, 1.0])  # which way the defender turns
+    side = rng.choice([-1.0, 1.0])  # which way the aircraft ahead turns
     v = 20.0 + rng.uniform(-2, 2)
     seconds = {"short": 4.0, "circle": 20.0, "separation": 22.0, "vertical": 14.0}.get(kind, 16.0)
     seconds += rng.uniform(-1, 1) if kind != "short" else 0.0
@@ -175,15 +176,15 @@ def simulate(kind: str, seed: int) -> tuple[np.ndarray, dict[str, np.ndarray], f
     elif kind == "close_pass":
         a = Craft(np.array([-90.0, 0.0, -alt]), heading_dir(0), v + 2)
         b = Craft(np.array([90.0, rng.uniform(2, 4), -alt]), heading_dir(180), v)
-    elif kind == "scissors" or kind == "swap":
+    elif kind == "weave" or kind == "swap":
         a = Craft(np.array([0.0, -25.0, -alt]), heading_dir(20), v)
         b = Craft(np.array([5.0, 25.0, -alt]), heading_dir(-20), v)
-    else:  # lag, vertical, short
+    else:  # follow, vertical, short
         dist = rng.uniform(45, 70)
         a = Craft(np.array([-dist, rng.uniform(-10, 10), -alt]), heading_dir(0), v + 2)
         b = Craft(np.array([0.0, 0.0, -alt]), heading_dir(0), v)
     a.max_g, b.max_g = 4.5, 4.0
-    period = rng.uniform(2.0, 3.0) if kind == "scissors" else rng.uniform(1.5, 2.0)
+    period = rng.uniform(2.0, 3.0) if kind == "weave" else rng.uniform(1.5, 2.0)
     if kind == "early_end":
         stop = 0.6 * seconds
     back = 6.0 + rng.uniform(0, 2)  # separation: when they turn back
@@ -194,52 +195,52 @@ def simulate(kind: str, seed: int) -> tuple[np.ndarray, dict[str, np.ndarray], f
         ab = b.pos - a.pos
         if not passed and ab @ a.vel_dir < 0:
             passed = True
-        # the defender, B
+        # the aircraft ahead, B
         if kind in ("headon", "early_end", "close_pass"):
             wb = turning(b, side * 30.0) if passed or tk > 4.0 else heading_dir(180)
-        elif kind == "lag" or kind == "short":
+        elif kind == "follow" or kind == "short":
             wb = turning(b, side * (25.0 if tk > 1.0 else 0.0))
-        elif kind == "scissors" or kind == "swap":
+        elif kind == "weave" or kind == "swap":
             k = int(tk // period)
-            wb = (toward(b, a, 45.0) if kind == "scissors" else
+            wb = (toward(b, a, 45.0) if kind == "weave" else
                   turning(b, (-1 if k % 2 == 0 else 1) * 70.0))  # fmt: skip
             if kind == "swap" and k % 2 == 1:
-                wb = aiming(b, a, 0.3)
+                wb = towards(b, a, 0.3)
         elif kind == "circle":
             wb = turning(b, side * 32.0) if passed else heading_dir(180)
         elif kind == "vertical":
             wb = (_rotate(b.vel_dir, np.cross(b.vel_dir, b.lift_dir), math.radians(40))
                   if 1.5 < tk < 9.0 else turning(b, side * 20.0))  # fmt: skip
         else:  # separation
-            wb = heading_dir(180) if tk < back else (aiming(b, a, 0.0) if tk > back + 4 else
+            wb = heading_dir(180) if tk < back else (towards(b, a, 0.0) if tk > back + 4 else
                                                    turning(b, side * 45.0))  # fmt: skip
-        # the attacker, A
-        if kind in ("headon", "early_end", "lag", "short", "vertical"):
+        # the aircraft behind, A
+        if kind in ("headon", "early_end", "follow", "short", "vertical"):
             wa = (
-                aiming(a, b, 0.25)
-                if (passed or kind in ("lag", "short", "vertical"))
+                towards(a, b, 0.25)
+                if (passed or kind in ("follow", "short", "vertical"))
                 else heading_dir(0)
             )
             sa = keeping(a, b, 30.0, v + 2)
         elif kind == "close_pass":
-            wa = aiming(a, b, 0.2) if passed else heading_dir(0)
+            wa = towards(a, b, 0.2) if passed else heading_dir(0)
             a.max_g = 5.5
             sa = keeping(a, b, 28.0, v + 2)
-        elif kind == "scissors" or kind == "swap":
+        elif kind == "weave" or kind == "swap":
             k = int(tk // period)
-            wa = (toward(a, b, 45.0) if kind == "scissors" else
+            wa = (toward(a, b, 45.0) if kind == "weave" else
                   turning(a, (1 if k % 2 == 0 else -1) * 70.0))  # fmt: skip
             if kind == "swap" and k % 2 == 0:
-                wa = aiming(a, b, 0.3)
+                wa = towards(a, b, 0.3)
             sa = v
         elif kind == "circle":
             one = seed % 2 == 0  # one-circle: both turn the same way seen from each
             wa = turning(a, (side if one else -side) * 36.0) if passed else heading_dir(0)
             if passed and tk > seconds * 0.6:
-                wa = aiming(a, b, 0.3)
+                wa = towards(a, b, 0.3)
             sa = v + 2
         else:  # separation
-            wa = heading_dir(0) if tk < back + 0.5 else (aiming(a, b, 0.0) if tk > back + 4.5 else
+            wa = heading_dir(0) if tk < back + 0.5 else (towards(a, b, 0.0) if tk > back + 4.5 else
                                                         turning(a, -side * 45.0))  # fmt: skip
             sa = v + 2
         sb = v if kind not in ("separation",) else v + 1
@@ -403,7 +404,7 @@ def main() -> None:
             for var in variants:
                 write(args.out, kind, seed, var)
                 n += 1
-    print(f"wrote {n} fights to {args.out}")
+    print(f"wrote {n} games to {args.out}")
 
 
 if __name__ == "__main__":

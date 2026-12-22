@@ -136,12 +136,12 @@ def test_speed_composes():
 
 
 def test_cue_eases_in_and_out_and_names_the_range():
-    tm = TimeMap([Tempo(2.0, 3.0, 0.25, 0.5, "on target")], [Hold(4.0, 1.0, 0.0, caption="win")])
+    tm = TimeMap([Tempo(2.0, 3.0, 0.25, 0.5, "scoring")], [Hold(4.0, 1.0, 0.0, caption="win")])
     assert tm.cue(tm.pace(1.0)).strength == 0.0
     mid = tm.cue(tm.pace(1.75))
     assert 0.0 < mid.strength < 1.0 and mid.rate == 0.25
     inside = tm.cue(tm.pace(2.5))
-    assert inside.strength == 1.0 and inside.caption == "on target" and inside.caption_alpha == 1
+    assert inside.strength == 1.0 and inside.caption == "scoring" and inside.caption_alpha == 1
     h0, h1 = tm.hold_span(0)
     held = tm.cue(0.5 * (h0 + h1))
     assert held.rate == 0.0 and held.caption == "win" and held.caption_alpha == 1.0
@@ -187,7 +187,7 @@ def test_map_errors(tempos, holds, expected):
 # --- scene file -------------------------------------------------------------------------
 
 SCENE = """
-input = "duel.acmi"
+input = "game.acmi"
 
 [output]
 size = "320x180"
@@ -205,7 +205,7 @@ aircraft = ["101", "102"]
 def _scene(tmp_path, extra: str):
     from flight_replay.scene.config import load_scene
 
-    write_acmi(tmp_path / "duel.acmi")
+    write_acmi(tmp_path / "game.acmi")
     (tmp_path / "s.toml").write_text(SCENE + extra)
     return load_scene(tmp_path / "s.toml")
 
@@ -262,7 +262,7 @@ def test_scene_file_errors(tmp_path, extra, expected):
 
 
 def test_check_warns_of_a_blend_through_slow_motion(tmp_path):
-    write_acmi(tmp_path / "duel.acmi")
+    write_acmi(tmp_path / "game.acmi")
     (tmp_path / "s.toml").write_text(
         SCENE + "[[shot]]\nfrom = 3.5\ncamera = 'top'\nblend = 2\n" + TEMPO
     )
@@ -363,14 +363,14 @@ def test_blend_counted_in_video_seconds():
 
 
 def _overlay(tempo: TimeMap | None, config=None):
-    """The synthetic duel's overlay (``tests.test_overlay.duel_scene``), with
+    """The synthetic pursuit game's overlay (``tests.test_overlay.pursuit_scene``), with
     the camera and the overlay on ``tempo``."""
     from flight_replay.scene.camera import Director, Fit, Shot, Tracks
     from flight_replay.scene.overlay import Overlay
     from flight_replay.scene.screen import Projector
-    from tests.test_overlay import duel_scene
+    from tests.test_overlay import pursuit_scene
 
-    aircraft, ov = duel_scene(config)
+    aircraft, ov = pursuit_scene(config)
     if tempo is None:
         return ov
     tracks = Tracks([ac.subject((0.0, 0.0, 0.0), str(i)) for i, ac in enumerate(aircraft)],
@@ -575,7 +575,7 @@ def test_3d_frames_of_a_hold_inside_a_slowed_range(gpu, tmp_path):
 def test_check_counts_the_gap_between_win_and_cut_in_video_seconds(tmp_path):
     from flight_replay.scene.shotcheck import changes_in_scoring
 
-    ev = {"aircraft": [], "duel": {"scoring": [], "winner": {"t": 5.0, "aircraft": "101"}}}
+    ev = {"aircraft": [], "game": {"scoring": [], "winner": {"t": 5.0, "aircraft": "101"}}}
     cut = '[[shot]]\nfrom = 5.3\ncamera = "orbit"\n'
     plain = _scene(tmp_path, cut)
     assert any("at the win" in w for w in changes_in_scoring(plain.director(), ev))

@@ -1,4 +1,4 @@
-"""Measure how the duel overlay's data blocks move, frame by frame.
+"""Measure how the pursuit overlay's data blocks move, frame by frame.
 
 For a scene file (with an [overlay]) and a frame rate it places the blocks
 at every frame of the clip, as ``scene clip`` draws them, and reports per

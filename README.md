@@ -4,7 +4,7 @@ Turn flight data into video that reads at a glance.
 
 [繁體中文](https://github.com/rhyne1012/flight-replay/blob/main/README.zh-TW.md)
 
-![A directed cut of a simulated one-on-one: over the attacker's shoulder through its scoring at a quarter speed, the camera rising to the view from above and coming back down behind the attacker, and the win frozen while the camera turns and moves in](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-clear-directed.webp)
+![A directed cut of a simulated one-on-one: over the scoring aircraft's shoulder through its scoring at a quarter speed, the camera rising to the view from above and coming back down behind that aircraft, and the win frozen while the camera turns and moves in](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-clear-directed.webp)
 
 *A simulated one-on-one, directed from a short scene file: over A's
 shoulder through its scoring at a quarter speed (the rate on a cyan tab
@@ -12,12 +12,12 @@ by the clock), up to the view from above and back down in one camera move
 each, and the win held while the camera turns round it.*
 
 `flight-replay` draws instruments over onboard footage from a PX4 log,
-replays a one-on-one fight in 3D from an ACMI file, and shows hundreds of
+replays a one-on-one pursuit game in 3D from an ACMI file, and shows hundreds of
 simulated flights at once. It is a lightweight command-line tool that runs
 on Linux without a desktop. There is no interactive editor: a scene is a
 short text file, and an AI agent (or a person) writes it, checks it,
 previews it and renders it with a few commands. The look follows aviation
-displays, not games.
+displays, not video games.
 
 ## Three uses
 
@@ -56,38 +56,38 @@ uv run flight-replay hud frame tests/anchors/stab-30s/flight.ulg --at 12 -o hud.
 uv run flight-replay hud clip tests/anchors/stab-30s/flight.ulg --from 10 --to 15 -o hud.mp4
 ```
 
-### 2. A one-on-one fight in 3D
+### 2. A one-on-one pursuit game in 3D
 
 An ACMI file in, a directed clip out: shots from chosen cameras (side view,
-over the shoulder, from above), a tag per aircraft with its time on target,
+over the shoulder, from above), a tag per aircraft with its scoring time,
 a strip along the bottom comparing the two (speed, height, load factor,
-angle off, range and closure, in knots and feet with metric under), scoring
-cones that turn colour when the target is inside, and the
+nose-to-opponent angle, range and closing speed, in knots and feet with
+metric under), scoring cones that turn colour when the opponent is inside, and the
 winner when one aircraft has held the other long enough.
 
-![A simulated one-on-one in 3D: the attacker's scoring cone around the other aircraft, a tag with its time on target beside each aircraft, and the strip along the bottom comparing the two](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-clear.jpg)
+![A simulated one-on-one in 3D: the scoring aircraft's cone around the other aircraft, a tag with its scoring time beside each aircraft, and the strip along the bottom comparing the two](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-clear.jpg)
 
 *A simulated one-on-one at the moment A scores: A's cone (10° off the
-nose, 20 to 40 m) holds B, and A's tag counts its time on target in green.
+nose, 20 to 40 m) holds B, and A's tag counts its scoring time in green.
 The strip along the bottom compares the two aircraft, with range R and
-closure VC in the middle.*
+closing speed VC in the middle.*
 
-![Over the attacker's shoulder through its first pass, then the camera rising to the view from above](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-clear-scoring.webp)
+![Over the scoring aircraft's shoulder through its first pass, then the camera rising to the view from above](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-clear-scoring.webp)
 
 *5.5 s around A's scoring: over A's shoulder, then the camera rises to
 the view from above.*
 
-![The win: the cone round B with its rim, corner brackets round the aircraft being scored on, WIN in green in A's tag with its time 1.0 s, and the strip along the bottom](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-clear-win.jpg)
+![The win: the cone round B with its rim, corner brackets round the aircraft being scored on, WIN in green in A's tag with its time 1.0 s, and the strip along the bottom](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-clear-win.jpg)
 
 *The win: the cone and the corner brackets round the aircraft being scored
 on (they close in as the cone takes it), and A's tag saying WIN when its
-time on target reaches the winning time. The tags and the strip sit on
+scoring time reaches the winning time. The tags and the strip sit on
 frosted glass. Being
-scored on needs no second number: it is the other aircraft's AIM. Each
+scored on needs no second number: it is the other aircraft's SCORE. Each
 value in the strip is in knots and feet, with metres per second and metres
 small under it.*
 
-![The same moment with the cockpit pictures on: above each panel, the view from that aircraft's cockpit with its horizon, pitch bars, flight path marker and nose symbol, and its own scoring cone as a ring round the nose; B sits inside A's ring](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/duel-clear-inset.jpg)
+![The same moment with the cockpit pictures on: above each panel, the view from that aircraft's cockpit with its horizon, pitch bars, flight path marker and nose symbol, and its own scoring cone as a ring round the nose; B sits inside A's ring](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-clear-inset.jpg)
 
 *With `[overlay.inset] show = true`, each aircraft's cockpit view sits
 above its panel: the picture's centre is where the nose points, with a few
@@ -99,11 +99,11 @@ cameras keep the aircraft above the pictures (`camera = "above"`, or
 HUD and the outside view goes small; `split = true` shows the two half
 each; a shot may set its own `main` to swap them.*
 
-A scene file (`duel.toml`, next to the ACMI file; this one uses the made-up
-duel of [`scripts/make_duel_acmi.py`](https://github.com/rhyne1012/flight-replay/blob/main/scripts/make_duel_acmi.py)):
+A scene file (`game.toml`, next to the ACMI file; this one uses the made-up
+game of [`scripts/make_pursuit_acmi.py`](https://github.com/rhyne1012/flight-replay/blob/main/scripts/make_pursuit_acmi.py)):
 
 ```toml
-input = "duel.acmi"
+input = "game.acmi"
 
 [[aircraft]]
 object = "101"
@@ -131,14 +131,14 @@ elevation = 12
 blend = 4.6
 
 [overlay.title]
-text = "Synthetic duel"
+text = "Synthetic pursuit game"
 
 [cone]
 look = "rim"
 ```
 
 ```bash
-flight-replay scene clip --scene duel.toml -o duel.mp4
+flight-replay scene clip --scene game.toml -o game.mp4
 ```
 
 Slow motion and holds are a few lines more: this slows A's scoring to a
@@ -226,10 +226,10 @@ a clip, the cameras, and the warnings. The commands give an agent facts and
 pictures to judge, not taste:
 
 ```bash
-flight-replay scene events fight.acmi            # duration, scoring, winner, merges, who is behind whom
-flight-replay scene check duel.toml              # what will be rendered, with warnings; no GPU
-flight-replay scene direct duel.toml -o d.toml   # shots chosen by measurable rules, to start from
-flight-replay scene preview --scene duel.toml -o sheet.png --at 7.2,12.9   # a contact sheet to look at
+flight-replay scene events game.acmi            # duration, scoring, winner, close passes, who is behind whom
+flight-replay scene check game.toml              # what will be rendered, with warnings; no GPU
+flight-replay scene direct game.toml -o d.toml   # shots chosen by measurable rules, to start from
+flight-replay scene preview --scene game.toml -o sheet.png --at 7.2,12.9   # a contact sheet to look at
 flight-replay scene cameras                      # every camera and its options
 flight-replay scene overlay                      # every overlay table and option
 flight-replay scene fleet                        # every fleet table and option
@@ -244,7 +244,7 @@ average is near the number of CPUs this process may use (what `nproc`
 prints) or the GPU is busy. Both print the jobs, the usable CPUs and the
 load at their start.
 
-Speed: about real time on a desktop GPU. A 13 s 1080p fight clip takes
+Speed: about real time on a desktop GPU. A 13 s 1080p game clip takes
 roughly 10 to 20 s depending on what else the machine is doing; a preview
 sheet takes a few seconds. Picture quality comes first.
 
@@ -297,12 +297,13 @@ HUD commands are under `flight-replay hud` (`flight-replay hud frame`), and
 
 | Document | What is in it |
 |---|---|
-| [docs/DIRECTING.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/DIRECTING.md) | directing a fight clip: the loop, cameras, blends, warnings |
+| [docs/DIRECTING.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/DIRECTING.md) | directing a game clip: the loop, cameras, blends, warnings |
 | [docs/SCENE.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/SCENE.md) | the scene file: every table, the overlay, fleets, scoring |
 | [docs/ACMI.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/ACMI.md) | what is read from an ACMI file, and what to write |
 | [docs/TRACKS.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/TRACKS.md) | the track file for fleet scenes |
 | [docs/ARCHITECTURE.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/ARCHITECTURE.md) | how it is built; HUD elements, layouts, mapping profiles |
 | [docs/DESIGN.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/DESIGN.md), [docs/ROADMAP.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/ROADMAP.md) | design decisions and stages |
+| [docs/TERMINOLOGY.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/TERMINOLOGY.md) | the words used for the two-aircraft scene |
 | [docs/MAP_SOURCES.md](https://github.com/rhyne1012/flight-replay/blob/main/docs/MAP_SOURCES.md) | map tile sources for the HUD's corner map |
 
 ## Status

@@ -1,4 +1,4 @@
-"""`flight-replay scene events`: facts of a fight against hand-built tracks.
+"""`flight-replay scene events`: facts of a game against hand-built tracks.
 
 The tracks are written as ACMI text from local metres (on the scene's
 sphere, as simulators do), so every expected time and range is worked out
@@ -17,7 +17,7 @@ from typer.testing import CliRunner
 
 from flight_replay.cli import app
 from flight_replay.scene.config import Overrides, load_scene
-from flight_replay.scene.events import crossings, events_text, fight_events, from_scene, runs, turns
+from flight_replay.scene.events import crossings, events_text, from_scene, game_events, runs, turns
 from flight_replay.scene.frames import EARTH_RADIUS_M
 
 LAT0, LON0 = 10.0, 20.0
@@ -57,20 +57,20 @@ def head_on(t):
     return {"101": (-200 + 20 * t, 0.0, 100.0, 0.0), "102": (200 - 20 * t, 3.0, 100.0, 180.0)}
 
 
-def _fight(tmp_path, tracks, seconds, name="f.acmi"):
+def _game(tmp_path, tracks, seconds, name="f.acmi"):
     acmi = write_track_acmi(tmp_path / name, tracks, seconds)
-    return fight_events(from_scene(load_scene(None, Overrides(input=acmi)), clip=False))
+    return game_events(from_scene(load_scene(None, Overrides(input=acmi)), clip=False))
 
 
 @pytest.fixture
 def head_on_events(tmp_path):
     tracks = {k: (lambda t, k=k: head_on(t)[k]) for k in ("101", "102")}
-    return _fight(tmp_path, tracks, 20.0)
+    return _game(tmp_path, tracks, 20.0)
 
 
-def test_head_on_range_merge_and_zone_limits(head_on_events):
+def test_head_on_range_close_pass_and_zone_limits(head_on_events):
     ev = head_on_events
-    d = ev["duel"]
+    d = ev["game"]
     assert d["closest"]["t"] == pytest.approx(10.0, abs=0.05)
     assert d["closest"]["range_m"] == pytest.approx(3.0, abs=0.1)
     # range^2 = (400 - 40 t)^2 + 9 crosses 40 m and 20 m on each side of the pass
@@ -82,14 +82,14 @@ def test_head_on_range_merge_and_zone_limits(head_on_events):
     assert len(got) == 4
     for (t, level, way), (gt, gl, gw) in zip(sorted(expect), got, strict=True):
         assert gt == pytest.approx(t, abs=0.01) and gl == level and gw == way
-    (merge,) = d["merges"]
-    assert merge["t"] == pytest.approx(10.0, abs=0.05)
-    assert merge["closure_peak_ms"] == pytest.approx(40.0, abs=0.5)
+    (near,) = d["close_passes"]
+    assert near["t"] == pytest.approx(10.0, abs=0.05)
+    assert near["closing_peak_ms"] == pytest.approx(40.0, abs=0.5)
     assert d["behind"] == []
 
 
 def test_head_on_scoring_is_computed_from_the_rule(head_on_events):
-    d = head_on_events["duel"]
+    d = head_on_events["game"]
     assert d["score_source"] == "computed"
     # in the zone while range <= 40 (dn >= 39.89 m) and the 3 m offset is within
     # 10 deg (dn > 17.01 m) and range >= 20 (dn >= 19.77 m): 9.003 s to 9.506 s
@@ -98,7 +98,7 @@ def test_head_on_scoring_is_computed_from_the_rule(head_on_events):
     for s in starts.values():
         assert s["start"] == pytest.approx(9.003, abs=0.05)
         assert s["end"] == pytest.approx(9.506, abs=0.05)
-    for v in d["time_on_target_s"].values():
+    for v in d["scoring_time_s"].values():
         assert v == pytest.approx(0.5, abs=0.06)
     assert d["winner"] is None
 
@@ -119,7 +119,7 @@ def test_head_on_aircraft_and_extent(head_on_events):
     assert e["east"] == pytest.approx([0.0, 3.0], abs=0.01)
     assert e["height"] == pytest.approx([100.0, 100.0], abs=0.01)
     text = events_text(ev)
-    for part in ("closest 3.0 m at 10.00 s", "merge", "range falls below 40 m", "winner    none"):
+    for part in ("closest 3.0 m at 10.00 s", "pass", "range falls below 40 m", "winner    none"):
         assert part in text, part
     assert "sources   speed: ground speed from the velocity channels; height: computed" in text
 
@@ -130,17 +130,17 @@ def test_tail_chase_winner_and_behind(tmp_path):
         "101": lambda t: (20 * t, 0.0, 100.0, 0.0),
         "102": lambda t: (30 + 20 * t, 0.0, 100.0, 0.0),
     }
-    d = _fight(tmp_path, tracks, 5.0)["duel"]
+    d = _game(tmp_path, tracks, 5.0)["game"]
     assert d["scoring"] == [{"aircraft": "101", "start": 0.0, "end": 5.0, "seconds": 5.0}]
     assert d["winner"] == {"aircraft": "101", "t": pytest.approx(1.0, abs=0.06)}
     (b,) = d["behind"]
     assert (b["behind"], b["of"], b["start"], b["end"]) == ("101", "102", 0.0, 5.0)
-    assert d["merges"] == [] and d["zone_limits"] == []
+    assert d["close_passes"] == [] and d["zone_limits"] == []
 
 
 def test_turns_and_reversal_single_aircraft(tmp_path):
     """One aircraft: a right half circle, then a left half circle (an S):
-    turns right, then left from pi r / v seconds; no duel."""
+    turns right, then left from pi r / v seconds; no game."""
     r, v = 100.0, 20.0
     half = math.pi * r / v  # 15.7 s
     bank = math.degrees(math.atan(v * v / r / 9.80665))
@@ -152,8 +152,8 @@ def test_turns_and_reversal_single_aircraft(tmp_path):
         a = v * (t - half) / r  # counter-clockwise, centre 300 m east
         return (-r * math.sin(a), 3 * r - r * math.cos(a), 100.0, 180 - math.degrees(a), -bank)
 
-    ev = _fight(tmp_path, {"101": s_turn}, 2 * half)
-    assert ev["duel"] is None and "pairs" not in ev
+    ev = _game(tmp_path, {"101": s_turn}, 2 * half)
+    assert ev["game"] is None and "pairs" not in ev
     (a,) = ev["aircraft"]
     assert [s["turn"] for s in a["turns"]] == ["right", "left"]
     assert a["turns"][0]["mean_rate_deg_s"] == pytest.approx(math.degrees(v / r), abs=1.0)
@@ -162,7 +162,7 @@ def test_turns_and_reversal_single_aircraft(tmp_path):
     # a level turn at 20 m/s on 100 m: sqrt(1 + (v^2 / r g)^2) G
     g = math.hypot(1.0, v * v / r / 9.80665)
     assert a["load_factor_g"]["max"]["value"] == pytest.approx(g, abs=0.03)
-    assert "duel" not in events_text(ev)
+    assert "game" not in events_text(ev)
 
 
 def test_three_aircraft_pairs(tmp_path):
@@ -173,8 +173,8 @@ def test_three_aircraft_pairs(tmp_path):
     }
     acmi = write_track_acmi(tmp_path / "three.acmi", tracks, 10.0)
     scene = load_scene(None, Overrides(input=acmi))
-    ev = fight_events(from_scene(scene, ("101", "103"), clip=False))
-    assert ev["duel"]["aircraft"] == ["101", "103"]
+    ev = game_events(from_scene(scene, ("101", "103"), clip=False))
+    assert ev["game"]["aircraft"] == ["101", "103"]
     pairs = {tuple(p["aircraft"]): p for p in ev["pairs"]}
     assert set(pairs) == {("101", "102"), ("101", "103"), ("102", "103")}
     assert pairs[("101", "102")]["closest_range_m"] == pytest.approx(100.0, abs=0.1)
@@ -192,15 +192,15 @@ def test_helpers():
 
 def test_cli_scene_events(tmp_path):
     tracks = {k: (lambda t, k=k: head_on(t)[k]) for k in ("101", "102")}
-    acmi = write_track_acmi(tmp_path / "duel.acmi", tracks, 20.0)
+    acmi = write_track_acmi(tmp_path / "game.acmi", tracks, 20.0)
     r = runner.invoke(app, ["scene", "events", str(acmi)])
     assert r.exit_code == 0, r.output
     assert "closest 3.0 m at 10.00 s" in r.output
     r = runner.invoke(app, ["scene", "events", str(acmi), "--json"])
     assert r.exit_code == 0
-    assert json.loads(r.output)["duel"]["closest"]["t"] == pytest.approx(10.0, abs=0.05)
+    assert json.loads(r.output)["game"]["closest"]["t"] == pytest.approx(10.0, abs=0.05)
     scene = tmp_path / "s.toml"
-    scene.write_text('input = "duel.acmi"\n[output]\nfrom = 5\nto = 15\n[overlay.scoring]\n'
+    scene.write_text('input = "game.acmi"\n[output]\nfrom = 5\nto = 15\n[overlay.scoring]\n'
                      "max_range = 30\n")  # fmt: skip
     r = runner.invoke(app, ["scene", "events", str(scene)])
     assert r.exit_code == 0, r.output
@@ -216,18 +216,18 @@ def test_cli_scene_events(tmp_path):
 
 
 def test_worked_example_of_directing(tmp_path):
-    """The synthetic duel of docs/DIRECTING.md has the facts the guide quotes,
+    """The synthetic pursuit game of docs/DIRECTING.md has the facts the guide quotes,
     and its scene files parse."""
     import runpy
     import tomllib
 
     from flight_replay.scene.config import parse_scene
 
-    script = runpy.run_path(str(Path(__file__).parents[1] / "scripts" / "make_duel_acmi.py"))
-    acmi = script["write"](tmp_path / "duel.acmi")
-    d = fight_events(from_scene(load_scene(None, Overrides(input=acmi)), clip=False))["duel"]
+    script = runpy.run_path(str(Path(__file__).parents[1] / "scripts" / "make_pursuit_acmi.py"))
+    acmi = script["write"](tmp_path / "game.acmi")
+    d = game_events(from_scene(load_scene(None, Overrides(input=acmi)), clip=False))["game"]
     assert d["winner"] == {"aircraft": "101", "t": pytest.approx(18.85, abs=0.06)}
-    assert [m["t"] for m in d["merges"]] == pytest.approx([5.2, 11.3], abs=0.06)
+    assert [m["t"] for m in d["close_passes"]] == pytest.approx([5.2, 11.3], abs=0.06)
     doc = (Path(__file__).parents[1] / "docs" / "DIRECTING.md").read_text()
     blocks = [b.split("```", 1)[0] for b in doc.split("```toml")[1:]]
     assert len(blocks) == 3
@@ -247,10 +247,10 @@ def test_a_short_recording(tmp_path):
     """0.2 s: fewer samples than the turn smoothing window."""
     tracks = {"101": lambda t: (20 * t, 0.0, 100.0, 0.0),
               "102": lambda t: (30 + 20 * t, 0.0, 100.0, 0.0)}  # fmt: skip
-    ev = _fight(tmp_path, tracks, 0.2)
+    ev = _game(tmp_path, tracks, 0.2)
     assert ev["duration_s"] == 0.2
     assert [s["turn"] for s in ev["aircraft"][0]["turns"]] == ["straight"]
-    assert ev["duel"]["time_on_target_s"]["101"] == pytest.approx(0.2, abs=1e-6)
+    assert ev["game"]["scoring_time_s"]["101"] == pytest.approx(0.2, abs=1e-6)
     assert "winner    none" in events_text(ev)
 
 
@@ -273,10 +273,10 @@ def _write_disjoint(path: Path) -> Path:
 
 def test_a_pair_never_in_the_air_together(tmp_path):
     acmi = _write_disjoint(tmp_path / "d.acmi")
-    ev = fight_events(from_scene(load_scene(None, Overrides(input=acmi)), clip=False))
-    d = ev["duel"]
+    ev = game_events(from_scene(load_scene(None, Overrides(input=acmi)), clip=False))
+    d = ev["game"]
     assert d["together"] is False
-    assert d["closest"] is None and d["merges"] == [] and d["scoring"] == []
+    assert d["closest"] is None and d["close_passes"] == [] and d["scoring"] == []
     assert d["winner"] is None
     assert "never in the air at the same time" in events_text(ev)
     r = runner.invoke(app, ["scene", "events", str(acmi), "--json"])
@@ -306,7 +306,7 @@ def _two_turns(t):
 
 @pytest.mark.parametrize("at", [0.001, 7.0123, 19.999])
 def test_turns_on_a_grid_with_an_aircraft_appearing(at):
-    """The fight's grid holds the times aircraft appear and are removed
+    """The game's grid holds the times aircraft appear and are removed
     (``scoring.with_boundaries``), so its steps are uneven: such a time just
     after the start (a first step of 1 ms), in a turn or just before the end
     leaves the smoothing as it is, and the turns are those of the even grid."""
@@ -347,25 +347,25 @@ def test_a_stretch_of_exactly_the_least_length_is_kept():
 # --- what the overlay shows does not change the facts --------------------------------
 
 
-def test_merges_do_not_depend_on_the_shown_speed(tmp_path):
+def test_close_passes_do_not_depend_on_the_shown_speed(tmp_path):
     """The head-on pass with a file airspeed far above the track speed: the
-    shown speed may be air or ground, the merge is the same."""
+    shown speed may be air or ground, the close pass is the same."""
     acmi = write_track_acmi(
         tmp_path / "h.acmi", {k: (lambda t, k=k: head_on(t)[k]) for k in ("101", "102")}, 20.0
     )
     lines = acmi.read_text().splitlines()
     acmi.write_text("\n".join(x + ",IAS=120" if x[:4] in ("101,", "102,") else x
                               for x in lines) + "\n")  # fmt: skip
-    merges = {}
+    passes = {}
     for speed in ("air", "ground"):
         scene = tmp_path / f"{speed}.toml"
         scene.write_text(f'input = "h.acmi"\n[overlay.label]\nspeed = "{speed}"\n')
-        ev = fight_events(from_scene(load_scene(scene), clip=False))
+        ev = game_events(from_scene(load_scene(scene), clip=False))
         assert ev["aircraft"][0]["speed_ms"]["max"]["value"] == pytest.approx(
             120.0 if speed == "air" else 20.0, rel=0.01
         )
-        merges[speed] = ev["duel"]["merges"]
-    assert merges["air"] == merges["ground"] and len(merges["air"]) == 1
+        passes[speed] = ev["game"]["close_passes"]
+    assert passes["air"] == passes["ground"] and len(passes["air"]) == 1
 
 
 def test_overlay_cones_and_events_share_one_timeline(tmp_path):

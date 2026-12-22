@@ -14,7 +14,7 @@ def test_a_video_blend_longer_than_its_shot_is_refused(tmp_path):
     from flight_replay.scene.config import SceneError, load_scene
     from tests.test_scene_config import write_acmi
 
-    write_acmi(tmp_path / "duel.acmi")
+    write_acmi(tmp_path / "game.acmi")
     shots = """
 [[shot]]
 camera = "orbit"
@@ -31,7 +31,7 @@ camera = "orbit"
 bearing = 130
 blend = 1
 """
-    head = 'input = "duel.acmi"\n[output]\nsize = "320x180"\n'
+    head = 'input = "game.acmi"\n[output]\nsize = "320x180"\n'
     (tmp_path / "s.toml").write_text(head + shots.format(blend=2))
     with pytest.raises(SceneError, match=r"shot\[1\]\.blend.*of video is longer than the shot"):
         load_scene(tmp_path / "s.toml")

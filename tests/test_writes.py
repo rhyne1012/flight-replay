@@ -137,9 +137,9 @@ def cache(tmp_path, monkeypatch) -> Path:
 
 
 def test_placement_cache_interrupted_leaves_nothing(cache, no_moves):
-    from tests.test_overlay import duel_scene
+    from tests.test_overlay import pursuit_scene
 
-    _, ov = duel_scene()
+    _, ov = pursuit_scene()
     ov.config.placement.cache = True
     with pytest.raises(Interrupted):
         ov.plan()

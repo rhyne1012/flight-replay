@@ -32,7 +32,7 @@ app = typer.Typer(
     no_args_is_help=True,
     rich_markup_mode=MARKUP,
     help="Flight replays. `hud`: instruments drawn over onboard footage from a PX4 log. "
-    "`scene`: a 3D replay of a fight from an ACMI file, or of many simulated flights from "
+    "`scene`: a 3D replay of two aircraft from an ACMI file, or of many simulated flights from "
     "tracks. `inspect`, `export` and `channels` read a PX4 log; `model` makes an aircraft "
     "mesh from CAD.",
 )
@@ -816,7 +816,7 @@ app.add_typer(scene_app, name="scene")
 AcmiArg = Annotated[
     Path | None,
     typer.Argument(
-        help="Tacview ACMI 2.2 text file (.acmi). Overrides the scene file's input; "
+        help="ACMI 2.2 text file (.acmi). Overrides the scene file's input; "
         "optional when the scene file names one."
     ),
 ]
@@ -938,7 +938,7 @@ def _scene_extra():
 
 
 def _load_scene(scene: Path | None, overrides):
-    """A duel scene, or a fleet scene when the scene file has [tracks]."""
+    """A pursuit scene, or a fleet scene when the scene file has [tracks]."""
     from flight_replay.scene.config import load_scene
 
     if overrides.palette is not None and overrides.palette not in PALETTES:
@@ -958,11 +958,11 @@ def _load_fleet(scene: Path, o):
     from flight_replay.scene.config import Overrides, SceneError, apply_overrides, name_flags
     from flight_replay.scene.fleet.config import load_fleet_scene, read_fleet_data
 
-    duel_only = {
+    pursuit_only = {
         "the ACMI argument": o.input, "--model": o.model, "--nose": o.nose, "--up": o.up,
         "--scale": o.scale, "--span": o.span, "--trail": o.trail, "--ground": o.ground,
     }  # fmt: skip
-    given = [k for k, v in duel_only.items() if v is not None]
+    given = [k for k, v in pursuit_only.items() if v is not None]
     if given:
         raise ValueError(
             f"{', '.join(given)}: not for a fleet scene (the scene file has [tracks]); set the "
@@ -1261,7 +1261,7 @@ def scene_preview(
         bool,
         typer.Option(
             "--events/--no-events",
-            help="Mark the fight's scoring intervals, merges and win under the timeline.",
+            help="Mark the game's scoring intervals, close passes and win under the timeline.",
         ),
     ] = True,
     video: Annotated[
@@ -1460,13 +1460,13 @@ def scene_check(
                 f"blend     into shot {r.shot + 1}: {r.length:g} s, eye up to {r.eye:.1f} "
                 f"view distances/s, turn up to {r.turn:.0f} deg/s"
             )
-        from flight_replay.scene.events import fight_events, from_scene
+        from flight_replay.scene.events import from_scene, game_events
 
         warnings = shotcheck.describe(
             director, rates, lost, {a.key: a.name for a in s.aircraft}, s.shot_end,
             max_eye_rate, max_turn_rate,
         )  # fmt: skip
-        warnings += shotcheck.changes_in_scoring(director, fight_events(from_scene(s)))
+        warnings += shotcheck.changes_in_scoring(director, game_events(from_scene(s)))
         warnings += shotcheck.tempo_in_blends(director)
         for w in warnings:
             typer.echo(f"warning   {w}")
@@ -1523,31 +1523,31 @@ def scene_events(
     pair: Annotated[
         str | None,
         typer.Option(
-            help="The duel's two aircraft, ACMI ids separated by a comma (default: the scene "
+            help="The game's two aircraft, ACMI ids separated by a comma (default: the scene "
             "file's [scoring] pair, else the first two shown)."
         ),
     ] = None,
 ) -> None:
-    """Print the facts of a fight, for planning its shots. Needs no GPU.
+    """Print the facts of a game, for planning its shots. Needs no GPU.
 
     Per aircraft: data span, height above ground and altitude, speed, peak
-    load factor, turns and reversals. For the duel: closest approach, when
+    load factor, turns and reversals. For the game: closest approach, when
     the range crosses the zone's limits, scoring intervals and who scores,
-    time on target, the winner and when, merges, who is behind whom. And
-    the extent of the fight in metres. Facts only: no shot is suggested.
+    scoring time, the winner and when, close passes, who is behind whom. And
+    the extent of the game in metres. Facts only: no shot is suggested.
     With an ACMI file alone, every object with a position is an aircraft,
     the ground is the file's reference and the scoring rule is the default
     (or the file's own scoring channels).
     """
     from flight_replay.scene.config import Overrides, load_scene
-    from flight_replay.scene.events import events_text, fight_events, from_scene
+    from flight_replay.scene.events import events_text, from_scene, game_events
     from flight_replay.scene.fleet.config import peek
 
     with _errors():
         if source.suffix.lower() == ".toml" and peek(source) is not None:
             raise ValueError(
-                f"{source} is a fleet scene (it has [tracks]): `scene events` reads the fight "
-                "of a duel scene or an ACMI file, so it does not apply here"
+                f"{source} is a fleet scene (it has [tracks]): `scene events` reads the game "
+                "of a pursuit scene or an ACMI file, so it does not apply here"
             )
         if source.suffix.lower() == ".toml":
             s = load_scene(source)
@@ -1558,7 +1558,7 @@ def scene_events(
             keys = tuple(k.strip() for k in pair.split(","))
             if len(keys) != 2 or not all(keys):
                 raise ValueError(f"--pair needs two ACMI ids separated by a comma, got {pair!r}")
-        ev = fight_events(from_scene(s, keys, clip=source.suffix.lower() == ".toml"))
+        ev = game_events(from_scene(s, keys, clip=source.suffix.lower() == ".toml"))
     if as_json:
         typer.echo(json.dumps(ev, indent=2, ensure_ascii=False))
     else:
@@ -1567,7 +1567,7 @@ def scene_events(
 
 @scene_app.command(name="direct")
 def scene_direct(
-    scene: Annotated[Path, typer.Argument(help="Scene file (TOML) of a duel.")],
+    scene: Annotated[Path, typer.Argument(help="Scene file (TOML) of a pursuit game.")],
     output: Annotated[
         Path | None,
         typer.Option("--output", "-o", help="Scene file to write (default: print the shots)."),
@@ -1575,8 +1575,8 @@ def scene_direct(
     pace: Annotated[
         str,
         typer.Option(
-            help="calm (few changes, never for the attacker's view alone), normal, or lively "
-            "(shorter shots, the attacker's view weighed most)."
+            help="calm (few changes, never for the view from behind alone), normal, or lively "
+            "(shorter shots, the view from behind weighed most)."
         ),
     ] = "normal",
     closeness: Annotated[
@@ -1586,7 +1586,7 @@ def scene_direct(
         str,
         typer.Option(
             help="auto (the cheapest series of shots), fit (the best single fit) or greedy "
-            "(fixed rules: a fit, the attacker's chase while it is behind or scores)."
+            "(fixed rules: a fit, the chase of the aircraft that is behind or scores)."
         ),
     ] = "auto",
     blend: Annotated[
@@ -1609,7 +1609,7 @@ def scene_direct(
         typer.Option(help="Video seconds the win is held still ([[hold]]); 0: no hold."),
     ] = 0.0,
 ) -> None:
-    """Choose the shots of a duel clip from the fight. Needs no GPU.
+    """Choose the shots of a pursuit clip from the game. Needs no GPU.
 
     Every candidate camera (fits from eight sides at two heights, two tops,
     chases of either aircraft) is judged at every tenth of a second by the
@@ -1657,13 +1657,15 @@ def scene_direct(
         if peek(scene) is not None:
             raise ValueError(
                 f"{scene} is a fleet scene (it has [tracks]): `scene direct` plans the shots "
-                "of a duel, so it does not apply here"
+                "of a pursuit game, so it does not apply here"
             )
         s = load_scene(scene)
         if output is not None:
             check_shot_form(scene.read_text())
         if len(s.aircraft) < 2:
-            raise ValueError("scene direct plans a duel: the scene must show two aircraft or more")
+            raise ValueError(
+                "scene direct plans a pursuit game: the scene must show two aircraft or more"
+            )
         if s.layout().main != "scene" or any(sh.main for sh in s.config.shot):
             raise ValueError(
                 'scene direct frames the outside view: set [overlay.inset] main = "scene" '
@@ -1676,7 +1678,7 @@ def scene_direct(
                     "the scene already has [[tempo]] or [[hold]] tables: --slow and --hold add "
                     "their own, so leave them out or remove the scene's"
                 )
-            tempos, holds = moments(planner.fight_of(s), slow, hold)
+            tempos, holds = moments(planner.game_of(s), slow, hold)
             if tempos or holds:  # plan with the slow motion in place
                 data = read_scene_data(scene)
                 data["tempo"], data["hold"] = tempos, holds
@@ -1684,19 +1686,19 @@ def scene_direct(
                 s = resolve(parse_scene(data, str(scene)))
                 s.path = path
         tracks = s.tracks()
-        fight = planner.fight_of(s, tracks)
-        cams = planner.candidates(fight, closeness)
-        looked = planner.look(fight, cams, closeness)
+        game = planner.game_of(s, tracks)
+        cams = planner.candidates(game, closeness)
+        looked = planner.look(game, cams, closeness)
         if plan == "auto":
-            p = planner.auto(fight, cams, looked, pace)
+            p = planner.auto(game, cams, looked, pace)
         elif plan == "fit":
-            p = planner.single_fit(fight, cams, looked)
+            p = planner.single_fit(game, cams, looked)
         else:
-            p = planner.greedy(fight, cams, looked, pace)
+            p = planner.greedy(game, cams, looked, pace)
         if blend > 0:
-            p = planner.Plan(add_blends(p.shots, fight, tracks, blend), p.cost, p.names)
+            p = planner.Plan(add_blends(p.shots, game, tracks, blend), p.cost, p.names)
         r = measure(planner.director_of(p, s.tempo), tracks, s.size, s.frame_times(), s.fps,
-                    [(a, b) for _, a, b in fight.scoring], zones=fight.zones)  # fmt: skip
+                    [(a, b) for _, a, b in game.scoring], zones=game.zones)  # fmt: skip
         notes = [f"{sh.start:.1f} s: {n}" + (f" (blend {sh.blend:g} s)" if sh.blend > 0 else "")
                  for sh, n in zip(p.shots, p.names, strict=True)]  # fmt: skip
         tables = shot_tables(p.shots, notes) + moment_tables(tempos, holds)
@@ -1750,7 +1752,7 @@ def scene_fleet(
 
     A scene file with a [tracks] table shows many flights from a track file
     in local metres (docs/TRACKS.md) instead of an ACMI file; scene frame,
-    clip, preview and check take it as they take a duel scene.
+    clip, preview and check take it as they take a pursuit scene.
     """
     from flight_replay.scene.fleet.config import describe_fleet
 

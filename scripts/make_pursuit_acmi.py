@@ -1,4 +1,4 @@
-"""Write a synthetic duel as an ACMI file: the worked example of docs/DIRECTING.md.
+"""Write a synthetic pursuit game as an ACMI file: the worked example of docs/DIRECTING.md.
 
 Two aircraft start 240 m apart nose to nose and pass each other; B then
 turns left while A turns hard after it and chases it with pure pursuit,
@@ -7,7 +7,7 @@ holds B in its zone long enough to win. Simple kinematics (level turns, the
 bank a level turn needs), so the file contains nothing but made-up numbers.
 Run from the repository root:
 
-    uv run python scripts/make_duel_acmi.py OUT.acmi
+    uv run python scripts/make_pursuit_acmi.py OUT.acmi
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ def write(path: Path) -> Path:
         "0,ReferenceTime=2026-01-01T00:00:00Z",
         f"0,ReferenceLongitude={LON0}",
         f"0,ReferenceLatitude={LAT0}",
-        "0,Title=Synthetic duel (flight-replay example)",
+        "0,Title=Synthetic pursuit game (flight-replay example)",
     ]
     static = {"101": ",Name=Glider,CallSign=A,Color=Blue,Pilot=Pursuit",
               "102": ",Name=Glider,CallSign=B,Color=Red,Pilot=Evader"}  # fmt: skip

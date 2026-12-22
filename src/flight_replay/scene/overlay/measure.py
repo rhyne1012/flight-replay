@@ -19,14 +19,14 @@ File channels come first, computed values second: ``FILE_CHANNELS`` lists,
 per quantity, the channels taken in this order (standard ACMI properties,
 then custom ones; docs/ACMI.md), and ``sources`` says what each aircraft's
 quantities come from.
-- for the two aircraft of the duel: range, closure rate (positive while the
+- for the two aircraft of the game: range, closing speed (positive while the
   range shrinks), each one's off-nose angle to the other and whether the
-  other is in its zone, whether it scores and its summed time on target:
+  other is in its zone, whether it scores and its summed scoring time:
   all read from the scene's one ``ScoringTimeline`` (``scene/scoring.py``),
   which the cones and `scene events` read too; its grid is this grid.
 
 Ground speed is the horizontal speed (north and east); ``space_speed`` is
-the length of the whole velocity, which the events use for merges whatever
+the length of the whole velocity, which the events use for close passes whatever
 the shown speed is.
 """
 
@@ -162,7 +162,7 @@ class Measures:
 
     ``scoring`` is the scene's resolved scoring timeline; without one, one
     is made here from ``pair`` (the two aircraft by their place in
-    ``crafts``; None: no duel quantities), ``rule`` and ``source``.
+    ``crafts``; None: no game quantities), ``rule`` and ``source``.
     """
 
     def __init__(
@@ -217,12 +217,12 @@ class Measures:
         self.score = scoring.score
         self.score_source = scoring.source
         self._starts: dict[int, np.ndarray] = {}  # since(): where each run of scoring began
-        self.closure = np.full(n, np.nan)
+        self.closing = np.full(n, np.nan)
         if self.pair is not None:
             a, b = self.pair
             line = self.ned[b] - self.ned[a]
             with np.errstate(invalid="ignore", divide="ignore"):
-                self.closure = -np.sum(line * (self.vel[b] - self.vel[a]), axis=-1) / self.range
+                self.closing = -np.sum(line * (self.vel[b] - self.vel[a]), axis=-1) / self.range
 
     # --- per aircraft --------------------------------------------------------
 

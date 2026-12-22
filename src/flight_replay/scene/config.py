@@ -39,7 +39,7 @@ from pydantic import (
 
 from flight_replay.hud.background import PALETTES, Palette
 from flight_replay.scene.camera import CAMERAS, CameraMode, Director, Orbit, Shot
-from flight_replay.scene.overlay.config import OverlayConfig
+from flight_replay.scene.overlay.config import OverlayConfig, old_names
 
 if typing.TYPE_CHECKING:
     from flight_replay.scene.camera import Tracks
@@ -267,15 +267,15 @@ class EnvironmentConfig(_Table):
 
 
 class ScoringConfig(_Table):
-    """[scoring]: the duel's scoring, the one setting the overlay, the cones and
+    """[scoring]: the game's scoring, the one setting the overlay, the cones and
     `scene events` all use: the rule (an aircraft scores while the other is
     within half_angle of its nose and between min_range and max_range; the
-    summed time that wins), where scoring comes from and which pair duels."""
+    summed time that wins), where scoring comes from and which pair pursuit games."""
 
     half_angle: float = Field(10.0, gt=0, lt=90)  # half angle of the zone, degrees off the nose
     min_range: float = Field(20.0, ge=0)  # nearest range that scores, m
     max_range: float = Field(40.0, gt=0)  # farthest range that scores, m
-    win_time: float = Field(1.0, gt=0)  # summed time on target that wins, s
+    win_time: float = Field(1.0, gt=0)  # summed scoring time that wins, s
     caps: Literal["sphere", "flat"] = Field(
         "sphere",
         description=(
@@ -292,7 +292,7 @@ class ScoringConfig(_Table):
     )
     pair: list[str] | None = Field(
         None,
-        description="ACMI ids of the two aircraft of the duel (default: the first two shown)",
+        description="ACMI ids of the two aircraft of the game (default: the first two shown)",
     )
 
     @field_validator("pair", mode="before")
@@ -327,13 +327,26 @@ SCORING_ALIASES: dict[str, tuple[tuple[str, str], ...]] = {
 
 class ConeConfig(_Table):
     """[cone]: the scoring zone of each aircraft, drawn in 3D as a translucent
-    volume in front of its nose (the duel rule: the opponent scores against
+    volume in front of its nose (the game rule: the opponent scores against
     whoever is inside). The zone and the state are [scoring]'s; the rule's
     keys here are deprecated aliases of [scoring]'s."""
 
     show: bool = True  # draw the cones
     look: str = "rim"  # how it is drawn; the names are those of scene.cone.LOOKS
-    state: str = "deepen"  # how scoring shows; green, deepen, fill, lock (scene.cone.STATES)
+    state: str = "deepen"  # how scoring shows; green, deepen, fill, ring (scene.cone.STATES)
+    _old_state: bool = PrivateAttr(default=False)
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _renamed(cls, data, handler):
+        """``state = "lock"`` is the old name of ``"ring"`` and still reads."""
+        old = isinstance(data, dict) and data.get("state") == "lock"
+        if old:
+            data = {**data, "state": "ring"}
+        self = handler(data)
+        self._old_state = bool(old)
+        return self
+
     win_time: float = Field(1.0, gt=0)  # deprecated: [scoring] win_time
     half_angle: float = Field(10.0, gt=0, lt=60)  # deprecated: [scoring] half_angle
     min_range: float = Field(20.0, gt=0)  # deprecated: [scoring] min_range
@@ -636,7 +649,7 @@ class SceneConfig(_Table):
     cone: ConeConfig | None = None  # [cone]: the scoring zones in 3D (none: no cones)
     tempo: list[TempoConfig] = Field(default_factory=list)  # [[tempo]]: slow motion (none: off)
     hold: list[HoldConfig] = Field(default_factory=list)  # [[hold]]: freezes (none: no freeze)
-    scoring: ScoringConfig = Field(default_factory=ScoringConfig)  # [scoring]: the duel's rule
+    scoring: ScoringConfig = Field(default_factory=ScoringConfig)  # [scoring]: the game's rule
     _scoring_aliases: list[str] = PrivateAttr(default_factory=list)
 
     @model_validator(mode="after")
@@ -690,6 +703,14 @@ class SceneConfig(_Table):
             for w in [f"{table}.{name}"]
         ]  # fmt: skip
         return self
+
+    @property
+    def old_names(self) -> list[str]:
+        """The old names this file uses, each with its name now; they still read."""
+        out = old_names(self.overlay)
+        if self.cone is not None and self.cone._old_state:
+            out.append('cone.state = "lock" (now "ring")')
+        return out
 
     @property
     def scoring_aliases(self) -> list[str]:
@@ -796,7 +817,7 @@ def _numbered(path: str) -> str:
 
 def _model_at(loc, root: type[BaseModel] | None = None) -> type[BaseModel] | None:
     """The model class whose keys are allowed at ``loc`` in a scene file
-    (``root``: the whole file's model, default a duel scene's)."""
+    (``root``: the whole file's model, default a pursuit scene's)."""
     cls: Any = root or SceneConfig
     for part in loc:
         if isinstance(part, int):
@@ -1160,7 +1181,7 @@ class Scene:
 
     def layout(self):
         """Which picture is the main one (``scene/layout.py``), from
-        ``[overlay.inset]`` and the duel's pair."""
+        ``[overlay.inset]`` and the game's pair."""
         from flight_replay.scene.layout import Layout, layout_of
 
         ov = self.overlay_config
@@ -1174,7 +1195,7 @@ class Scene:
         if pair is None:
             raise ValueError(
                 "the cockpit as the large picture or split ([overlay.inset] main, split or a "
-                "shot's main) needs a duel: two aircraft scored as a pair"
+                "shot's main) needs a pursuit game: two aircraft scored as a pair"
             )
         layout = layout_of(ov.inset, pair, starts, mains, self.tempo)
         name = self.aircraft[layout.whose].model
@@ -1347,17 +1368,19 @@ class Scene:
                 lines.append(f"  {a.key:<6} {text}")
         sc = self.scoring()
         r = sc.rule
-        duel = (f"{self.aircraft[sc.pair[0]].key} vs {self.aircraft[sc.pair[1]].key}, scoring "
+        game = (f"{self.aircraft[sc.pair[0]].key} vs {self.aircraft[sc.pair[1]].key}, scoring "
                 f"from {sc.source}" if sc.pair else "no pair")  # fmt: skip
         lines.append(
             f"scoring   zone {r.half_angle_deg:g} deg off the nose, {r.min_range_m:g} to "
-            f"{r.max_range_m:g} m ({r.caps} caps), win at {r.win_s:g} s on target; {duel}"
+            f"{r.max_range_m:g} m ({r.caps} caps), win at {r.win_s:g} s of scoring; {game}"
         )
         if self.config.scoring_aliases:
             lines.append(
                 "  deprecated keys: " + ", ".join(self.config.scoring_aliases)
                 + "; set them in [scoring]"
             )  # fmt: skip
+        if self.config.old_names:
+            lines.append("  old names: " + ", ".join(self.config.old_names) + "; they still read")
         lines += self.tempo.describe(self.start, self.end)
         lines.append("shots     (number, from - to, camera, options set in the file)")
         lines += [f"  {self.describe_shot(i)}" for i in range(len(self.shots))]

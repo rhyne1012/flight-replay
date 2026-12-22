@@ -290,9 +290,9 @@ def test_the_overlay_gives_its_pictures_to_the_cameras():
     """``Overlay.camera_keepout``: the pictures with their gap, in device
     units, in the mode the scene file asks for; None without pictures."""
     from flight_replay.scene.overlay.config import OverlayConfig
-    from tests.test_overlay import duel_scene
+    from tests.test_overlay import pursuit_scene
 
-    ov = duel_scene(OverlayConfig.model_validate({"inset": {"show": True}}))[1]
+    ov = pursuit_scene(OverlayConfig.model_validate({"inset": {"show": True}}))[1]
     k = ov.camera_keepout()
     assert k.mode == "above" and len(k.boxes) == 2
     w, h = ov.size[0] / ov.u, ov.size[1] / ov.u
@@ -301,9 +301,9 @@ def test_the_overlay_gives_its_pictures_to_the_cameras():
         assert d[1] < 1 - 2 * b[3] / h < 1 - 2 * b[1] / h < d[3]
     assert k.boxes[0][2] < 0 < k.boxes[1][0] and k.floor < 0
     asked = OverlayConfig.model_validate({"inset": {"show": True, "camera": "corners"}})
-    corners = duel_scene(asked)[1]
+    corners = pursuit_scene(asked)[1]
     assert corners.camera_keepout().mode == "corners"
-    assert duel_scene()[1].camera_keepout() is None
+    assert pursuit_scene()[1].camera_keepout() is None
 
 
 def test_a_scene_with_pictures_keeps_its_cameras_off_them(tmp_path: Path):
@@ -311,8 +311,8 @@ def test_a_scene_with_pictures_keeps_its_cameras_off_them(tmp_path: Path):
     from flight_replay.scene.config import load_scene
     from tests.test_scene_config import write_acmi
 
-    write_acmi(tmp_path / "duel.acmi")
-    base = 'input = "duel.acmi"\n[[aircraft]]\nobject = "103"\nshow = false\n[overlay]\n'
+    write_acmi(tmp_path / "game.acmi")
+    base = 'input = "game.acmi"\n[[aircraft]]\nobject = "103"\nshow = false\n[overlay]\n'
     (tmp_path / "s.toml").write_text(base + "[overlay.inset]\nshow = true\n")
     s = load_scene(tmp_path / "s.toml")
     ov = s.overlay(None)

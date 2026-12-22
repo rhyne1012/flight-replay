@@ -33,9 +33,9 @@ decision, 2026-12-13):
   of the bottom strip, the same width, framed in its colour: a cockpit view
   from the 3D scene or the aircraft's onboard video, with a HUD layout that
   draws only shapes (horizon, a few pitch bars, flight path marker,
-  reticle). The numbers are in the panel under it, not repeated small;
+  a centre mark). The numbers are in the panel under it, not repeated small;
 - the onboard video with the full HUD as main, with the 3D scene small as a
-  tactical view (aircraft, line of sight and cones still read when small);
+  outside view (aircraft, line of sight and cones still read when small);
 - side by side, half each.
 
 Swapping main and inset is an option of the scene file; a shot may swap
@@ -62,12 +62,12 @@ scoring and a hold at the win as options. Not yet: fleet scenes.
 
 The overlay is laid out in zones instead of each element finding its own
 place: title top left; clock and tempo rate top right; a strip along the
-bottom (A's panel, range and closure in the middle, B's panel: the
+bottom (A's panel, range and closing speed in the middle, B's panel: the
 head-to-head strip `[overlay.strip]`, built); above the
 strip the inset picture on either side and the tempo captions and tape in
 the middle. The moving data blocks keep off every zone (as they keep off
 the title, clock, strip and tempo captions now). Built: the tags (callsign
-tab and AIM), the strip with each value in aviation units and its metric
+tab and SCORE), the strip with each value in aviation units and its metric
 value small under it, the captions and tape lifted above it, the inset
 pictures over the panels, which both the labels and the camera's framing
 keep off, and the layouts that swap main and inset (2026-12-15). A fleet scene, with more
@@ -86,16 +86,16 @@ can be chosen in the scene file.
   track file); values that belong to the whole scene rather than to a
   flight; labels for every flight.
 - Camera work for fleet scenes: several shots, blends and holds as in the
-  duel, plus ways to travel with the group.
-- In the duel overlay: user channels in labels and in the strip.
+  game, plus ways to travel with the group.
+- In the pursuit overlay: user channels in labels and in the strip.
 - The data blocks' drawn path (from a review of 0.5.0): a last check after
   smoothing and keeping inside the safe area, with a local repair, so that
   `max_speed`, `dwell` and keeping clear hold where they can and the rest
   is reported; a bound on the search grid (a small `max_speed` makes it
-  large); scenes unlike the two duels it was tuned on (reversed aircraft
+  large); scenes unlike the two pursuit games it was tuned on (reversed aircraft
   order, fast pans, close passes, narrow frames, 60 fps, more aircraft).
   Blocks are gliding most of the time (about three quarters of the time on
-  the duels): fewer small corrections may be calmer still.
+  the pursuit games): fewer small corrections may be calmer still.
 
 ### Moving control surfaces
 

@@ -1,4 +1,4 @@
-"""The duel's scoring: the one rule and the one resolved timeline of a scene.
+"""The game's scoring: the one rule and the one resolved timeline of a scene.
 
 The rule (``ScoringRule``): an aircraft scores while the other one is inside
 its zone: off its nose by less than the half angle and between the near and
@@ -15,7 +15,7 @@ The timeline (``ScoringTimeline``): for the scene's chosen pair, on one time
 grid over the whole file (``grid``, with the pair's appearances and
 removals added: both exist from the later appearance until the earlier
 removal, and nothing is measured or summed outside it), whether each one scores and its summed
-time on target, from the file's ``user.Scoring`` and ``user.ScoreTime`` when
+scoring time, from the file's ``user.Scoring`` and ``user.ScoreTime`` when
 both aircraft have them (unless told to compute), else computed from the
 rule. Resolved once per scene and read by the overlay, the cones and `scene
 events`, so the three always agree; a cone only smooths how a change looks.
@@ -118,7 +118,7 @@ def with_boundaries(t: np.ndarray, times, tol: float = 1e-6) -> np.ndarray:
 
 
 def resolve_pair(keys: Sequence[str], chosen: Sequence[str] | None) -> tuple[int, int] | None:
-    """The duel's two aircraft by their place in ``keys``: the chosen ACMI ids,
+    """The game's two aircraft by their place in ``keys``: the chosen ACMI ids,
     else the first two (None with fewer than two). The scene file, the
     command line and callers alike: ValueError unless the chosen are two
     different aircraft of ``keys``."""
@@ -143,8 +143,8 @@ class ScoringTimeline:
 
     ``range`` (N,), and per aircraft (K, N): ``off`` (degrees off its nose to
     the other), ``zone`` (the other inside its zone by the rule), ``scoring``
-    (it scores: the file's flag or the zone) and ``score`` (summed time on
-    target, never going down). Aircraft outside the pair never score.
+    (it scores: the file's flag or the zone) and ``score`` (summed scoring
+    time, never going down). Aircraft outside the pair never score.
     ``source`` is "file", "computed" or "none" (no pair).
     """
 
@@ -229,7 +229,7 @@ class ScoringTimeline:
         return self.scoring[i, idx]
 
     def score_at(self, i: int, t: float) -> float:
-        """Summed time on target of aircraft ``i`` at ``t`` (linear between
+        """Summed scoring time of aircraft ``i`` at ``t`` (linear between
         grid samples, held beyond them)."""
         return float(np.interp(t, self.t, self.score[i]))
 
