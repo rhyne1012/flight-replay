@@ -85,6 +85,16 @@ class TempoOptions(_Opts):
         ),
     )
     readout: bool = True  # the rate next to the clock (all styles but none)
+    readout_style: Literal["tab", "text", "large", "plate"] = Field(
+        "tab",
+        description=(
+            "how the rate stands out: tab (dark on a solid tab of its colour, joined to a "
+            "glass plate under the clock, like a callsign's tab; chosen 2026-12-15); text (the "
+            "clock's face, as before 0.9.1); large (bold, half "
+            "as big again, a heavier edge); plate (bold on a glass plate of its own, like the "
+            "tags)"
+        ),
+    )
     format: Literal["fraction", "decimal"] = "fraction"  # rate as 1/4 or as 0.25, with a times sign
     hold_text: str = "FREEZE"  # the readout during a hold
     color: str = Field(
@@ -144,6 +154,29 @@ class LabelOptions(_Opts):
         description=(
             "HIT (block and outline styles): time the opponent has had this aircraft in its zone, "
             "on the AIM row; amber HIT value while it grows"
+        ),
+    )
+    callsign: bool = Field(
+        True,
+        description=(
+            "tag: the callsign in the tab; false leaves it out, a narrow tab of the aircraft's "
+            "colour beside the AIM time only (for when the strip names the aircraft)"
+        ),
+    )
+    aim_zero: Literal["faint", "hide"] = Field(
+        "faint",
+        description=(
+            "a tag's AIM while it is zero: faint shows it quiet; hide leaves it out, the tab "
+            "alone, until the aircraft first scores"
+        ),
+    )
+    size: float = Field(
+        1.0,
+        gt=0,
+        le=4,
+        description=(
+            "size of the labels at the aircraft (every style), times the style's own: text, "
+            "plates, tabs and lines; the leader lengths stay as leaders says"
         ),
     )
     win: Literal["word", "box"] = Field(
@@ -226,6 +259,13 @@ class DesignatorOptions(_Opts):
             "square, as in 0.6"
         ),
     )
+    color: Literal["white", "scorer"] = Field(
+        "white",
+        description=(
+            "colour of the mark: white, or scorer, the colour of the aircraft that scores (the "
+            "mark's dark outline keeps it readable)"
+        ),
+    )
     lock: float = Field(
         0.25,
         ge=0,
@@ -299,6 +339,32 @@ class InsetOptions(_Opts):
         description="the picture's edge: glass is a light rim as the glass plates have (with "
         '[overlay] plate = "glass"); line is a line in the aircraft\'s colour',
     )
+    main: Literal["scene", "cockpit"] = Field(
+        "scene",
+        description=(
+            "the large picture: scene is the outside 3D view (the shots' cameras) with the "
+            "cockpit pictures small; cockpit is one aircraft's cockpit view filling the frame "
+            "with the HUD symbols over it, and the outside view small above its panel (a "
+            "tactical view)"
+        ),
+    )
+    whose: Literal["first", "second"] = Field(
+        "first",
+        description="with main = cockpit: whose cockpit fills the frame, the first or the "
+        "second of the pair (its panel is on the left or the right)",
+    )
+    split: bool = Field(
+        False,
+        description="side by side, half each: the outside view on the left, the cockpit of "
+        "whose on the right with the HUD symbols (main_symbols), the strip across both; no "
+        "small pictures",
+    )
+    main_symbols: Literal["hud", "full", "lean", "minimal", "none"] = Field(
+        "hud",
+        description="the HUD over the large cockpit picture (main = cockpit, or split): hud "
+        "is the onboard video's HUD trimmed (attitude, heading, speed and height tapes, no "
+        "readouts or commands); full, lean, minimal and none are the sets of symbols",
+    )
     camera: Literal["above", "corners", "none"] = Field(
         "above",
         description=(
@@ -309,6 +375,21 @@ class InsetOptions(_Opts):
             "less often but further); none leaves the framing as without the pictures"
         ),
     )
+
+    @model_validator(mode="after")
+    def _whose(self):
+        if self.split and self.main == "cockpit":
+            raise ValueError(
+                "split already shows the outside view and the cockpit half each: leave main "
+                "as scene"
+            )
+        if self.main == "cockpit" and self.aircraft not in ("both", self.whose):
+            raise ValueError(
+                f"main = cockpit shows the outside view over the {self.whose} aircraft's "
+                f"panel, but aircraft = {self.aircraft} has no picture there: use aircraft = "
+                f'"both" or "{self.whose}"'
+            )
+        return self
 
 
 class ScoringOptions(_Opts):
@@ -431,17 +512,29 @@ class OverlayConfig(_Opts):
             "fighter's HUD keeps one system"
         ),
     )
+    speed_unit: Literal["auto", "kt", "km/h", "m/s"] = Field(
+        "auto",
+        description=(
+            "unit of speed and closure rate (and of the speed tape of the HUD over a large "
+            "cockpit picture): auto follows units (kt with aviation, km/h with metric); the small "
+            "second value under it stays the other system's, and is left out where it would be "
+            "the same unit (m/s under m/s)"
+        ),
+    )
     pair: list[str] | None = Field(
         None,
         description="deprecated: [scoring] pair, the ACMI ids of the duel's two aircraft",
     )
     digit_rate: float = Field(4.0, gt=0, le=30)  # most changes of a readout's digits per second
-    plate: Literal["glass", "flat"] = Field(
-        "glass",
+    plate: Literal["clear", "glass", "flat"] = Field(
+        "clear",
         description=(
-            "the plates of tags, the strip, blocks and the range readout: glass is frosted (what "
-            "is under it blurred, rounded corners, a light rim; coloured tabs with a soft light "
-            "from the top); flat is translucent with square corners, as in 0.6"
+            "the plates of tags, the strip, blocks, the range readout and the tempo tab: clear "
+            "(chosen 2026-12-15) is light frosted glass (what is under it blurred and its colour "
+            "a little richer, a light tint, rounded corners, a light rim, a soft shadow under "
+            "its text; coloured tabs with a soft light from the top); glass is the darker frosted "
+            "glass of 0.6.1 to 0.9.0 (more tint, less blur); flat is translucent with square "
+            "corners, as in 0.6"
         ),
     )
     title: TitleOptions = Field(default_factory=TitleOptions)  # [overlay.title]

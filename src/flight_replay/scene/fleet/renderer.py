@@ -177,7 +177,7 @@ class FleetRenderer:
         except Exception as e:
             raise GpuError(_gpu_help(e)) from e
         self.scene = gfx.Scene()
-        self.environment = Environment(env.palette, env.ground_style, env.grid.grid())
+        self.environment = Environment(env.colours(), env.ground_style, env.grid.grid())
         self.scene.add(*self.environment.objects)
         self.scene.add(gfx.AmbientLight(intensity=0.55))
         softness = env.shadow_softness

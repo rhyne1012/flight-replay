@@ -16,6 +16,7 @@ Steps 1 to 3 need no GPU; ``Scene.load_models`` needs ``trimesh`` and
 
 from __future__ import annotations
 
+import dataclasses
 import difflib
 import re
 import tomllib
@@ -36,7 +37,7 @@ from pydantic import (
     model_validator,
 )
 
-from flight_replay.hud.background import PALETTES
+from flight_replay.hud.background import PALETTES, Palette
 from flight_replay.scene.camera import CAMERAS, CameraMode, Director, Orbit, Shot
 from flight_replay.scene.overlay.config import OverlayConfig
 
@@ -84,6 +85,14 @@ def _check_color(v: str | None) -> str | None:
     if v.lower() in SCENE_COLORS:
         return SCENE_COLORS[v.lower()]
     raise ValueError(f'colour must be "#rrggbb" or one of {", ".join(SCENE_COLORS)}, got {v!r}')
+
+
+def _rgb(code: str) -> tuple[int, int, int]:
+    """A checked colour ("#rrggbb" or "#rgb") as red, green, blue."""
+    h = code.lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
 
 
 def _id_text(v):
@@ -139,6 +148,25 @@ class GridConfig(_Table):
     major_color: str = "#7b8590"  # major lines
     minor_width: float = Field(0.15, gt=0)  # metres
     major_width: float = Field(0.4, gt=0)  # metres
+    fill: Literal["plain", "grass", "mown", "patch", "fields"] = Field(
+        "plain",
+        description=(
+            "under the lines: plain (color); grass (color mottled); mown (mottled, the squares "
+            "between minor lines alternately lighter and darker); patch (each square one of a "
+            "few close tones of color); fields (fields of 1 to 4 squares a side in the "
+            "palette's field colours, [environment] fields, mottled); over a fill each line "
+            "keeps its contrast against color"
+        ),
+    )
+    contrast: float = Field(
+        1.0,
+        ge=0,
+        le=3,
+        description=(
+            "fields and patch: how far the colours spread about their mean (1: as given, 0: one "
+            "colour, above 1: more different)"
+        ),
+    )
 
     @field_validator("color", "minor_color", "major_color")
     @classmethod
@@ -154,6 +182,11 @@ class GridConfig(_Table):
             )
         if self.major_width >= self.minor or self.minor_width >= self.minor:
             raise ValueError("line widths must be narrower than the minor spacing")
+        if self.fill == "mown" and round(k) % 2:
+            raise ValueError(
+                f'fill = "mown" needs an even number of minor squares to a major one '
+                f"(major / minor = {round(k)})"
+            )
         return self
 
     def grid(self):
@@ -177,6 +210,23 @@ class EnvironmentConfig(_Table):
         "a metric grid ([environment.grid])",
     )
     grid: GridConfig = Field(default_factory=GridConfig)  # [environment.grid]
+    haze_distance: float | None = Field(
+        None,
+        gt=0,
+        description="metres of slant range over which the ground fades 63 % of the way into the "
+        "haze (default: the palette's; clear 2500)",
+    )
+    cloud_cover: float | None = Field(
+        None,
+        ge=0,
+        le=1,
+        description="share of the sky with clouds, 0 to 1 (default: the palette's; clear 0.35)",
+    )
+    fields: list[str] | None = Field(
+        None,
+        description='field colours of the ground (ground_style = "fields", and the grid\'s fill '
+        '= "fields"), "#rrggbb" each (default: the palette\'s)',
+    )
 
     @field_validator("palette")
     @classmethod
@@ -184,6 +234,36 @@ class EnvironmentConfig(_Table):
         if v not in PALETTES:
             raise ValueError(f"unknown palette {v!r}; choose from {', '.join(PALETTES)}")
         return v
+
+    @field_validator("fields")
+    @classmethod
+    def _fields(cls, v):
+        if v is None:
+            return v
+        if not v:
+            raise ValueError('give one or more colours, e.g. ["#96b278", "#a5be87"]')
+        return [_check_color(c) for c in v]
+
+    def colours(self) -> Palette:
+        """The palette with what this table sets over it (the palette itself
+        when it sets nothing)."""
+        pal = PALETTES[self.palette]
+        over = {k: getattr(self, k) for k in ("haze_distance", "cloud_cover")}
+        over = {k: v for k, v in over.items() if v is not None}
+        if self.fields is not None:
+            over["fields"] = tuple(_rgb(c) for c in self.fields)
+        return dataclasses.replace(pal, **over) if over else pal
+
+    def palette_text(self) -> str:
+        """The palette's name, with what this table sets over it."""
+        over = []
+        if self.haze_distance is not None:
+            over.append(f"haze {self.haze_distance:g} m")
+        if self.cloud_cover is not None:
+            over.append(f"clouds {self.cloud_cover:g}")
+        if self.fields is not None:
+            over.append(f"{len(self.fields)} field colours")
+        return self.palette + (f" ({', '.join(over)})" if over else "")
 
 
 class ScoringConfig(_Table):
@@ -403,6 +483,11 @@ class ShotConfig(BaseModel):
         description="what blend counts: flight seconds (a blend in slow motion lasts longer) or "
         "video seconds (it lasts as long whatever the tempo, and runs on through a hold)",
     )
+    main: Literal["scene", "cockpit"] | None = Field(
+        None,
+        description="the large picture during this shot ([overlay.inset] main for this shot "
+        "only; omitted: the scene's): a change of it is a cut",
+    )
 
     _mode: CameraMode = PrivateAttr()
 
@@ -422,7 +507,8 @@ class ShotConfig(BaseModel):
         try:
             self._mode = cls.model_validate(self.model_extra or {})
         except ValidationError as err:
-            allowed = ["from", "camera", "blend", "blend_keep", "blend_clock", *_keys(cls)]
+            allowed = ["from", "camera", "blend", "blend_keep", "blend_clock", *_keys(cls),
+                       "main"]  # fmt: skip
             lines = [_explain_error(e, allowed) for e in err.errors()]
             raise ValueError(f"camera {self.camera!r}: " + "; ".join(lines)) from None
         return self
@@ -430,6 +516,37 @@ class ShotConfig(BaseModel):
     @property
     def mode(self) -> CameraMode:
         return self._mode
+
+
+def _main_problems(config) -> list[str]:
+    """Shots that set ``main`` where they cannot: without the cockpit
+    pictures, with ``split``, or a blend across a change of the large
+    picture (a swap is a cut)."""
+    if not any(s.main is not None for s in config.shot):
+        return []
+    ov = config.overlay
+    if ov is not None and not ov.show:  # (--no-overlay too): the outside view throughout
+        return []
+    ins = ov.inset if ov is not None else None
+    if ins is None or not ins.show:
+        return ["shot.main: needs [overlay.inset] show = true (the cockpit pictures)"]
+    if ins.split:
+        return ["shot.main: not with [overlay.inset] split, which shows both all the time"]
+    if any(s.main == "cockpit" for s in config.shot) and ins.aircraft not in ("both", ins.whose):
+        return [
+            f"shot.main: the cockpit of the {ins.whose} aircraft goes large, but [overlay.inset] "
+            f"aircraft = {ins.aircraft!r} gives it no small picture for the outside view; set "
+            f'aircraft = "both" or "{ins.whose}"'
+        ]
+    out = []
+    mains = [s.main or ins.main for s in config.shot]
+    for i in range(1, len(mains)):
+        if mains[i] != mains[i - 1] and config.shot[i].blend > 0:
+            out.append(
+                f"shot {i + 1} (shot[{i}].blend): the large picture changes from "
+                f"{mains[i - 1]} to {mains[i]} here, which is a cut: set blend = 0"
+            )
+    return out
 
 
 class TempoConfig(_Table):
@@ -952,7 +1069,8 @@ class Scene:
 
     def tracks(self, models: dict[str, Model] | None = None) -> Tracks:
         """The aircraft as the cameras see them (no GPU): the same poses and
-        drawn sizes as the renderer's, for checking shots and blends."""
+        drawn sizes as the renderer's, for checking shots and blends, framed
+        for the outside view's shape."""
         from flight_replay.scene.camera import Subject, Tracks
         from flight_replay.scene.frames import flight_poses
 
@@ -969,7 +1087,7 @@ class Scene:
                     (float(t[0]), float(t[-1])),
                 )
             )  # fmt: skip
-        w, h = self.size
+        w, h = self.layout().picture_size(self.size)  # the outside view's (half when split)
         return Tracks(subjects, w / h)
 
     def load_models(self) -> dict[str, Model]:
@@ -1007,6 +1125,26 @@ class Scene:
         ov = self.config.overlay
         return ov if ov is not None and ov.show else None
 
+    def layout(self):
+        """Which picture is the main one (``scene/layout.py``), from
+        ``[overlay.inset]`` and the duel's pair."""
+        from flight_replay.scene.layout import Layout, layout_of
+
+        ov = self.overlay_config
+        if ov is None or not ov.inset.show:
+            return Layout()
+        mains = tuple(s.main for s in self.config.shot)
+        if ov.inset.main == "scene" and not ov.inset.split and not any(mains):
+            return Layout()
+        starts = tuple(s.start for s in self.shots)
+        pair = self.scoring().pair
+        if pair is None:
+            raise ValueError(
+                "the cockpit as the large picture or split ([overlay.inset] main, split or a "
+                "shot's main) needs a duel: two aircraft scored as a pair"
+            )
+        return layout_of(ov.inset, pair, starts, mains, self.tempo)
+
     def renderer(self, supersample: float = 2.0) -> SceneRenderer:
         """The 3D renderer. With an overlay that draws its own 2D trails, the
         renderer's 3D trails are left out."""
@@ -1018,8 +1156,9 @@ class Scene:
             for ac in aircraft:
                 ac.trail_s = 0.0
         env = self.config.environment
+        layout = self.layout()
         renderer = SceneRenderer(
-            aircraft, self.origin, self.size, self.palette, self.director(),
+            aircraft, self.origin, layout.picture_size(self.size), env.colours(), self.director(),
             supersample=supersample,
             sun_azimuth=env.sun_azimuth, sun_elevation=env.sun_elevation,
             shadow_strength=env.shadow, shadow_softness=env.shadow_softness,
@@ -1032,20 +1171,25 @@ class Scene:
             scoring = self.scoring()
             attach_cones(renderer, cone.look, ConeGeometry.from_rule(scoring.rule),
                          state=cone.state, scoring=scoring)  # fmt: skip
+        if layout.any_cockpit or layout.split:
+            renderer.set_layout(layout, self.size)
         return renderer
 
     def projector(self) -> Projector:
         """The aircraft as the renderer's camera sees them, without a GPU:
         the same aircraft, tracks and shots as ``renderer`` builds."""
         from flight_replay.scene.camera import Tracks
-        from flight_replay.scene.screen import Projector, camera_view
+        from flight_replay.scene.layout import main_view
+        from flight_replay.scene.screen import Projector
 
         aircraft = self.build_aircraft()
+        layout = self.layout()
+        size = layout.picture_size(self.size)  # the outside view's (half when split)
         tracks = Tracks([ac.subject(self.origin, str(i)) for i, ac in enumerate(aircraft)],
-                        self.size[0] / self.size[1])  # fmt: skip
+                        size[0] / size[1])  # fmt: skip
         director = self.director()
-        projector = Projector(aircraft, self.origin, self.size,
-                              lambda p: camera_view(director, p, tracks, self.size),
+        projector = Projector(aircraft, self.origin, size,
+                              main_view(layout, director, tracks, size),
                               tracks.keys)  # fmt: skip
         projector.tracks = tracks
         return projector
@@ -1067,7 +1211,8 @@ class Scene:
         cuts = [s.start for s in self.shots[1:] if s.blend <= 0]
         try:
             overlay = Overlay(ov, members, projector, flights, self.file.duration, cuts,
-                              self.tempo, self.scoring())  # fmt: skip
+                              self.tempo, self.scoring(), frame_size=self.size,
+                              layout=self.layout())  # fmt: skip
         except ValueError as e:
             raise SceneError(str(e)) from None
         if projector.tracks is not None:  # the cameras keep off the cockpit pictures
@@ -1084,6 +1229,14 @@ class Scene:
         overlay = self.overlay(None)
         return overlay.camera_keepout() if overlay is not None else None
 
+    def screen_zones(self) -> tuple[tuple[float, float, float, float], ...]:
+        """The overlay's zones in device units (``Overlay.zone_boxes``),
+        worked out without a renderer; none without an overlay."""
+        if self.overlay_config is None:
+            return ()
+        overlay = self.overlay(None)
+        return overlay.zone_boxes() if overlay is not None else ()
+
     def describe_shot(self, i: int) -> str:
         shot = self.shots[i]
         mode = shot.camera
@@ -1094,6 +1247,8 @@ class Scene:
             blend += " of video"
         if shot.blend > 0 and not shot.keep:
             blend += " (blend_keep off)"
+        if i < len(self.config.shot) and self.config.shot[i].main is not None:
+            blend += f", main {self.config.shot[i].main}"
         return (
             f"{i + 1}  {shot.start:6.2f} - {self.shot_end(i):6.2f} s  {mode.name:<6} {text}{blend}"
         )
@@ -1119,7 +1274,7 @@ class Scene:
             f"motion    {self.config.output.interpolation} between samples ("
             + ", ".join(_rates(a.object.flight) for a in self.aircraft)
             + ")",
-            f"palette   {self.palette}",
+            f"palette   {self.config.environment.palette_text()}",
             "aircraft  (id, name, colour, model, trail; first position north/east/height, m)",
         ]
         for a in self.aircraft:
@@ -1304,6 +1459,7 @@ def resolve(config: SceneConfig, file: AcmiFile | None = None) -> Scene:
                     f"shot {i + 1} ({s.camera.name}; shot[{i}]): no aircraft {key!r}{hint}; "
                     f"aircraft: {', '.join(shown_keys)}"
                 )
+    problems += _main_problems(config)
     pair = config.scoring.pair
     if pair is not None:
         where = "scoring.pair"

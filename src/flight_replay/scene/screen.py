@@ -277,8 +277,9 @@ class CoveragePass:
     def submit(self) -> None:
         """Start the pass for the time the main renderer last drew, without
         waiting for it."""
-        for source, copy in self._pairs:
-            copy.visible = source.visible
+        hidden = getattr(self._renderer, "main_hidden", ())
+        for i, (source, copy) in enumerate(self._pairs):
+            copy.visible = source.visible and i not in hidden
             copy.local.matrix = source.local.matrix
             for part, part_copy in zip(source.children, copy.children, strict=True):
                 part_copy.local.matrix = part.local.matrix  # parts that turn

@@ -295,6 +295,55 @@ def test_turns_of_an_aircraft_that_starts_late():
     assert right[0]["mean_rate_deg_s"] == pytest.approx(57.3, abs=3.0)
 
 
+def _two_turns(t):
+    """Straight, a right turn at 20 deg/s from 5 to 8 s, straight, a left
+    turn from 12 to 15 s, straight: the turns ``turns`` finds on ``t``."""
+    rate = np.where((t > 5) & (t < 8), 20.0, np.where((t > 12) & (t < 15), -20.0, 0.0))
+    hdg = np.concatenate([[0.0], np.cumsum(np.radians(rate[:-1]) * np.diff(t))])
+    vel = np.stack([30 * np.cos(hdg), 30 * np.sin(hdg), 0 * t], -1)
+    return turns(t, vel)[0]
+
+
+@pytest.mark.parametrize("at", [0.001, 7.0123, 19.999])
+def test_turns_on_a_grid_with_an_aircraft_appearing(at):
+    """The fight's grid holds the times aircraft appear and are removed
+    (``scoring.with_boundaries``), so its steps are uneven: such a time just
+    after the start (a first step of 1 ms), in a turn or just before the end
+    leaves the smoothing as it is, and the turns are those of the even grid."""
+    from flight_replay.scene.scoring import grid, with_boundaries
+
+    even = _two_turns(grid(20.0))
+    assert [s["turn"] for s in even] == ["straight", "right", "straight", "left", "straight"]
+    uneven = _two_turns(with_boundaries(grid(20.0), [at]))
+    assert [s["turn"] for s in uneven] == [s["turn"] for s in even]
+    for a, b in zip(uneven, even, strict=True):
+        assert (a["start"], a["end"]) == pytest.approx((b["start"], b["end"]), abs=0.06)
+
+
+def test_short_stretches_are_measured_by_the_grid_step():
+    """A stretch counts its samples by the grid's usual step, not by its
+    first one: an aircraft appearing just after the start (a step of 1 ms)
+    does not make a stretch long enough to keep look too short."""
+    from flight_replay.scene.events import _join_short
+    from flight_replay.scene.scoring import grid, with_boundaries
+
+    for t in (grid(5.0), with_boundaries(grid(5.0), [0.001])):
+        states = np.where((t >= 2.0) & (t < 2.49), 1, 0)  # ten samples: 0.5 s by the grid
+        assert (_join_short(states, t, 0.48) == states).all()
+
+
+def test_a_stretch_of_exactly_the_least_length_is_kept():
+    """Ten samples on the grid are 0.5 s, the least a turn lasts: the
+    rounding of the grid's steps does not make them a little shorter."""
+    from flight_replay.scene.events import TURN_MIN_S, _join_short
+    from flight_replay.scene.scoring import grid, with_boundaries
+
+    for t in (grid(10.0), with_boundaries(grid(10.0), [0.001])):
+        states = np.where((t >= 0.5 - 1e-6) & (t < 0.99), 1, 0)
+        assert states.sum() == 10
+        assert (_join_short(states, t, TURN_MIN_S) == states).all()
+
+
 # --- what the overlay shows does not change the facts --------------------------------
 
 

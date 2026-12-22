@@ -435,6 +435,8 @@ class FleetSceneConfig(_Table):
         starts = [s.start for s in self.shot]
         if any(b <= a for a, b in itertools.pairwise(starts)):
             raise ValueError("shot: shots are listed in time order, each later than the last")
+        if any(s.main is not None for s in self.shot):
+            raise ValueError("shot.main: a fleet scene has no cockpit pictures; take main out")
         return self
 
     def model_config_for(self, name: str) -> ModelConfig:
@@ -692,7 +694,7 @@ class FleetScene:
             f"{self.start:.2f} to {self.end:.2f} s -> {self.frames} frames, "
             f"{self.frames / self.fps:.1f} s of video",
             "motion    linear between samples (fleets)",
-            f"ground    {c.environment.ground_style}, palette {c.environment.palette}",
+            f"ground    {c.environment.ground_style}, palette {c.environment.palette_text()}",
         ]
         models = []
         for p in self.panels:

@@ -19,6 +19,7 @@ Each element's ``style`` option picks one of these by name.
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 
 from flight_replay.hud.draw import Glass, Shadow
@@ -30,6 +31,12 @@ PLATE: RGBA = (11, 15, 20, 128)  # #0B0F14 at 50 %: white text over it keeps >= 
 # under a plate blurred, tinted darker than the flat plate, rounded, with a rim;
 # [overlay] plate = "flat" keeps the flat plates.
 GLASS = Glass()
+# Clear glass ([overlay] plate = "clear", 2026-12-15): lighter, as the
+# frosted materials of phone interfaces are: less tint, more blur, colour
+# under it a little richer; text on it gets a soft shadow instead.
+CLEAR_GLASS = Glass(tint=(11, 15, 20, 77), blur=20.0, sheen=0.16, rim_top=0.50, rim_bottom=0.14,
+                    saturation=1.5)  # fmt: skip
+CLEAR_TEXT_SHADOW = Shadow((0, 0, 0, 170), 3.0)
 DIM: RGBA = (205, 212, 220, 255)  # units and secondary text on a plate: white at about 85 %
 SUBTITLE: RGBA = (225, 230, 236, 255)
 OUTLINE: RGBA = (0, 0, 0, 200)
@@ -120,9 +127,26 @@ class TagLook:
     quiet: RGBA = (255, 255, 255, 75)  # AIM at zero: there, but quiet
     leader: float = 2.2
     leader_outline: float = 1.6
+    bare_tab: float = 18.0  # width of a tab without the callsign ([overlay.label] callsign)
 
 
 TAG = TagLook()
+
+
+def scaled_look(look, k: float):
+    """``look`` (a dataclass of sizes and colours) with every size times ``k``:
+    the float fields and the tick; colours, fonts, glass and the leader
+    lengths a style tries stay as they are."""
+    if k == 1.0:
+        return look
+    over = {}
+    for f in dataclasses.fields(look):
+        v = getattr(look, f.name)
+        if isinstance(v, float):
+            over[f.name] = v * k
+        elif f.name == "tick" and v is not None:
+            over[f.name] = tuple(x * k for x in v)
+    return dataclasses.replace(look, **over)
 
 
 @dataclass(frozen=True)

@@ -37,5 +37,6 @@ def jobs_note(jobs: int, free_gpu_mb: float | None = None, gpu_mb_per_job: float
     if free_gpu_mb is not None and jobs > 1 and free_gpu_mb - jobs * gpu_mb_per_job < low_gpu_mb:
         hints.append(f"GPU memory is short (about {gpu_mb_per_job:.0f} MB a job)")
     if hints:
-        text += f". {' and '.join(hints).capitalize()}: consider a lower --jobs"
+        hint = " and ".join(hints)  # first letter only: capitalize() lowers "GPU" and "MB"
+        text += f". {hint[0].upper()}{hint[1:]}: consider a lower --jobs"
     return text

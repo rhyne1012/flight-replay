@@ -1449,7 +1449,12 @@ def scene_check(
         tracks.keepout = s.camera_keepout()  # the views the clip will have
         director = s.director()
         rates = shotcheck.blend_rates(director, tracks, s.speed, max_eye_rate, max_turn_rate)
-        lost = shotcheck.lost_aircraft(director, tracks, s.size, s.start, s.end, min_pixels)
+        layout = s.layout()
+        lost = shotcheck.lost_aircraft(director, tracks, layout.picture_size(s.size), s.start,
+                                       s.end, min_pixels)  # fmt: skip
+        # a shot with the cockpit as the large picture shows its camera small, unframed for it
+        tm = s.tempo
+        lost = [x for x in lost if not layout.cockpit_at(tm.pace(director.shots[x.shot].start))]
         for r in rates:
             typer.echo(
                 f"blend     into shot {r.shot + 1}: {r.length:g} s, eye up to {r.eye:.1f} "
@@ -1558,6 +1563,158 @@ def scene_events(
         typer.echo(json.dumps(ev, indent=2, ensure_ascii=False))
     else:
         typer.echo(events_text(ev))
+
+
+@scene_app.command(name="direct")
+def scene_direct(
+    scene: Annotated[Path, typer.Argument(help="Scene file (TOML) of a duel.")],
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Scene file to write (default: print the shots)."),
+    ] = None,
+    pace: Annotated[
+        str,
+        typer.Option(
+            help="calm (few changes, never for the attacker's view alone), normal, or lively "
+            "(shorter shots, the attacker's view weighed most)."
+        ),
+    ] = "normal",
+    closeness: Annotated[
+        str, typer.Option(help="Wanted drawn size of the aircraft: far, medium or close.")
+    ] = "medium",
+    plan: Annotated[
+        str,
+        typer.Option(
+            help="auto (the cheapest series of shots), fit (the best single fit) or greedy "
+            "(fixed rules: a fit, the attacker's chase while it is behind or scores)."
+        ),
+    ] = "auto",
+    blend: Annotated[
+        float,
+        typer.Option(
+            help="Video seconds of a blend at each change where one fits (off the scoring and "
+            "the win, within the shot check's rates, lengthened up to twice where needed); "
+            "0: cuts only."
+        ),
+    ] = 0.0,
+    slow: Annotated[
+        float,
+        typer.Option(
+            help="Play each scoring interval at this rate (0.5: half speed), with eases; "
+            "1: no slow motion. Written as [[tempo]] tables."
+        ),
+    ] = 1.0,
+    hold: Annotated[
+        float,
+        typer.Option(help="Video seconds the win is held still ([[hold]]); 0: no hold."),
+    ] = 0.0,
+) -> None:
+    """Choose the shots of a duel clip from the fight. Needs no GPU.
+
+    Every candidate camera (fits from eight sides at two heights, two tops,
+    chases of either aircraft) is judged at every tenth of a second by the
+    picture it gives: an aircraft out of the frame, cut by its edge, under a
+    cockpit picture, too small or too large, the two overlapping, the view
+    turning or zooming fast. The cheapest series of shots wins, with a cost
+    per change, more for a change that swaps the aircraft's sides on screen
+    or barely changes the picture; no change inside a scoring interval, near
+    the win or at a pass. Cuts by default; --blend makes the changes
+    blends where they fit. --slow and --hold add slow motion at the scoring
+    and a still at the win, and the shots are planned with them. Prints the
+    shots and what they show; with --output writes the scene file with these
+    shots in place of its own.
+    """
+    from flight_replay.scene.config import (
+        load_scene,
+        parse_scene,
+        read_scene_data,
+        resolve,
+    )
+    from flight_replay.scene.direct import plan as planner
+    from flight_replay.scene.direct.finish import add_blends, moments
+    from flight_replay.scene.direct.measure import measure
+    from flight_replay.scene.direct.write import (
+        check_shot_form,
+        moment_tables,
+        rebase,
+        replace_shots,
+        shot_tables,
+    )
+
+    with _errors():
+        if pace not in planner.PACES:
+            raise ValueError(f"--pace must be one of {', '.join(planner.PACES)}")
+        if closeness not in planner.CLOSENESS:
+            raise ValueError(f"--closeness must be one of {', '.join(planner.CLOSENESS)}")
+        if plan not in ("auto", "fit", "greedy"):
+            raise ValueError("--plan must be auto, fit or greedy")
+        if blend < 0 or hold < 0:
+            raise ValueError("--blend and --hold must not be negative")
+        if not 0 < slow <= 1:
+            raise ValueError("--slow must be above 0 and at most 1 (1: no slow motion)")
+        from flight_replay.scene.fleet.config import peek
+
+        if peek(scene) is not None:
+            raise ValueError(
+                f"{scene} is a fleet scene (it has [tracks]): `scene direct` plans the shots "
+                "of a duel, so it does not apply here"
+            )
+        s = load_scene(scene)
+        if output is not None:
+            check_shot_form(scene.read_text())
+        if len(s.aircraft) < 2:
+            raise ValueError("scene direct plans a duel: the scene must show two aircraft or more")
+        if s.layout().main != "scene" or any(sh.main for sh in s.config.shot):
+            raise ValueError(
+                'scene direct frames the outside view: set [overlay.inset] main = "scene" '
+                "and split = false, and take main out of the [[shot]] tables"
+            )
+        tempos, holds = [], []
+        if slow != 1.0 or hold > 0:
+            if not s.tempo.identity:
+                raise ValueError(
+                    "the scene already has [[tempo]] or [[hold]] tables: --slow and --hold add "
+                    "their own, so leave them out or remove the scene's"
+                )
+            tempos, holds = moments(planner.fight_of(s), slow, hold)
+            if tempos or holds:  # plan with the slow motion in place
+                data = read_scene_data(scene)
+                data["tempo"], data["hold"] = tempos, holds
+                path = s.path
+                s = resolve(parse_scene(data, str(scene)))
+                s.path = path
+        tracks = s.tracks()
+        fight = planner.fight_of(s, tracks)
+        cams = planner.candidates(fight, closeness)
+        looked = planner.look(fight, cams, closeness)
+        if plan == "auto":
+            p = planner.auto(fight, cams, looked, pace)
+        elif plan == "fit":
+            p = planner.single_fit(fight, cams, looked)
+        else:
+            p = planner.greedy(fight, cams, looked, pace)
+        if blend > 0:
+            p = planner.Plan(add_blends(p.shots, fight, tracks, blend), p.cost, p.names)
+        r = measure(planner.director_of(p, s.tempo), tracks, s.size, s.frame_times(), s.fps,
+                    [(a, b) for _, a, b in fight.scoring], zones=fight.zones)  # fmt: skip
+        notes = [f"{sh.start:.1f} s: {n}" + (f" (blend {sh.blend:g} s)" if sh.blend > 0 else "")
+                 for sh, n in zip(p.shots, p.names, strict=True)]  # fmt: skip
+        tables = shot_tables(p.shots, notes) + moment_tables(tempos, holds)
+        if output is None:
+            typer.echo(tables.rstrip())
+        else:
+            extra = "".join(f", {k} {v:g}" for k, v, off in
+                            (("blend", blend, 0.0), ("slow", slow, 1.0), ("hold", hold, 0.0))
+                            if v != off)  # fmt: skip
+            head = (f"# Shots chosen by `flight-replay scene direct` (plan {plan}, pace {pace}, "
+                    f"closeness {closeness}{extra}); edit freely.")  # fmt: skip
+            text = replace_shots(scene.read_text(), tables, head)
+            if output.resolve().parent != scene.resolve().parent:  # paths relative to it
+                text = rebase(text, scene.resolve().parent)
+            output.write_text(text)
+            typer.echo(f"wrote {output}")
+    typer.echo(f"plan      {' | '.join(notes)}", err=True)
+    typer.echo(f"measured  {r.line()}", err=True)
 
 
 @scene_app.command(name="cameras")
@@ -1679,8 +1836,10 @@ def model_convert(
         typer.Option(
             "--out",
             "-o",
-            help="GLB file to write. Default: a file in $FLIGHT_REPLAY_DATA/models/<name>/ that "
-            "is made once and reused while the STEP file and the options stay the same.",
+            help="GLB file to write. Default: a file in $FLIGHT_REPLAY_DATA/models/<name>/ "
+            "(without the variable, ~/.cache/flight-replay/models/<name>/, or under "
+            "$XDG_CACHE_HOME when that is set) that is made once and reused while the STEP "
+            "file and the options stay the same.",
         ),
     ] = None,
     exclude: Annotated[

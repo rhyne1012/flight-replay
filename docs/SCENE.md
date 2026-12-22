@@ -4,7 +4,7 @@ The scene renders recorded flights as a video seen from an outside camera:
 a fight between a few aircraft from an ACMI file, or many simulated flights
 from track files (a fleet). Built: the scene file, camera shots, several
 models, ground shadows, the 2D layer, the scoring cone in 3D, and the fleet
-and comparison views. Not built yet: a cockpit view in a corner, map tiles
+and comparison views. Not built yet: map tiles
 and terrain on the ground, control surfaces cut out of a model (the
 turning itself is built: `[[models.NAME.moving]]`; see
 [ROADMAP.md](ROADMAP.md)). Read together with
@@ -35,9 +35,10 @@ What it must do:
    nothing in the picture; a clip is not required to render faster than
    real time, and timings are reported as measured (section "Speed of a
    clip").
-5. **Picture in picture.** A corner of the frame can show one aircraft's
-   cockpit view with the HUD, drawn by the existing renderer. Not built
-   yet.
+5. **Picture in picture.** Each aircraft's cockpit view with HUD symbols
+   over its panel of the strip; the cockpit can also fill the frame or
+   half of it, with the outside view small or beside it ("Layouts"
+   below). An onboard video as the picture is not built yet.
 
 ## 2. How it fits the existing design
 
@@ -88,7 +89,7 @@ src/flight_replay/
     environment.py       sky dome, ground, haze; palettes from hud/background.py
     shadow.py            the aircraft's shadows on the ground
     track.py             the trail behind an aircraft
-    camera.py            camera modes (orbit, fit, chase, fixed, top, follow), shots, blends
+    camera.py            camera modes (orbit, fit, chase, fixed, top, follow, world), shots, blends
                          and keeping both shots' aircraft in view during a blend
     shotcheck.py         `scene check` warnings: fast blends, aircraft a shot loses
     events.py            `scene events`: facts of the fight for planning shots
@@ -166,6 +167,10 @@ interpolation = "smooth"       # poses between samples: smooth (chosen) | linear
 [environment]
 palette = "clear"              # clear, bright, overcast, dusk ... (the HUD background palettes)
 ground = 0.0                   # ground level, m AMSL (default: the file's reference, 0)
+# haze_distance = 1500.0       # metres over which the ground fades into the haze (default: the palette's)
+# cloud_cover = 0.2            # share of the sky with clouds, 0 to 1 (default: the palette's)
+# fields = ["#96b278", "#a5be87"]   # field colours of the ground (default: the palette's)
+# ground_style = "grid"        # fields (default) | grid: metric lines ([environment.grid])
 
 [models.fighter]               # any number of named models
 file = "models/fighter.glb"    # omitted: the built-in placeholder (then `span` applies)
@@ -212,6 +217,7 @@ range = 60
 bearing = 200
 elevation = 20
 turn_rate = 5
+# main = "cockpit"             # this shot only: the large picture (scene | cockpit); a change is a cut
 blend = 1.0                    # seconds of smooth change from the previous shot (0 = cut)
 # blend_keep = true            # during the blend keep both shots' aircraft in view
 ```
@@ -268,13 +274,37 @@ view, padded by each aircraft's drawn size), `chase` (behind and above one
 aircraft, turning with its heading or track), `fixed` (stands at a ground
 point given in metres north and east of the origin, looks at one aircraft or
 the centre of several, optional zoom to keep them in frame, also straight
-overhead) and `top` (straight down, framed like `fit`; `up` puts north, an aircraft's
-heading or track, or a fixed bearing in degrees at the top of the picture).
+overhead), `top` (straight down, framed like `fit`; `up` puts north, an aircraft's
+heading or track, or a fixed bearing in degrees at the top of the picture)
+and `world` (a camera fixed in the world: it looks at a point given in
+metres east and north of the origin and above the ground, from a bearing,
+height angle and distance, and never moves; a coordinate left out is the
+middle of the chosen aircraft's tracks, and with `range` left out the
+distance is the nearest that keeps their tracks over `span`, by default
+all their data, in frame less `margin`, clear of the overlay's pictures
+as `fit` keeps them, worked out once).
+
+```toml
+[[shot]]
+from = 12.0
+camera = "world"               # fixed in the world: an overview that never moves
+bearing = 180
+elevation = 15
+# east = 0, north = 0, height = 100   # the point looked at (default: the middle of the tracks)
+# range = 400                  # metres (default: framed on the tracks over span, less margin)
+# span = [0.0, 20.0]           # flight seconds the framing covers (default: all the data)
+```
+
 Where the ground stops a `fit` camera (a low or negative height angle), the
 eye moves out along the ground until the aircraft are in frame less the
 margin again. When none of the aircraft a shot frames has a position (a
 fleet's aircraft that are not drawn), the shot holds its view of the
 nearest time when one has; zoom and framing leave such aircraft out.
+Likewise `fit`, `top`, `follow` and `fixed` (and a blend keeping aircraft in
+view) leave out an aircraft before its data starts or after it ends while
+another they frame still has data, so the camera does not keep looking at
+where it was last seen; `scene check` does not count it lost then (since
+0.9.0; before, it was held at its last position).
 Rendering is
 offline, so `fit`, `chase`, `fixed` and `top` look ahead: what they follow
 is smoothed by a zero-phase low-pass over `smooth` seconds (a Hann-weighted
@@ -439,6 +469,15 @@ still in a hold, while a gap of the hold's length passes the index), or
 bottom of the safe area in the clock's face; labels keep off them, off
 the readout and off the tape.
 
+The rate's own look is `readout_style` (chosen from sample frames on
+2026-12-15, since the thin cyan text was hard to see over the sky; all
+kept): `tab` (the default: the rate dark on a solid tab of `color`, joined
+to a glass plate under the clock, as a callsign's tab is joined to its
+tag), `text` (the clock's face, as before), `large` (bold, half as big
+again, a heavier edge) or `plate` (bold in `color` on a glass plate of its
+own). The tab and plate keep one width for every rate and `FREEZE`, with
+the text centred, and ease in and out with the cue.
+
 **Command line over the file.** An option given on the command line wins
 over the file, which wins over the built-in default. `--size`, `--fps`,
 `--speed`, `--from`, `--to`, `--background`, `--ground` and the ACMI argument
@@ -450,6 +489,31 @@ replaces the shots with one shot of that mode. The camera options
 are set in every shot whose mode has them; one that no shot has is an error.
 In a fleet scene with panels, both reach a panel's own `[[panel.shot]]`
 tables too.
+
+**Ground.** `ground_style = "fields"` (the default) is the HUD
+background's patchwork of fields in the palette's field colours;
+`"grid"` is a test-range surface with metric lines, spaced and coloured
+by `[environment.grid]`. What lies under the grid's lines is its `fill`
+(added on 2026-12-21; all kept as options): `plain` (the default, the
+surface in `color`), `grass` (`color` mottled), `mown` (mottled, the
+squares between minor lines alternately lighter and darker, as a mown
+lawn; `major` must hold an even number of them), `patch` (each square one
+of a few close tones of `color`) and `fields` (fields of one to four
+squares a side in the palette's field colours, mottled: irregular colours
+under a regular grid). Over a fill each line is the colour under it,
+darkened or lightened as `minor_color` or `major_color` is against
+`color`. `contrast` spreads the colours of `fields` and `patch` about their
+mean (1 as given, 0 one colour). `[environment] fields` gives the field
+colours in the scene file instead of the palette's; a light set such as
+`["#96b278", "#a5be87", "#bec496", "#92ac70", "#b0c696", "#acba84"]` keeps
+dark aircraft colours apart from the ground. `haze_distance` and
+`cloud_cover` set the haze and clouds over the palette's own. None of
+these change the palettes themselves, which the HUD's background shares.
+A tile of the grid is `major` metres square and repeats without a seam
+(the fields stop at its edge and the mottling repeats whole across it).
+Textures are kept in the cache under a key made of every setting they
+read and of the code that makes them, so a changed option or version is
+made again.
 
 **Shadows.** Each aircraft's meshes are drawn again, flattened onto the
 ground along the sun direction by a matrix applied after the aircraft's own,
@@ -484,8 +548,9 @@ sizes are pixels of a frame 1080 lines high and scale with the frame.
 [overlay]
 units = "aviation"             # aviation: KT, FT; metric: KM/H, M
 range_unit = "auto"            # range: auto (ft with aviation, m with metric) | m | ft
+speed_unit = "auto"            # speed and closure: auto (kt with aviation, km/h with metric) | kt | km/h | m/s
 digit_rate = 4.0               # digits change at most this often a second
-plate = "glass"                # plates: glass (frosted, rounded) | flat (as in 0.6)
+plate = "clear"                # plates: clear (light frosted, chosen) | glass (darker, 0.6.1-0.9) | flat (0.6)
 
 [overlay.title]
 text = "Policy v2 vs scripted pilot"   # any language; Chinese uses the bundled Noto Sans TC
@@ -498,6 +563,7 @@ style = "shadow"               # flight time mm:ss.s, top right, level with the 
 [overlay.tempo]                # only drawn in a scene with [[tempo]] or [[hold]]
 style = "readout"              # readout | boxed | bars | desaturate | vignette | tape | none
 format = "fraction"            # 1/4× or ×0.25
+readout_style = "tab"          # tab (chosen) | text | large | plate: how the rate stands out
 captions = true                # the caption lines of [[tempo]] and [[hold]]
 
 [overlay.label]
@@ -507,6 +573,9 @@ speed = "auto"                 # auto: airspeed when the file has it, else groun
 role = "pilot"                 # after the callsign: pilot | name (the file's Name) | none
 score = true                   # AIM: own time on target, rule to the winning time
 win = "word"                   # tag on a win: word (WIN in green, the time small) | box (as in 0.6)
+callsign = true                # tag: the callsign in the tab; false: a narrow tab of the colour only
+aim_zero = "faint"             # tag: AIM at zero faint | hide (the tab alone until it first scores)
+size = 1.0                     # the labels at the aircraft, times the style's own size
 hit = true                     # block and outline: HIT, time against this aircraft
 leaders = [70, 110, 150]       # leader lengths placement may use (default: the style's own)
 offscreen = "edge"             # aircraft outside the frame: label at the edge | hide
@@ -525,6 +594,10 @@ symbols = "lean"               # lean | full | minimal | none (the onboard video
 cone = true                    # the aircraft's own scoring cone: a ring round the nose
 frame = "glass"                # glass (the plates' rim) | line (the aircraft's colour)
 camera = "above"               # framing keeps the aircraft above the pictures | corners | none
+main = "scene"                 # the large picture: scene (outside view) | cockpit
+whose = "first"                # first | second (of the pair): whose cockpit is shown large or split
+split = false                  # true: outside view left half, cockpit right half, no small pictures
+main_symbols = "hud"           # over the large cockpit: hud (onboard HUD, trimmed) | full | lean | minimal | none
 
 [overlay.line_of_sight]
 style = "plate"                # the line between the two; R and VC on it where the strip has not
@@ -533,6 +606,7 @@ readout = "auto"               # auto: on the line unless the strip shows them |
 [overlay.designator]
 show = true                    # mark round the aircraft being scored on
 style = "brackets"             # brackets (four rounded corners) | square (as in 0.6)
+color = "white"                # white | scorer (the colour of the aircraft that scores)
 lock = 0.25                    # video s the brackets take to close in when the zone takes it
 
 [overlay.trail]
@@ -609,6 +683,45 @@ change; an opponent they do not frame may pass under a picture, as it may
 leave their frame. `scene check` warns when an aircraft a shot frames
 reaches under a picture, whatever `camera` says.
 
+**Layouts: the cockpit large, side by side.** Added on 2026-12-15, with
+the HUD for the large cockpit chosen from sample frames that day. Three
+layouts are offered with the cockpit pictures shown:
+
+- `main = "scene"` (the default): the outside view fills the frame, as
+  above.
+- `main = "cockpit"`: the cockpit of `whose` fills the frame. Its own model,
+  shadow and trail (3D and 2D) are left out; its scoring cone stays a ring
+  round the nose. Before and after its data the cockpit holds its first or
+  last pose; in a gap in its data the shot's camera shows. The outside view moves into that aircraft's small picture, with the
+  tab "3D" and a white line from the aircraft to its opponent where both
+  are in it; the shots frame that small picture as they would the frame.
+  The opponent's small picture is its cockpit, as before. No line of sight
+  is drawn over the large picture.
+- `split = true`: the outside view fills the left half, the cockpit of
+  `whose` the right half, and the strip, title and clock run across both.
+  The small pictures are left out; labels and marks stay in the left half,
+  and the shots frame that half (scene check too). It cannot be combined
+  with `main = "cockpit"`.
+
+Over the large cockpit, `main_symbols = "hud"` draws the onboard video's
+HUD trimmed: pitch ladder, flight path marker, nose symbol, roll scale,
+heading tape, and the speed and height tapes, from the values the strip
+shows (speed and height as the strip reads them, heading from the nose).
+No readouts (the strip has them) and no commands, which the replay file
+does not carry. `full`, `lean`, `minimal` and `none` are the sets of the
+small pictures.
+
+A shot may set `main` for itself ("scene" or "cockpit"; omitted: the
+scene's), so the large picture can swap and swap back. Swapping is a cut:
+a shot that changes the large picture must have `blend = 0`, and
+`scene check` refuses it otherwise. It needs the cockpit pictures shown and
+not `split`, and the small picture of the aircraft whose cockpit goes
+large (`aircraft = "both"` or `whose`); with the overlay off (`[overlay]
+show = false`, `--no-overlay`) the shots' `main` is left aside and the
+outside view shows throughout. `scene check` does not report lost aircraft during a shot with
+the cockpit large: its camera then frames the small picture. `scene direct`
+plans the outside view only and refuses these layouts.
+
 **Glass and the designator.** Chosen from sample frames on 2026-12-14.
 The plates of the tags, the strip, blocks and the range readout are frosted
 glass (`[overlay] plate = "glass"`): what is under a plate is blurred and
@@ -616,7 +729,14 @@ tinted dark (#0B0F14 at 55 %, so white text keeps its contrast over a bright
 sky), its corners are rounded, a soft light falls from its top and a thin rim,
 brighter at the top, edges it. The coloured tabs are cut to the rounded
 corners and lit from the top as well, so they stay solid in the aircraft's
-colour. `plate = "flat"` keeps the square translucent plates of 0.6. The
+colour. Since 0.9.1 the default is lighter (`plate = "clear"`, chosen from
+sample frames and a clip on 2026-12-15, closer to the frosted materials of
+phone interfaces): a lighter tint (#0B0F14 at 30 %), twice the blur (sigma
+20 px at 1080 lines), the colour under the plate a little richer
+(saturation 1.5), a brighter rim, and a soft dark shadow under the text on
+it, which keeps it legible where the plate no longer darkens enough on its
+own. `plate = "glass"` keeps the darker glass described above;
+`plate = "flat"` keeps the square translucent plates of 0.6. The
 designator round the aircraft being scored on is four rounded corner
 brackets that leave the aircraft clear (`[overlay.designator] style =
 "square"`: the plain square). When the zone takes the aircraft the brackets
@@ -641,7 +761,10 @@ range and closure in the middle, laid out the same way. Every value is in
 one system, as a fighter's HUD keeps one (kt and ft by default;
 `range_unit = "auto"` follows `units`), with its value in the other system
 small under it (`[overlay.strip] second`: m/s and m under aviation units,
-kt and ft under metric, or none; a unit the same in both is shown once),
+kt and ft under metric, or none; a unit the same in both is shown once:
+with `speed_unit = "m/s"` under aviation units the speeds have no second
+value, under metric units they keep kt; the speed tape of the HUD over a
+large cockpit picture follows `speed_unit` too),
 worked out from the measurement, not from the rounded first value. Each
 value is set like a small table: it and its second value end on one line,
 digits under digits, and their units start on one line after it. Each tab
@@ -655,6 +778,18 @@ strip (and the labels are blocks). `[overlay.label] style = "block"` with
 in the blocks; `bar = "state"` as well colours their bars as in 0.5 (the
 callsign is larger and the leader firmer since). Without a duel of exactly
 two aircraft there is no strip, and labels are blocks.
+
+**Tag and mark options.** Added on 2026-12-21, each off by default. Where
+the strip names the aircraft, `[overlay.label] callsign = false` leaves the
+callsign out of the tag: a narrow tab of the aircraft's colour beside its
+AIM time (alone, without a duel, the tab is a small square of the colour).
+`aim_zero = "hide"` leaves the AIM time out while it is zero and the
+aircraft is not scoring, so a tag is the tab alone until its aircraft first
+scores (`faint`, the default, shows it quiet). `size` scales the labels at
+the aircraft in every style (text, plates, tabs, rules and leader lines;
+the leader lengths stay those of `leaders`). `[overlay.designator] color =
+"scorer"` draws the mark round the aircraft being scored on in the colour
+of the aircraft that scores, with its dark outline, instead of white.
 
 **Data block.** Callsign and role; speed and height, load factor and
 off-nose angle ("ATA": antenna train angle, 0 = dead ahead); then a state
@@ -908,7 +1043,7 @@ to = 9.0                       # scene seconds from the file's first sample
 
 [environment]
 ground_style = "grid"          # fields (default) or grid: a plain surface with metric lines
-# grid = { minor = 10, major = 50 }   # [environment.grid]: spacing, colours, widths
+# grid = { minor = 10, major = 50 }   # [environment.grid]: spacing, colours, widths, fill
 
 [models.plane]                 # one model shared by every flight
 file = "plane.glb"             # none: the built-in placeholder
@@ -1123,7 +1258,9 @@ The zone and the state come from `[scoring]` ("Scoring" above).
 
 - No real positions in the repository. Tests and documentation images use
   synthetic tracks and the built-in placeholder model. Aircraft models made
-  from proprietary CAD stay in `$FLIGHT_REPLAY_DATA/models/`.
+  from proprietary CAD stay in `$FLIGHT_REPLAY_DATA/models/` (without the
+  variable, `~/.cache/flight-replay/models/`, or
+  `$XDG_CACHE_HOME/flight-replay/models/`).
 - Everything the 2D layer draws goes through `hud/draw.py`.
 - Every overlay and environment variant is optional and selectable.
 

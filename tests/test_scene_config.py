@@ -467,3 +467,49 @@ def test_messages_name_the_flag_and_skip_follow_ups(tmp_path):
     (tmp_path / "s.toml").write_text('input = "duel.acmi"\n[output]\nfrom = 30\n')
     with pytest.raises(SceneError, match=r"output\.from: 30 s"):
         load_scene(tmp_path / "s.toml")
+
+
+def test_environment_sets_haze_and_clouds_over_the_palette():
+    import numpy as np
+
+    from flight_replay.hud.background import PALETTES
+    from flight_replay.scene.config import EnvironmentConfig
+    from flight_replay.scene.environment import sky_texture
+
+    plain = EnvironmentConfig()
+    assert plain.colours() is PALETTES["clear"]  # nothing set: the palette itself
+    assert plain.palette_text() == "clear"
+    env = parse_scene({"environment": {"palette": "dusk", "haze_distance": 900,
+                                       "cloud_cover": 0.0}}).environment  # fmt: skip
+    pal = env.colours()
+    assert pal.haze_distance == 900.0 and pal.cloud_cover == 0.0
+    assert pal.zenith == PALETTES["dusk"].zenith and pal.fields == PALETTES["dusk"].fields
+    assert env.palette_text() == "dusk (haze 900 m, clouds 0)"
+    assert PALETTES["dusk"].cloud_cover > 0  # the shared palette is not changed
+    clear_sky = sky_texture(pal, 256, 64)
+    assert not np.array_equal(clear_sky, sky_texture(PALETTES["dusk"], 256, 64))
+    for bad, expected in (({"haze_distance": 0}, "haze_distance"),
+                          ({"cloud_cover": 1.5}, "cloud_cover")):  # fmt: skip
+        with pytest.raises(SceneError, match=expected):
+            parse_scene({"environment": bad})
+
+
+def test_ground_fills_and_field_colours_in_the_scene_file():
+    env = parse_scene({"environment": {
+        "ground_style": "grid", "fields": ["#96b278", "#abc"],
+        "grid": {"minor": 20, "major": 400, "fill": "fields", "contrast": 0.6},
+    }}).environment  # fmt: skip
+    grid = env.grid.grid()
+    assert grid.fill == "fields" and grid.contrast == 0.6
+    assert env.colours().fields == ((0x96, 0xB2, 0x78), (0xAA, 0xBB, 0xCC))
+    assert env.palette_text() == "clear (2 field colours)"
+    assert parse_scene({}).environment.grid.grid().fill == "plain"
+    for bad, expected in (
+        ({"grid": {"fill": "mown", "minor": 10, "major": 30}}, "even number"),
+        ({"grid": {"fill": "moss"}}, "fill"),
+        ({"grid": {"contrast": -1}}, "contrast"),
+        ({"fields": []}, "one or more colours"),
+        ({"fields": ["grass"]}, "fields"),
+    ):
+        with pytest.raises(SceneError, match=expected):
+            parse_scene({"environment": bad})
