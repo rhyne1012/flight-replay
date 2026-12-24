@@ -1764,6 +1764,27 @@ def test_units_and_words_in_lower_case_by_default():
     )
 
 
+def test_trails_run_under_glass_and_are_cut_elsewhere():
+    """[overlay.trail] plates: "under" (default) leaves the trails uncut at
+    tags and a strip of glass; without glass, and with "cut", every block
+    cuts them as before."""
+
+    def cut_round(config):
+        ov = pursuit_scene(OverlayConfig.model_validate(config))[1]
+        seen = []
+        ov._trails = lambda canvas, t, marks, coverage, plates: seen.append(len(plates))
+        frame = np.zeros((ov.size[1], ov.size[0], 4), np.uint8)
+        ov.draw(frame, 5.0)
+        return seen[0]
+
+    los = {"line_of_sight": {"readout": False}}
+    assert cut_round(los) == 0  # two tags and the bar, all glass
+    assert cut_round({**los, "trail": {"plates": "cut"}}) == 3
+    assert cut_round({**los, "plate": "flat"}) == 3
+    assert cut_round({**los, "label": {"identity": "leader"}}) == 2  # text on a shadow
+    assert cut_round({**los, "label": {"identity": "tab", "backing": "plate"}}) == 0
+
+
 def test_bar_is_stained_with_each_colour_at_its_ends():
     """The strip's bar: the first aircraft's colour at its left end and the
     second's at its right, gone by the middle; the callsigns in white."""

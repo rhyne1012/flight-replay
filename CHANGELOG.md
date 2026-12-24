@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.1
+
+### Changed
+
+- A trail that meets a tag or the strip runs under their glass instead of
+  stopping at a rectangle round them, which showed round a capsule
+  (`[overlay.trail] plates = "under"`, new; `"cut"` is the trail of
+  before). Blocks without glass cut the trails as before. README pictures
+  made again.
+
 ## 0.12.0
 
 ### Changed

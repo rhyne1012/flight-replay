@@ -427,6 +427,13 @@ class Overlay:
             boxes.append((2 * x0 / w - 1, 1 - 2 * y1 / h, 2 * x1 / w - 1, 1 - 2 * y0 / h))
         return Keepout(tuple(boxes), self.config.inset.camera)
 
+    def _tag_glass(self) -> bool:
+        """Whether the labels at the aircraft are tags on plates of glass."""
+        lab = self.label
+        if not isinstance(lab, TagLabel) or lab.look.glass is None:
+            return False
+        return lab.identity == "stain" or lab.look.shadow is None
+
     def _strip_plates(self) -> list[Rect]:
         """The strip's plates (ref px): its one bar, or its panels and centre."""
         if self.strip.layout == "bar":
@@ -1031,9 +1038,13 @@ class Overlay:
         canvas = surface.getCanvas()
         alphas = p.alphas or {}
         # what a block hides under it fades with the block: (frame rect, opacity)
-        plates = [(scale_rect(b, u), alphas.get(i, 1.0)) for i, (b, *_) in p.labels.items()
-                  if alphas.get(i, 1.0) > 0]  # fmt: skip
-        if self.strip is not None:  # the strip's plates cut the trails as the blocks' do
+        plates = []
+        under = cfg.trail.plates == "under"  # glass is not cut round: the trails run under it
+        if not (under and self._tag_glass()):
+            plates = [(scale_rect(b, u), alphas.get(i, 1.0)) for i, (b, *_) in p.labels.items()
+                      if alphas.get(i, 1.0) > 0]  # fmt: skip
+        # the strip's plates cut the trails as the blocks' do
+        if self.strip is not None and not (under and self.strip.look.glass is not None):
             plates += [(scale_rect(b, u), 1.0) for b in self._strip_plates()]
         r_alpha = alphas.get("readout", 1.0)
         if p.rbox is not None and self.readout.look.plate is not None and r_alpha > 0:

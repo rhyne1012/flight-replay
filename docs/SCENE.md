@@ -573,6 +573,8 @@ layout = "panels"
 [overlay.inset]
 name = "tab"
 frame = "glass"
+[overlay.trail]
+plates = "cut"
 ```
 A tile of the grid is `major` metres square and repeats without a seam
 (the fields stop at its edge and the mottling repeats whole across it).
@@ -683,6 +685,7 @@ close_time = 0.25              # video s the brackets take to close in when the 
 
 [overlay.trail]
 style = "line"                 # line (default) | dots | ribbon | 3d | none
+plates = "under"               # a trail meeting a tag or the strip: under their glass (default) | cut (stops at a rectangle round the block)
 
 [overlay.placement]
 dwell = 1.0                    # a block rests at least this long after it arrives
@@ -1057,7 +1060,12 @@ the first then skips planning. The files are small and can be deleted.
 **Trails.** The 2D trails (dots once a second, line, ribbon) are drawn on a
 layer under the aircraft: the renderer's coverage pass (the aircraft meshes
 alone, rendered with the same camera) cuts them where an aircraft covers
-them, and plates cut them too. Style `3d` keeps the renderer's ribbon trail
+them. Where a trail meets a tag or the strip it runs under their glass,
+which blurs it (`[overlay.trail] plates = "under"`, chosen 2026-12-24: a
+cut round a capsule showed as a rectangle); a block without glass (text
+on a shadow, a flat plate, the readout on the line of sight) cuts it at a
+rectangle 6 px larger than the block, as `plates = "cut"` does for every
+block. Style `3d` keeps the renderer's ribbon trail
 instead; the others switch it off.
 
 **From the renderer.** `SceneRenderer.projector` gives each aircraft's
