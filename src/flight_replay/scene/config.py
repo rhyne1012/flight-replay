@@ -141,15 +141,15 @@ class OutputConfig(_Table):
 class GridConfig(_Table):
     """[environment.grid]: the metric grid of ground_style = "grid"."""
 
-    minor: float = Field(10.0, gt=0)  # metres between minor lines
-    major: float = Field(50.0, gt=0)  # metres between major lines (a whole multiple of minor)
-    color: str = "#3c4148"  # the surface
-    minor_color: str = "#596069"  # minor lines
-    major_color: str = "#7b8590"  # major lines
-    minor_width: float = Field(0.15, gt=0)  # metres
+    minor: float = Field(20.0, gt=0)  # metres between minor lines
+    major: float = Field(400.0, gt=0)  # metres between major lines (a whole multiple of minor)
+    color: str = "#a5be87"  # the surface
+    minor_color: str = "#869f69"  # minor lines
+    major_color: str = "#869f69"  # major lines
+    minor_width: float = Field(0.4, gt=0)  # metres
     major_width: float = Field(0.4, gt=0)  # metres
     fill: Literal["plain", "grass", "mown", "patch", "fields"] = Field(
-        "plain",
+        "fields",
         description=(
             "under the lines: plain (color); grass (color mottled); mown (mottled, the squares "
             "between minor lines alternately lighter and darker); patch (each square one of a "
@@ -159,7 +159,7 @@ class GridConfig(_Table):
         ),
     )
     contrast: float = Field(
-        1.0,
+        0.6,
         ge=0,
         le=3,
         description=(
@@ -198,29 +198,30 @@ class GridConfig(_Table):
 class EnvironmentConfig(_Table):
     """[environment]: sky and ground."""
 
-    palette: str = "clear"  # sky and ground colours (the HUD background palettes)
+    palette: str = "meadow"  # sky and ground colours (the HUD background palettes)
     ground: float | None = None  # ground level, metres above sea level (default: the file's 0)
     sun_azimuth: float = Field(222.0, ge=0, le=360)  # where the sun stands, degrees from north
     sun_elevation: float = Field(53.2, gt=0, le=90)  # sun's height above the horizon, degrees
     shadow: float = Field(0.65, ge=0, le=1)  # light a ground shadow takes away (0: no shadows)
     shadow_softness: float = Field(0.25, ge=0, le=5)  # sun's angular radius, degrees (0: hard)
     ground_style: Literal["fields", "grid"] = Field(
-        "fields",
-        description="fields: the HUD background's fields; grid: a plain test-range surface with "
-        "a metric grid ([environment.grid])",
+        "grid",
+        description="grid: a surface with a metric grid ([environment.grid]; by default fields "
+        "of the palette's colours under lines every 20 m); fields: the HUD background's fields",
     )
     grid: GridConfig = Field(default_factory=GridConfig)  # [environment.grid]
     haze_distance: float | None = Field(
         None,
         gt=0,
         description="metres of slant range over which the ground fades 63 % of the way into the "
-        "haze (default: the palette's; clear 2500)",
+        "haze (default: the palette's; meadow 7000, clear 2500)",
     )
     cloud_cover: float | None = Field(
         None,
         ge=0,
         le=1,
-        description="share of the sky with clouds, 0 to 1 (default: the palette's; clear 0.35)",
+        description="share of the sky with clouds, 0 to 1 (default: the palette's; meadow 0.12, "
+        "clear 0.35)",
     )
     fields: list[str] | None = Field(
         None,

@@ -166,12 +166,12 @@ to = 12.9
 interpolation = "smooth"       # poses between samples: smooth (chosen) | linear
 
 [environment]
-palette = "clear"              # clear, bright, overcast, dusk ... (the HUD background palettes)
+palette = "meadow"             # meadow (default), clear, bright, overcast, dusk ... (the HUD background palettes)
 ground = 0.0                   # ground level, m AMSL (default: the file's reference, 0)
-# haze_distance = 1500.0       # metres over which the ground fades into the haze (default: the palette's)
-# cloud_cover = 0.2            # share of the sky with clouds, 0 to 1 (default: the palette's)
+# haze_distance = 7000.0       # metres over which the ground fades into the haze (default: the palette's)
+# cloud_cover = 0.12           # share of the sky with clouds, 0 to 1 (default: the palette's)
 # fields = ["#96b278", "#a5be87"]   # field colours of the ground (default: the palette's)
-# ground_style = "grid"        # fields (default) | grid: metric lines ([environment.grid])
+# ground_style = "fields"      # grid (default): metric lines ([environment.grid]) | fields
 
 [models.plane]               # any number of named models
 file = "models/plane.glb"    # omitted: the built-in placeholder (then `span` applies)
@@ -499,17 +499,19 @@ are set in every shot whose mode has them; one that no shot has is an error.
 In a fleet scene with panels, both reach a panel's own `[[panel.shot]]`
 tables too.
 
-**Ground.** `ground_style = "fields"` (the default) is the HUD
-background's patchwork of fields in the palette's field colours;
-`"grid"` is a test-range surface with metric lines, spaced and coloured
-by `[environment.grid]`. What lies under the grid's lines is its `fill`
-(added on 2026-12-21; all kept as options): `plain` (the default, the
-surface in `color`), `grass` (`color` mottled), `mown` (mottled, the
-squares between minor lines alternately lighter and darker, as a mown
-lawn; `major` must hold an even number of them), `patch` (each square one
-of a few close tones of `color`) and `fields` (fields of one to four
-squares a side in the palette's field colours, mottled: irregular colours
-under a regular grid). Over a fill each line is the colour under it,
+**Ground.** `ground_style = "grid"` (the default since 2026-12-24) is a
+surface with metric lines, spaced and coloured by `[environment.grid]`;
+`"fields"` is the HUD background's patchwork of fields in the palette's
+field colours, without lines. What lies under the grid's lines is its
+`fill` (added on 2026-12-21; all kept as options): `fields` (the default:
+fields of one to four squares a side in the palette's field colours,
+mottled: irregular colours under a regular grid), `plain` (the surface in
+`color`), `grass` (`color` mottled), `mown` (mottled, the squares between
+minor lines alternately lighter and darker, as a mown lawn; `major` must
+hold an even number of them) and `patch` (each square one of a few close
+tones of `color`). The default grid has a line of one weight every 20 m
+(`minor = 20`, `major = 400`: the tile, with both widths 0.4 and both line
+colours the same) and `contrast = 0.6`. Over a fill each line is the colour under it,
 darkened or lightened as `minor_color` or `major_color` is against
 `color`. `contrast` spreads the colours of `fields` and `patch` about their
 mean (1 as given, 0 one colour). `[environment] fields` gives the field
@@ -518,6 +520,18 @@ colours in the scene file instead of the palette's; a light set such as
 dark aircraft colours apart from the ground. `haze_distance` and
 `cloud_cover` set the haze and clouds over the palette's own. None of
 these change the palettes themselves, which the HUD's background shares.
+
+**The default look.** Chosen by the user on 2026-12-24 from the clips of a
+pursuit study: the palette `meadow` (the sky of `clear` with few clouds,
+`cloud_cover` 0.12, haze 7 km off, and six light field colours that keep
+dark aircraft colours apart from the ground) under the grid above. The
+look before it is
+`palette = "clear"`, `ground_style = "fields"`; the dark grid of 0.10 is
+`[environment.grid]` with `minor = 10`, `major = 50`, `color = "#3c4148"`,
+`minor_color = "#596069"`, `major_color = "#7b8590"`, `minor_width = 0.15`,
+`fill = "plain"`, `contrast = 1.0`. Fleet scenes keep their own defaults
+(`clear`, `fields`, and that dark grid when `ground_style = "grid"`): a
+field of many flights seen from far off is another picture.
 A tile of the grid is `major` metres square and repeats without a seam
 (the fields stop at its edge and the mottling repeats whole across it).
 Textures are kept in the cache under a key made of every setting they
@@ -555,9 +569,9 @@ sizes are pixels of a frame 1080 lines high and scale with the frame.
 
 ```toml
 [overlay]
-units = "aviation"             # aviation: KT, FT; metric: KM/H, M
+units = "metric"               # metric (default): M/S, M; aviation: KT, FT
 range_unit = "auto"            # range: auto (ft with aviation, m with metric) | m | ft
-speed_unit = "auto"            # speed and closing speed: auto (kt with aviation, km/h with metric) | kt | km/h | m/s
+speed_unit = "auto"            # speed and closing speed: auto (m/s with metric, kt with aviation) | kt | km/h | m/s
 digit_rate = 4.0               # digits change at most this often a second
 plate = "clear"                # plates: clear (light frosted, chosen) | glass (darker, 0.6.1-0.9) | flat (0.6)
 
@@ -582,7 +596,7 @@ speed = "auto"                 # auto: airspeed when the file has it, else groun
 role = "pilot"                 # after the callsign: pilot | name (the file's Name) | none
 score = true                   # SCORE: own scoring time, rule to the winning time
 win = "word"                   # tag on a win: word (WIN in green, the time small) | box (as in 0.6)
-callsign = true                # tag: the callsign in the tab; false: a narrow tab of the colour only
+# callsign = true              # tag: the callsign in the tab; false: a narrow tab of the colour only (default: false where the strip names the aircraft, else true)
 score_zero = "faint"           # tag: SCORE at zero faint | hide (the tab alone until it first scores)
 size = 1.0                     # the labels at the aircraft, times the style's own size
 opponent = true                # block and outline: OPP, the opponent's scoring time
@@ -591,7 +605,7 @@ offscreen = "edge"             # aircraft outside the frame: label at the edge |
 
 [overlay.strip]                # a pursuit game only: each aircraft's values along the bottom
 show = true
-rows = ["speed", "height", "g", "off_angle"]
+rows = ["speed", "height"]     # any of speed, height, g, off_angle
 range = true                   # range R and closing speed VC between the two panels
 second = "auto"                # the other system small under each value: auto | metric | aviation | none
 
@@ -621,7 +635,7 @@ color = "white"                # white | scorer (the colour of the aircraft that
 close_time = 0.25              # video s the brackets take to close in when the zone takes it
 
 [overlay.trail]
-style = "dots"                 # dots (chosen) | line | ribbon | 3d | none
+style = "line"                 # line (default) | dots | ribbon | 3d | none
 
 [overlay.placement]
 dwell = 1.0                    # a block rests at least this long after it arrives
@@ -778,8 +792,9 @@ green in two shades: #40C878 for rules, fills and the scoring cone, #80F0AE
 for text on a plate.
 
 **Tag and strip (a pursuit game, the default).** Chosen from sample frames on
-2026-12-13. The label at each aircraft is a *tag*: the callsign in a tab of
-the aircraft's colour on the leader side, then only the aircraft's own scoring
+2026-12-13. The label at each aircraft is a *tag*: a tab of
+the aircraft's colour on the leader side (with the callsign in it where
+`callsign` says so, below), then only the aircraft's own scoring
 time, "SCORE", in bold with a thin rule to the winning time. It is green
 while the aircraft scores and faint at zero. On a win it says WIN in the
 SCORE value's size in the same green, with the time small and dim after it
@@ -787,13 +802,16 @@ SCORE value's size in the same green, with the time small and dim after it
 so it keeps its width. Being scored on is not said again: it is the
 opponent's SCORE, and the marker shows it on the aircraft. The values are in the
 head-to-head *strip* along the bottom of the safe area: a panel per aircraft
-(the first of the pair on the left, its tab on the outer side) with speed,
-height, load factor and ANGLE (speed as `[overlay.label] speed` chooses), and
+(the first of the pair on the left, its tab on the outer side) with speed
+and height (`[overlay.strip] rows`; load factor `g` and ANGLE `off_angle`
+can be added, as before 2026-12-24; speed as `[overlay.label] speed`
+chooses), and
 range and closing speed in the middle, laid out the same way. Every value is in
-one system, as an aircraft HUD keeps one (kt and ft by default;
-`range_unit = "auto"` follows `units`), with its value in the other system
-small under it (`[overlay.strip] second`: m/s and m under aviation units,
-kt and ft under metric, or none; a unit the same in both is shown once:
+one system, as an aircraft HUD keeps one (m/s and m by default, kt and ft
+with `units = "aviation"`; `range_unit = "auto"` follows `units`), with its
+value in the other system small under it (`[overlay.strip] second`: kt and
+ft under metric units, m/s and m under aviation, or none; a unit the same
+in both is shown once:
 with `speed_unit = "m/s"` under aviation units the speeds have no second
 value, under metric units they keep kt; the speed tape of the HUD over a
 large cockpit picture follows `speed_unit` too),
@@ -811,10 +829,12 @@ in the blocks; `bar = "state"` as well colours their bars as in 0.5 (the
 callsign is larger and the leader firmer since). Without a pursuit game of exactly
 two aircraft there is no strip, and labels are blocks.
 
-**Tag and mark options.** Added on 2026-12-21, each off by default. Where
-the strip names the aircraft, `[overlay.label] callsign = false` leaves the
-callsign out of the tag: a narrow tab of the aircraft's colour beside its
+**Tag and mark options.** Added on 2026-12-21. Where
+the strip names the aircraft, the callsign is left out of the tag (the
+default since 2026-12-24; `[overlay.label] callsign = true` puts it back,
+`false` leaves it out everywhere): a narrow tab of the aircraft's colour beside its
 SCORE time (alone, without a pursuit game, the tab is a small square of the colour).
+The others are off by default.
 `score_zero = "hide"` leaves the SCORE time out while it is zero and the
 aircraft is not scoring, so a tag is the tab alone until its aircraft first
 scores (`faint`, the default, shows it quiet). `size` scales the labels at

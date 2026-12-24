@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The default look of a scene, chosen by the user on 2026-12-24 from the
+  clips of a pursuit study. A scene file that sets none of these now gives
+  another picture; each earlier value is still an option:
+  - ground and sky: `[environment] palette = "meadow"` (new: the sky of
+    `clear` with few clouds, haze 7 km off, six light field colours) and
+    `ground_style = "grid"` with lines of one weight every 20 m over
+    `fill = "fields"`, `contrast = 0.6`. Before: `palette = "clear"`,
+    `ground_style = "fields"`; the dark grid of 0.10 is written out in
+    docs/SCENE.md, "The default look";
+  - units: `[overlay] units = "metric"`, and metric speeds are m/s (km/h
+    with `speed_unit = "km/h"`). Before: `units = "aviation"`;
+  - the strip: `[overlay.strip] rows = ["speed", "height"]`. Before:
+    `["speed", "height", "g", "off_angle"]`;
+  - the tag: the callsign is left out where the strip names the aircraft
+    (`[overlay.label] callsign` unset). Before: `callsign = true`;
+  - trails: `[overlay.trail] style = "line"`. Before: `"dots"`.
+- Fleet scenes keep their look: `clear`, `fields`, and the dark grid when
+  `ground_style = "grid"` (`FleetEnvironment`, `FleetGridConfig`).
+- README pictures of the pursuit game made again in the default look
+  (`docs/images/pursuit-meadow*`); the earlier ones stay for the page of
+  0.11.0.
+
 ## 0.11.0
 
 ### Added

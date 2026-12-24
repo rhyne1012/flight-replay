@@ -249,6 +249,8 @@ class Overlay:
         if shown:
             system = "metric" if config.units == "metric" else "aviation"
             speed = None if config.speed_unit == "auto" else config.speed_unit
+            if speed is None and system == "metric":
+                speed = "m/s"  # as the overlay's own metric set
             self.main_symbols = Symbols(
                 ins.main_symbols, layout.fov, units=system, speed_unit=speed
             )
@@ -260,7 +262,8 @@ class Overlay:
         if style == "tag":
             self.label = TagLabel(scaled_look(self._plate(TAG), lab.size),
                                   self.measures.rule.win_s, lab.score,
-                                  self.readouts.score_template(), lab.win, lab.callsign,
+                                  self.readouts.score_template(), lab.win,
+                                  self.strip is None if lab.callsign is None else lab.callsign,
                                   lab.score_zero)  # fmt: skip
             self.lengths = tuple(lab.leaders or BLOCK_LEADERS)
         elif style == "chip":

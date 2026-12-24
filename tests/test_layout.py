@@ -230,8 +230,9 @@ def test_the_cockpit_huds_speed_tape_follows_speed_unit(tmp_path):
 
     assert tape_unit('\n[overlay]\nspeed_unit = "m/s"\n') == "m/s"
     assert tape_unit('\n[overlay]\nunits = "metric"\nspeed_unit = "kt"\n') == "kt"
-    assert tape_unit("") == "kt"
-    assert tape_unit('\n[overlay]\nunits = "metric"\n') == "km/h"
+    assert tape_unit("") == "m/s"  # metric, the default: as the strip
+    assert tape_unit('\n[overlay]\nunits = "metric"\nspeed_unit = "km/h"\n') == "km/h"
+    assert tape_unit('\n[overlay]\nunits = "aviation"\n') == "kt"
 
 
 def test_the_trimmed_hud_reads_the_strip_values():

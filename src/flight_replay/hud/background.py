@@ -48,6 +48,24 @@ PALETTES: dict[str, Palette] = {
             (110, 96, 70),
         ),
     ),
+    # The 3D scene's default: the clear sky with few clouds and thin haze over
+    # light fields, so aircraft colours, trails and labels stay apart from the ground.
+    "meadow": Palette(
+        zenith=(52, 112, 196),
+        horizon=(178, 205, 232),
+        clouds=(245, 246, 248),
+        cloud_cover=0.12,
+        haze=(186, 202, 218),
+        haze_distance=7000.0,
+        fields=(
+            (150, 178, 120),
+            (165, 190, 135),
+            (190, 196, 150),
+            (146, 172, 112),
+            (176, 198, 150),
+            (172, 186, 132),
+        ),
+    ),
     "bright": Palette(
         zenith=(160, 190, 225),
         horizon=(236, 240, 246),

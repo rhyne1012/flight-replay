@@ -673,3 +673,20 @@ def test_every_panels_shots_fit_the_tracks(tmp_path, shots, message):
             "tracks": {"file": str(f)}, "panel": [{}, {"shot": shots}]})  # fmt: skip
     with pytest.raises(SceneError, match=message.replace("panel 2 ", "panel 1 ")):
         load_fleet_scene(tmp_path / "s.toml", {"tracks": {"file": str(f)}, "shot": shots})
+
+
+def test_fleet_environment_keeps_its_own_defaults():
+    """A fleet scene's [environment] is the pursuit scene's table with the
+    fleet's defaults: the clear palette, the fields ground, the dark grid."""
+    from flight_replay.scene.config import EnvironmentConfig
+    from flight_replay.scene.fleet.config import FleetEnvironment
+
+    fleet, scene = FleetEnvironment(), EnvironmentConfig()
+    assert (fleet.palette, fleet.ground_style) == ("clear", "fields")
+    grid = fleet.grid.grid()
+    assert (grid.minor, grid.major, grid.color, grid.fill, grid.contrast) == (
+        10.0, 50.0, "#3c4148", "plain", 1.0,
+    )  # fmt: skip
+    assert (scene.palette, scene.ground_style) == ("meadow", "grid")
+    assert scene.grid.grid() != grid
+    assert FleetEnvironment(grid={"fill": "grass"}).grid.fill == "grass"

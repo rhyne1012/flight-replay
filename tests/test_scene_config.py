@@ -477,8 +477,8 @@ def test_environment_sets_haze_and_clouds_over_the_palette():
     from flight_replay.scene.environment import sky_texture
 
     plain = EnvironmentConfig()
-    assert plain.colours() is PALETTES["clear"]  # nothing set: the palette itself
-    assert plain.palette_text() == "clear"
+    assert plain.colours() is PALETTES["meadow"]  # nothing set: the palette itself
+    assert plain.palette_text() == "meadow"
     env = parse_scene({"environment": {"palette": "dusk", "haze_distance": 900,
                                        "cloud_cover": 0.0}}).environment  # fmt: skip
     pal = env.colours()
@@ -502,8 +502,10 @@ def test_ground_fills_and_field_colours_in_the_scene_file():
     grid = env.grid.grid()
     assert grid.fill == "fields" and grid.contrast == 0.6
     assert env.colours().fields == ((0x96, 0xB2, 0x78), (0xAA, 0xBB, 0xCC))
-    assert env.palette_text() == "clear (2 field colours)"
-    assert parse_scene({}).environment.grid.grid().fill == "plain"
+    assert env.palette_text() == "meadow (2 field colours)"
+    default = parse_scene({}).environment
+    assert default.ground_style == "grid" and default.grid.grid().fill == "fields"
+    assert (default.grid.minor, default.grid.major, default.grid.contrast) == (20.0, 400.0, 0.6)
     for bad, expected in (
         ({"grid": {"fill": "mown", "minor": 10, "major": 30}}, "even number"),
         ({"grid": {"fill": "moss"}}, "fill"),
@@ -551,3 +553,12 @@ def test_old_option_names_still_read_and_are_listed(scene_dir):
         'cone.state = "lock" (now "ring")',
     ]
     assert "old names: overlay.designator (now marker)" in s.summary()
+
+
+def test_meadow_palette_is_the_clear_sky_over_light_fields():
+    from flight_replay.hud.background import PALETTES
+
+    meadow, clear = PALETTES["meadow"], PALETTES["clear"]
+    assert (meadow.zenith, meadow.horizon, meadow.haze) == (clear.zenith, clear.horizon, clear.haze)
+    assert meadow.haze_distance == 7000.0 and meadow.cloud_cover == 0.12
+    assert min(sum(c) for c in meadow.fields) > max(sum(c) for c in clear.fields)  # lighter
