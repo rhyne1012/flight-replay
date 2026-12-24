@@ -372,6 +372,14 @@ class TrailOptions(_Opts):
     )
     every: float = Field(1.0, gt=0)  # dots: seconds between dots
     length: float | None = Field(None, ge=0)  # seconds of trail (default: each aircraft's trail)
+    plates: Literal["under", "cut"] = Field(
+        "under",
+        description=(
+            "a trail that meets a tag or the strip: under (it runs under their glass, which "
+            "blurs it; where they have no glass it is cut as before; chosen 2026-12-24) or cut "
+            "(it stops at a rectangle a little larger than the block, as before)"
+        ),
+    )
 
 
 class StripOptions(_Opts):

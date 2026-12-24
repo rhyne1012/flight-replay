@@ -47,7 +47,7 @@ INSET_0_11 = {"name": "tab", "frame": "glass"}
 AS_IN_0_5 = {
     **LOOK_0_11,
     "units": "aviation",
-    "trail": {"style": "dots"},
+    "trail": {"style": "dots", "plates": "cut"},
     "label": {"style": "block"},
     "strip": {"show": False},
     "range_unit": "m",
@@ -62,7 +62,7 @@ AS_IN_0_11 = {
     "units": "aviation",
     "label": {"callsign": True, **TAG_0_11},
     "strip": {"rows": ["speed", "height", "g", "off_angle"], "layout": "panels"},
-    "trail": {"style": "dots"},
+    "trail": {"style": "dots", "plates": "cut"},
 }
 
 SHOTS = {
