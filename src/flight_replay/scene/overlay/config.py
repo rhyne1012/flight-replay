@@ -205,11 +205,12 @@ class LabelOptions(_Opts):
             "on the SCORE row; amber OPP value while it grows"
         ),
     )
-    callsign: bool = Field(
-        True,
+    callsign: bool | None = Field(
+        None,
         description=(
             "tag: the callsign in the tab; false leaves it out, a narrow tab of the aircraft's "
-            "colour beside the SCORE time only (for when the strip names the aircraft)"
+            "colour beside the SCORE time only; default: left out where the strip names the "
+            "aircraft, shown without the strip"
         ),
     )
     score_zero: Literal["faint", "hide"] = Field(
@@ -331,10 +332,10 @@ class TrailOptions(_Opts):
     """Where each aircraft has been, drawn in 2D under the aircraft."""
 
     style: Literal["dots", "line", "ribbon", "3d", "none"] = Field(
-        "dots",
+        "line",
         description=(
-            "dots: a faint line with a dot every second (radar history); line: a fading outlined "
-            "line; ribbon: a tapering band; 3d: the renderer's own trail; none"
+            "line: a fading outlined line; dots: a faint line with a dot every second (radar "
+            "history); ribbon: a tapering band; 3d: the renderer's own trail; none"
         ),
     )
     every: float = Field(1.0, gt=0)  # dots: seconds between dots
@@ -348,15 +349,18 @@ class StripOptions(_Opts):
 
     show: bool = True  # draw it (only for exactly two aircraft with a scoring pair)
     rows: list[Literal["speed", "height", "g", "off_angle"]] = Field(
-        default_factory=lambda: list(LABEL_ROWS),
-        description="values in each panel, in this order (speed as [overlay.label] speed chooses)",
+        default_factory=lambda: ["speed", "height"],
+        description=(
+            "values in each panel, in this order, of speed, height, g, off_angle (speed as "
+            "[overlay.label] speed chooses)"
+        ),
     )
     range: bool = True  # range and closing speed between the panels
     second: Literal["auto", "metric", "aviation", "none"] = Field(
         "auto",
         description=(
             "each speed, height, range and closing speed also in the other system, small under it: "
-            "auto is metric (m/s, m) under aviation units and aviation (kt, ft) under metric; "
+            "auto is aviation (kt, ft) under metric units and metric (m/s, m) under aviation; "
             "a unit the same in both (range in m with aviation units) is shown once; none "
             "shows one system only"
         ),
@@ -565,11 +569,11 @@ class OverlayConfig(_Opts):
     RENAMED: ClassVar[dict[str, str]] = {"designator": "marker"}
 
     show: bool = True  # false: no overlay (as --no-overlay)
-    units: Literal["aviation", "metric"] = "aviation"  # aviation: kt and ft; metric: km/h and m
+    units: Literal["aviation", "metric"] = "metric"  # metric: m/s and m; aviation: kt and ft
     range_unit: Literal["auto", "m", "ft"] = Field(
         "auto",
         description=(
-            "unit of the range: auto follows units (ft with aviation, m with metric), as a "
+            "unit of the range: auto follows units (m with metric, ft with aviation), as a "
             "plane's HUD keeps one system"
         ),
     )
@@ -577,7 +581,7 @@ class OverlayConfig(_Opts):
         "auto",
         description=(
             "unit of speed and closing speed (and of the speed tape of the HUD over a large "
-            "cockpit picture): auto follows units (kt with aviation, km/h with metric); the small "
+            "cockpit picture): auto follows units (m/s with metric, kt with aviation); the small "
             "second value under it stays the other system's, and is left out where it would be "
             "the same unit (m/s under m/s)"
         ),

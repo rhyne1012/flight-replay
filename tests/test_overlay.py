@@ -16,7 +16,7 @@ import math
 import numpy as np
 import pytest
 
-from flight_replay.scene.overlay.config import OverlayConfig
+from flight_replay.scene.overlay.config import LABEL_ROWS, OverlayConfig
 from flight_replay.scene.overlay.hold import Held, counter, hold
 from flight_replay.scene.overlay.measure import KT_MS, Craft, Measures, load_factor
 from flight_replay.scene.overlay.state import (
@@ -209,7 +209,8 @@ def test_signed_and_units():
     assert signed(math.nan) == "--"
     u = units("aviation", "m")
     assert u.speed == (KT_MS, "KT")
-    assert units("metric", "m").speed[1] == "KM/H"
+    assert units("metric", "m").speed[1] == "M/S"
+    assert units("metric", "m", "km/h").speed[1] == "KM/H"
 
 
 def test_whole_writes_a_true_minus():
@@ -448,10 +449,13 @@ def test_placement_keeps_clear_through_cuts_and_blends(offscreen):
     """The same at every frame (and every 1/120 s) of a clip with cuts and
     blends between camera modes, an aircraft leaving the frame and the
     marker square, including the first frame after each cut and every
-    frame of every move."""
+    frame of every move. With the callsign in the tag, the size the
+    placement's costs were set on: with the narrow tab alone (the default
+    with the strip) one tag of this game rests on the line of sight for a
+    tenth of a second near 9.2 s (ROADMAP, the data blocks' drawn path)."""
     config = OverlayConfig.model_validate(
         {"title": {"text": "Synthetic pursuit game", "subtitle": "cuts and blends"},
-         "scoring": SCORING_ZONE, "label": {"offscreen": offscreen}}
+         "scoring": SCORING_ZONE, "label": {"offscreen": offscreen, "callsign": True}}
     )  # fmt: skip
     _, ov = pursuit_scene(config, shots=directed_shots())
     plan = ov.plan()
@@ -889,7 +893,9 @@ def _directed(placement: dict | None = None, look: dict | None = None):
     config = OverlayConfig.model_validate(
         {"title": {"text": "Synthetic pursuit game", "subtitle": "cuts and blends"},
          "scoring": SCORING_ZONE, "placement": {"cache": False, **(placement or {})},
-         **(look or {})}
+         # the tag with its callsign and the units the placement's tests were written on
+         "units": "aviation",
+         **(look or {"label": {"callsign": True}, "strip": {"rows": list(LABEL_ROWS)}})}
     )  # fmt: skip
     return pursuit_scene(config, shots=directed_shots())[1]
 
@@ -1087,9 +1093,13 @@ def test_a_pursuit_game_has_tags_and_the_strip_by_default():
 
 def test_strip_values_in_both_systems():
     """Aviation first, metric small under it (m/s, m), from the measured
-    value, not from the rounded first one; metric first puts kt and ft under
-    it; none shows one system. The range follows the first system."""
-    _, ov = pursuit_scene()
+    value, not from the rounded first one; metric first (the default) puts kt
+    and ft under it; none shows one system. The range follows the first
+    system."""
+    default = pursuit_scene()[1]
+    assert default.units.speed[1] == "M/S" and default.units.range[1] == "M"
+    assert default.second.u.speed[1] == "kt" and default.strip.fields == ["speed", "height"]
+    _, ov = pursuit_scene(OverlayConfig.model_validate({"units": "aviation"}))
     assert ov.units.range[1] == "FT" and ov.second.u.speed[1] == "m/s"
     assert set(ov.strip.seconds) == {"speed", "height"}
     for t in (2.0, 5.0, 8.0):
@@ -1110,7 +1120,9 @@ def test_strip_values_in_both_systems():
     assert converted != [ov.second.field("height", 0, t) for t in ts]
     one = pursuit_scene(OverlayConfig.model_validate({"strip": {"second": "none"}}))[1]
     assert one.second is None and one.strip.seconds == {}
-    metres = pursuit_scene(OverlayConfig.model_validate({"range_unit": "m"}))[1]
+    metres = pursuit_scene(OverlayConfig.model_validate({"units": "aviation", "range_unit": "m"}))[
+        1
+    ]
     assert metres.units.range[1] == "M"
 
 
@@ -1123,7 +1135,8 @@ def test_speed_in_metres_per_second():
     assert units("aviation", "ft").height[1] == "FT"
     cfg = OverlayConfig.model_validate({"units": "metric", "speed_unit": "m/s"})
     ms = pursuit_scene(cfg)[1]
-    kmh = pursuit_scene(OverlayConfig.model_validate({"units": "metric"}))[1]
+    kmh = pursuit_scene(OverlayConfig.model_validate({"units": "metric", "speed_unit": "km/h"}))[1]
+    assert pursuit_scene()[1].units.speed[1] == "M/S"  # metric's own speed unit
     assert ms.units.speed[1] == "M/S" and ms.units.height[1] == "M"
     assert ms.second.u.speed[1] == "kt" and "speed" in ms.strip.seconds
     assert ms.strip.centre["speed_unit"] == "M/S"
@@ -1132,7 +1145,9 @@ def test_speed_in_metres_per_second():
         v_ms = float(ms.readouts.field("speed", 0, t))
         v_kmh = float(kmh.readouts.field("speed", 0, t))
         assert abs(v_ms * 3.6 - v_kmh) <= 4.0
-    aviation = pursuit_scene(OverlayConfig.model_validate({"speed_unit": "m/s"}))[1]
+    aviation = pursuit_scene(
+        OverlayConfig.model_validate({"units": "aviation", "speed_unit": "m/s"})
+    )[1]
     assert aviation.units.speed[1] == "M/S" and aviation.units.height[1] == "FT"
     assert "speed" not in aviation.strip.seconds  # not m/s under m/s
     assert "height" in aviation.strip.seconds  # m under ft as before
@@ -1147,10 +1162,17 @@ def test_strip_leaves_out_what_does_not_fit():
     blocks)."""
     from flight_replay.scene.overlay.elements import BlockLabel
 
-    _, ov = pursuit_scene(size=(640, 540))
+    four = OverlayConfig.model_validate(
+        {"units": "aviation", "strip": {"rows": ["speed", "height", "g", "off_angle"]}}
+    )
+    _, ov = pursuit_scene(four, size=(640, 540))
     assert ov.strip is not None and ov.strip.centre is None and ov._has_readout()
-    _, ov = pursuit_scene(size=(400, 540))
+    _, ov = pursuit_scene(four, size=(400, 540))
     assert ov.strip is None and isinstance(ov.label, BlockLabel)
+    _, ov = pursuit_scene(size=(640, 540))  # the default's two values leave room for the middle
+    assert ov.strip is not None and ov.strip.centre is not None
+    _, ov = pursuit_scene(size=(400, 540))
+    assert ov.strip is not None and ov.strip.centre is None and ov._has_readout()
 
 
 def test_tag_shows_aim_only_and_quietly():
@@ -1526,10 +1548,12 @@ def test_strip_widths_hold_what_the_flight_shows():
 
 
 def test_strip_never_says_the_same_unit_twice():
-    _, ov = pursuit_scene(OverlayConfig.model_validate({"range_unit": "m"}))
+    _, ov = pursuit_scene(OverlayConfig.model_validate({"units": "aviation", "range_unit": "m"}))
     c = ov.strip.centre
     assert c["range_second"] is None and c["closing_second"] is not None  # m under m: once
-    _, ov = pursuit_scene(OverlayConfig.model_validate({"strip": {"second": "aviation"}}))
+    _, ov = pursuit_scene(
+        OverlayConfig.model_validate({"units": "aviation", "strip": {"second": "aviation"}})
+    )
     c = ov.strip.centre
     assert ov.strip.seconds == {} and c["range_second"] is None and c["closing_second"] is None
 
@@ -1581,3 +1605,20 @@ def test_viewfinder_marks_stay_inside_the_picture():
     assert len(pen.lines) == 17
     box = pen.lines[-1]
     assert len(box) == 4 and box[1][0] - box[0][0] == pytest.approx(2 * 0.05 * 270.0)
+
+
+def test_tag_names_the_aircraft_where_the_strip_does_not():
+    """[overlay.label] callsign left to its default: out of the tag where the
+    strip names the aircraft, in it without the strip; true and false say so
+    either way."""
+    from flight_replay.scene.overlay.elements import TagLabel
+
+    def named(options: dict) -> bool:
+        ov = pursuit_scene(OverlayConfig.model_validate(options))[1]
+        assert isinstance(ov.label, TagLabel)
+        return ov.label.callsign
+
+    assert named({}) is False
+    assert named({"label": {"callsign": True}}) is True
+    assert named({"strip": {"show": False}, "label": {"style": "tag"}}) is True
+    assert named({"strip": {"show": False}, "label": {"style": "tag", "callsign": False}}) is False

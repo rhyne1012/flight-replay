@@ -31,6 +31,7 @@ from flight_replay.scene.config import (
     PLACEHOLDER,
     PLACEHOLDER_SPAN_M,
     EnvironmentConfig,
+    GridConfig,
     ModelConfig,
     OutputConfig,
     SceneError,
@@ -411,12 +412,35 @@ class ComparisonOptions(_Table):
         return _check_color(v)
 
 
+class FleetGridConfig(GridConfig):
+    """[environment.grid] of a fleet scene: the dark test-range surface."""
+
+    minor: float = Field(10.0, gt=0)  # metres between minor lines
+    major: float = Field(50.0, gt=0)  # metres between major lines (a whole multiple of minor)
+    color: str = "#3c4148"  # the surface
+    minor_color: str = "#596069"  # minor lines
+    major_color: str = "#7b8590"  # major lines
+    minor_width: float = Field(0.15, gt=0)  # metres
+    major_width: float = Field(0.4, gt=0)  # metres
+    fill: Literal["plain", "grass", "mown", "patch", "fields"] = "plain"  # under the lines
+    contrast: float = Field(1.0, ge=0, le=3)  # fields and patch: spread of their colours
+
+
+class FleetEnvironment(EnvironmentConfig):
+    """[environment] of a fleet scene: the pursuit scene's table with the
+    fleet's own defaults (the clear palette, the fields ground, a dark grid)."""
+
+    palette: str = "clear"  # sky and ground colours (the HUD background palettes)
+    ground_style: Literal["fields", "grid"] = "fields"  # fields, or grid ([environment.grid])
+    grid: FleetGridConfig = Field(default_factory=FleetGridConfig)  # [environment.grid]
+
+
 class FleetSceneConfig(_Table):
     """A whole fleet scene file."""
 
     tracks: TracksConfig  # [tracks]
     output: OutputConfig = Field(default_factory=OutputConfig)  # [output]
-    environment: EnvironmentConfig = Field(default_factory=EnvironmentConfig)  # [environment]
+    environment: FleetEnvironment = Field(default_factory=FleetEnvironment)  # [environment]
     models: dict[str, ModelConfig] = Field(default_factory=dict)  # [models.NAME]
     fleet: FleetOptions = Field(default_factory=FleetOptions)  # [fleet]
     annotations: AnnotationsConfig = Field(default_factory=AnnotationsConfig)  # [annotations]

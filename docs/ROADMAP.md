@@ -97,6 +97,15 @@ can be chosen in the scene file.
   Blocks are gliding most of the time (about three quarters of the time on
   the pursuit games): fewer small corrections may be calmer still.
 
+### The narrow tag and the line of sight
+
+With the callsign left out of the tag (the default with the strip since
+2026-12-24) the tag is narrower and the planner places it otherwise: in the
+synthetic directed game one tag rests on the line of sight for about 0.1 s
+(near 9.2 s, `offscreen = "edge"`), which the wide tag does not. The
+placement tests pin `callsign = true`. To look at: whether the planner's
+costs, tuned with the wide tag, want another look for the narrow one.
+
 ### Moving control surfaces
 
 Ailerons, elevator, rudder and flaps that move with the data (asked for by

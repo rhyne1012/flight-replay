@@ -911,7 +911,7 @@ GroundOpt = Annotated[
     typer.Option(help="Ground level, metres AMSL (default: the file's reference, usually 0)."),
 ]
 SceneBgOpt = Annotated[
-    str | None, typer.Option(help="Sky and ground: " + ", ".join(PALETTES) + ". Default: clear.")
+    str | None, typer.Option(help="Sky and ground: " + ", ".join(PALETTES) + ". Default: meadow.")
 ]
 SceneSizeOpt = Annotated[
     str | None, typer.Option(help="Frame size WIDTHxHEIGHT. Default: 1920x1080.")

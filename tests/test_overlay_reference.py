@@ -32,6 +32,8 @@ TITLE = {"text": "Synthetic pursuit game 合成", "subtitle": "two circles · se
 # The look of 0.5 without the strip: data blocks with their rows, range on the line in metres,
 # flat plates and the plain marker square.
 AS_IN_0_5 = {
+    "units": "aviation",
+    "trail": {"style": "dots"},
     "label": {"style": "block"},
     "strip": {"show": False},
     "range_unit": "m",
@@ -39,18 +41,33 @@ AS_IN_0_5 = {
     "marker": {"style": "square"},
 }
 
+# The defaults of 0.6 to 0.11: the callsign in the tag, four values a panel in kt and ft with
+# m/s and m under them, history dots.
+AS_IN_0_11 = {
+    "units": "aviation",
+    "label": {"callsign": True},
+    "strip": {"rows": ["speed", "height", "g", "off_angle"]},
+    "trail": {"style": "dots"},
+}
+
 SHOTS = {
-    # The chosen look (2026-12-13, corner brackets 2026-12-14, light glass 2026-12-15): tags with
-    # SCORE, the bottom strip in kt and ft with m/s and m under them, history dots, shadow title
-    # and clock.
-    "tag-scoring": (7.2, {"title": TITLE, "scoring": SCORING}),
-    "tag-apart": (3.0, {"title": TITLE, "scoring": SCORING}),
+    # The defaults (2026-12-24): a narrow tab of the aircraft's colour and SCORE at each
+    # aircraft, speed and height a panel in m/s and m with kt and ft under them, line trails.
+    "default-scoring": (7.2, {"title": TITLE, "scoring": SCORING}),
+    "default-apart": (3.0, {"title": TITLE, "scoring": SCORING}),
+    # The look chosen on 2026-12-13 (corner brackets 2026-12-14, light glass 2026-12-15), the
+    # default until 0.11: tags with the callsign, the strip in kt and ft, history dots.
+    "tag-scoring": (7.2, {"title": TITLE, "scoring": SCORING, **AS_IN_0_11}),
+    "tag-apart": (3.0, {"title": TITLE, "scoring": SCORING, **AS_IN_0_11}),
     # The darker glass plates of 0.6.1 to 0.9 (kept as plate = "glass"; light glass is the default
     # since 2026-12-15).
-    "tag-glass": (7.2, {"title": TITLE, "scoring": SCORING, "plate": "glass"}),
+    "tag-glass": (7.2, {"title": TITLE, "scoring": SCORING, "plate": "glass", **AS_IN_0_11}),
     # The cockpit pictures over the strip's panels (2026-12-14): 80 degrees, lean symbols, the
     # own cone as a ring round the nose, glass edge.
-    "tag-insets": (7.2, {"title": TITLE, "scoring": SCORING, "inset": {"show": True}}),
+    "tag-insets": (
+        7.2,
+        {"title": TITLE, "scoring": SCORING, "inset": {"show": True}, **AS_IN_0_11},
+    ),
     # The look of 0.5: data blocks, plate readout.
     "block-scoring": (7.2, {"title": TITLE, "scoring": SCORING, **AS_IN_0_5}),
     "block-apart": (3.0, {"title": TITLE, "scoring": SCORING, **AS_IN_0_5}),
@@ -65,6 +82,7 @@ SHOTS = {
             "trail": {"style": "line"},
             "scoring": SCORING,
             "strip": {"show": False},
+            "units": "aviation",
             "range_unit": "m",
         },
     ),
@@ -77,6 +95,7 @@ SHOTS = {
             "trail": {"style": "ribbon"},
             "scoring": SCORING,
             "strip": {"show": False},
+            "units": "aviation",
             "range_unit": "m",
         },
     ),
