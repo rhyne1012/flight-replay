@@ -235,12 +235,14 @@ class LabelOptions(_Opts):
             "chosen 2026-12-24) or plate (the plate [overlay] plate chooses, as before)"
         ),
     )
-    identity: Literal["leader", "tab"] = Field(
-        "leader",
+    identity: Literal["stain", "leader", "tab"] = Field(
+        "stain",
         description=(
-            "tag: where the aircraft's colour is: leader (the leader line to the aircraft is "
-            "drawn in it; chosen 2026-12-24) or tab (a tab of the colour on the leader side, as "
-            "before)"
+            "tag: where the aircraft's colour is: stain (no leader: the tag is a capsule of the "
+            "plates' glass, as the strip's bar, stained with the colour at the end beside the "
+            "aircraft; the stain runs along the glass while the tag passes the aircraft; backing "
+            "is not used; chosen 2026-12-24), leader (the leader line to the aircraft is drawn "
+            "in it) or tab (a tab of the colour on the leader side, as before)"
         ),
     )
     score_zero: Literal["faint", "hide"] = Field(

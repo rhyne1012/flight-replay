@@ -66,9 +66,9 @@ AS_IN_0_11 = {
 }
 
 SHOTS = {
-    # The defaults (2026-12-24): Score on a shadow at each aircraft, its leader in the
-    # aircraft's colour; speed and height in m/s and m with kt and ft under them on one bar
-    # stained at its ends; line trails; B612 throughout.
+    # The defaults (2026-12-24): Score on a capsule of glass at each aircraft, stained with
+    # the aircraft's colour at the end beside it; speed and height in m/s and m with kt and
+    # ft under them on one bar stained at its ends; line trails; B612 throughout.
     "default-scoring": (7.2, {"title": TITLE, "scoring": SCORING}),
     "default-apart": (3.0, {"title": TITLE, "scoring": SCORING}),
     # and its cockpit pictures: in the bottom corners beside the bar, an edge in each colour.

@@ -97,18 +97,21 @@ can be chosen in the scene file.
   Blocks are gliding most of the time (about three quarters of the time on
   the pursuit games): fewer small corrections may be calmer still.
 
-### The tag without a plate and the placement
+### The narrow tag and the placement
 
 The planner's costs were tuned with the tag of 0.6 to 0.11 (a plate, the
-callsign in a tab). The default tag since 2026-12-24 is narrower (text
-alone, no callsign where the strip names the aircraft) and is placed
+callsign in a tab). The default tag since 2026-12-24 is narrower (a
+capsule with Score alone, no callsign where the strip names the aircraft)
+and is placed
 otherwise: with the callsign left out, in the synthetic directed game one
 tag rests on the line of sight for about 0.1 s (near 9.2 s,
 `offscreen = "edge"`), which the wide tag does not. The placement tests
-pin `callsign = true`. To look at: the costs for the narrow tag; a least
-length for the leader, which now carries the aircraft's colour and is hard
-to see when short; text without a plate over the symbols of a large
-cockpit picture.
+pin `callsign = true`. To look at: the costs for the narrow tag; with no
+leader drawn (`identity = "stain"`) a tag far from its aircraft is tied to
+it by the stain's end and colour alone, so a shorter greatest distance may
+serve; with `identity = "leader"`, a least length for the leader, which
+carries the colour and is hard to see when short, and text without a plate
+over the symbols of a large cockpit picture.
 
 ### Moving control surfaces
 

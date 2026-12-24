@@ -139,6 +139,8 @@ class TagLook:
     shadow: Shadow | None = None  # under the text where there is no plate
     color_leader: float = 3.4  # the leader in the aircraft's colour ([overlay.label] identity)
     name_gap: float = 12.0  # between a callsign written without a tab and SCORE
+    stain: float = 70.0  # identity = "stain": how far the colour reaches along the capsule
+    stain_alpha: int = 170  # and its strength where it is full (0 to 255), as the strip's bar
 
 
 TAG = TagLook()

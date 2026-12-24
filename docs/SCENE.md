@@ -540,10 +540,12 @@ field of many flights seen from far off is another picture.
 2026-12-24, to take away what is not information: text stands on the
 picture and colour is kept for what it means. One face, B612, for
 everything (the title and the clock too: its digits are of one width);
-units in lower case and `Score` (`[overlay] case`); the tag without a
-plate, its text on a soft shadow, and the leader to the aircraft in the
-aircraft's colour instead of a tab (`[overlay.label] backing`,
-`identity`); the strip as one short bar of glass in the middle with each
+units in lower case and `Score` (`[overlay] case`); the tag as a small
+capsule of the bar's glass with no leader and no tab, stained with the
+aircraft's colour at the end beside the aircraft (`[overlay.label]
+identity`; the stain is where the aircraft is along the capsule, so it
+runs along the glass while the tag passes over or under the aircraft);
+the strip as one short bar of glass in the middle with each
 end stained with its aircraft's colour, as glass is, under a white
 callsign (`[overlay.strip] layout`); the
 rate of slow motion on a small capsule of the same glass
@@ -638,8 +640,8 @@ role = "pilot"                 # after the callsign: pilot | name (the file's Na
 score = true                   # SCORE: own scoring time, rule to the winning time
 win = "word"                   # tag on a win: word (WIN in green, the time small) | box (as in 0.6)
 # callsign = true              # tag: the callsign beside SCORE (default: false where the strip names the aircraft, else true)
-backing = "shadow"             # tag: text on a soft shadow (default) | plate
-identity = "leader"            # tag: the aircraft's colour on its leader line (default) | tab (a tab of the colour)
+backing = "shadow"             # tag with identity leader or tab: text on a soft shadow (default) | plate
+identity = "stain"             # tag: the aircraft's colour as a stain on a capsule of glass, no leader (default) | leader (text alone, the leader line in the colour) | tab (a tab of the colour)
 score_zero = "faint"           # tag: SCORE at zero faint | hide (the tab alone until it first scores)
 size = 1.0                     # the labels at the aircraft, times the style's own size
 opponent = true                # block and outline: OPP, the opponent's scoring time
@@ -841,10 +843,13 @@ for text on a plate.
 **Tag and strip (a pursuit game, the default).** Chosen from sample frames on
 2026-12-13, and again on 2026-12-24 ("The overlay's look"). The label at
 each aircraft is a *tag*: only the aircraft's own scoring
-time, "Score", in bold with a thin rule to the winning time, on a soft
-shadow, tied to its aircraft by a leader in the aircraft's colour
-(`identity = "tab"`: a tab of the colour on the leader side instead, the
-leader white; `backing = "plate"`: on a plate, as before; the callsign is
+time, "Score", in bold with a thin rule to the winning time, on a small
+capsule of the plates' glass that is stained with the aircraft's colour at
+the end beside the aircraft, with no leader
+(`identity = "leader"`: no capsule, the text on a soft shadow and the
+leader in the aircraft's colour; `identity = "tab"`: a tab of the colour
+on the leader side, the leader white; with these `backing = "plate"` puts
+the text on a plate, as before; the callsign is
 written beside it where `callsign` says so, below). It is green
 while the aircraft scores and faint at zero. On a win it says WIN in the
 SCORE value's size in the same green, with the time small and dim after it
@@ -889,7 +894,7 @@ default since 2026-12-24; `[overlay.label] callsign = true` puts it back,
 `false` leaves it out everywhere). With `identity = "tab"` the tag then has a
 narrow tab of the aircraft's colour beside its
 SCORE time (alone, without a pursuit game, the tab is a small square of the colour);
-with `identity = "leader"` nothing stands for the callsign but the leader's colour.
+with `identity = "stain"` or `"leader"` nothing stands for the callsign but the colour of the stain or of the leader.
 The others are off by default.
 `score_zero = "hide"` leaves the SCORE time out while it is zero and the
 aircraft is not scoring, so a tag is the tab alone until its aircraft first

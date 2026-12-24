@@ -28,10 +28,14 @@
     `subtitle_font`, `[overlay.clock] font`; before: Barlow Semi Condensed);
   - `[overlay] case = "mixed"` (new): units in lower case and `Score`,
     `Opp`, `Angle`. Before: `"caps"`;
-  - `[overlay.label] backing = "shadow"` (new): the tag's text on a soft
-    shadow, no plate. Before: `"plate"`;
-  - `[overlay.label] identity = "leader"` (new): the leader to the aircraft
-    in the aircraft's colour, no tab. Before: `"tab"`;
+  - `[overlay.label] identity = "stain"` (new): the tag is a small capsule
+    of the bar's glass with no leader, stained with the aircraft's colour
+    at the end beside the aircraft; the stain runs along the glass while
+    the tag passes the aircraft. Before: `"tab"`. Also new: `"leader"`
+    (text alone, the leader in the aircraft's colour);
+  - `[overlay.label] backing = "shadow"` (new, for `identity = "leader"`
+    and `"tab"`): the tag's text on a soft shadow, no plate. Before:
+    `"plate"`;
   - `[overlay.strip] layout = "bar"` (new): the two panels and the range on
     one short bar of glass in the middle, each end stained with its
     aircraft's colour. Before: `"panels"`. With the bar the cockpit pictures of

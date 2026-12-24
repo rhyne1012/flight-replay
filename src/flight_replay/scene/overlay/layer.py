@@ -282,7 +282,10 @@ class Overlay:
         if style == "auto":
             style = "tag" if self.strip is not None else "block"
         if style == "tag":
-            tag = BARE_TAG if lab.backing == "shadow" else self._plate(TAG)
+            if lab.identity == "stain":  # the capsule: the bare tag's text on the plates' glass
+                tag = self._plate(BARE_TAG)
+            else:
+                tag = BARE_TAG if lab.backing == "shadow" else self._plate(TAG)
             self.label = TagLabel(scaled_look(tag, lab.size),
                                   self.measures.rule.win_s, lab.score,
                                   self.readouts.score_template(), lab.win,

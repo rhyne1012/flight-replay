@@ -272,7 +272,9 @@ class TagLabel:
         "hide" leaves it out (the tab alone) until the aircraft first scores.
         ``identity``: "tab" is a tab of the aircraft's colour on the leader
         side; "leader" draws the leader in that colour and no tab (the
-        callsign, where shown, is then written beside SCORE). The text is on
+        callsign, where shown, is then written beside SCORE); "stain" draws
+        no leader: the tag is a capsule of glass stained with the colour
+        where the aircraft is. Else the text is on
         the look's plate, or on its shadow where the look has one.
         ``word``: what SCORE is written as."""
         self.look = look
@@ -302,7 +304,7 @@ class TagLabel:
 
     def tab_width(self, c: Content) -> float:
         lk = self.look
-        if self.identity == "leader":  # no tab: the callsign alone, or nothing
+        if self.identity != "tab":  # no tab: the callsign alone, or nothing
             return self.tab.width(c.callsign) + lk.name_gap if self.callsign else 0.0
         if not self.callsign:
             return lk.bare_tab
@@ -322,7 +324,7 @@ class TagLabel:
         else:
             h = lk.tab_cap + 2 * lk.pad_top
             w = self.tab_width(c)
-            if self.identity == "leader":  # nothing but the callsign: its width, or a point
+            if self.identity != "tab":  # nothing but the callsign: its width, or a point
                 w = max(w - lk.name_gap, 0.0) + (2 * lk.pad_x if self.callsign else 0.0)
         return LabelSpec(w, h, h / 2)
 
@@ -336,15 +338,38 @@ class TagLabel:
         finally:
             pen.plain_shadow = keep
 
+    def _capsule(self, pen: Pen, u: float, box: Rect, start, end, c: Content) -> None:
+        """The tag as a capsule of the plates' glass, stained with the
+        aircraft's colour where the aircraft is along it: at the end beside
+        the aircraft, and running along the glass while the tag passes over
+        or under it. ``box`` is in px; ``start`` and ``end`` are the leader
+        that is not drawn (ref px)."""
+        lk = self.look
+        x0, y0, x1, y1 = box
+        glass, radius = lk.glass, 0.0
+        if glass is not None:  # round ends, as the strip's bar
+            radius = (y1 - y0) / 2
+            glass = dataclasses.replace(glass, radius=radius / u)
+        pen.plate(box, lk.plate, glass, u)
+        cx = min(max(start[0] * u, x0), x1)  # the leader starts at the aircraft
+        reach = lk.stain * u
+        color = (*c.identity[:3], lk.stain_alpha)
+        pen.wash((cx - reach, y0, cx, y1), color, box, radius, "left")
+        pen.wash((cx, y0, cx + reach, y1), color, box, radius, "right")
+
     def _draw(self, pen: Pen, u: float, box: Rect, bar_left: bool, start, end, c: Content) -> None:
         lk = self.look
         x0, y0, x1, y1 = (v * u for v in box)
-        by_leader = self.identity == "leader"
-        pen.line(tuple(np.asarray(start) * u), tuple(np.asarray(end) * u),
-                 looks.tint(c.identity, 0.25) if by_leader else WHITE,
-                 (lk.color_leader if by_leader else lk.leader) * u,
-                 outline=lk.leader_outline * u, cap="butt")  # fmt: skip
+        by_leader = self.identity != "tab"  # the callsign is written, not on a tab
         shown = self._shows_score(c)
+        if self.identity == "stain":
+            if shown or self.callsign:
+                self._capsule(pen, u, (x0, y0, x1, y1), start, end, c)
+        else:
+            pen.line(tuple(np.asarray(start) * u), tuple(np.asarray(end) * u),
+                     looks.tint(c.identity, 0.25) if by_leader else WHITE,
+                     (lk.color_leader if by_leader else lk.leader) * u,
+                     outline=lk.leader_outline * u, cap="butt")  # fmt: skip
         plated = lk.shadow is None
         tw = self.tab_width(c) * u
         if shown and plated:

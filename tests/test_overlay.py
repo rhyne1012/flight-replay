@@ -1668,7 +1668,7 @@ def test_tag_names_the_aircraft_where_the_strip_does_not():
 
 
 def test_tag_stands_on_a_shadow_with_its_leader_in_the_colour():
-    """The default tag (2026-12-24): no plate and no tab, its leader in the
+    """The tag of identity = "leader": no plate and no tab, its leader in the
     aircraft's colour; without the callsign it is as wide as Score alone, and
     backing = "plate" with identity = "tab" is the tag of before."""
     import skia
@@ -1679,7 +1679,7 @@ def test_tag_stands_on_a_shadow_with_its_leader_in_the_colour():
 
     ov = pursuit_scene()[1]
     lab = ov.label
-    assert isinstance(lab, TagLabel) and lab.identity == "leader" and lab.look.shadow is not None
+    assert isinstance(lab, TagLabel) and lab.identity == "stain" and lab.look.shadow is not None
     assert lab.word == "Score"
     old = pursuit_scene(
         OverlayConfig.model_validate(
@@ -1706,6 +1706,42 @@ def test_tag_stands_on_a_shadow_with_its_leader_in_the_colour():
     assert tuple(rgb[int(box[1]) + 2, int(box[2]) - 2]) == (120, 120, 120)  # no plate
     assert pen.plain_shadow is None  # the tag's shadow is its own
     assert rgb[int(box[1]) : int(box[3]), int(box[0]) : int(box[2])].max() > 230  # white text
+
+
+def test_tag_is_a_capsule_stained_where_its_aircraft_is():
+    """The default tag (2026-12-24, identity = "stain"): a capsule of glass,
+    no leader, the aircraft's colour at the end beside the aircraft and
+    along the capsule as the aircraft passes over it."""
+    import skia
+
+    from flight_replay.hud.draw import Pen
+    from flight_replay.scene.overlay.elements import Content
+
+    ov = pursuit_scene()[1]
+    lab = ov.label
+    assert lab.identity == "stain" and lab.look.glass is not None
+    c = Content("A", "", BLUE, {}, craft_state(False, False, False, False, 0.4, 0.0))
+    spec = lab.spec(c)
+    box = (200.0, 100.0, 200.0 + spec.width, 100.0 + spec.height)
+    y = int((box[1] + box[3]) / 2)
+
+    def blue_along(aircraft_x):
+        frame = np.zeros((300, 600, 4), np.uint8)
+        frame[..., :3] = 120
+        frame[..., 3] = 255
+        pen = Pen(skia.Surface(frame).getCanvas(), ov.style)
+        edge = box[0] if aircraft_x < box[0] else box[2]
+        lab.draw(pen, 1.0, box, True, (aircraft_x, 140.0), (edge, 140.0), c)
+        pen.flush()
+        rgb = frame[..., :3].astype(int)
+        assert tuple(rgb[140, 150]) == (120, 120, 120)  # no leader is drawn
+        return (rgb[y - 20, :, 2] - rgb[y - 20, :, 0])[int(box[0]) + 4 : int(box[2]) - 4]
+
+    left, right, over = blue_along(100.0), blue_along(500.0), blue_along(sum(box[::2]) / 2)
+    n = len(left)
+    assert left[: n // 6].mean() > 40 and left[-n // 6 :].mean() < 15  # at the end beside it
+    assert right[-n // 6 :].mean() > 40 and right[: n // 6].mean() < 15
+    assert over[n // 2 - 5 : n // 2 + 5].mean() > max(over[:5].mean(), over[-5:].mean()) + 20
 
 
 def test_units_and_words_in_lower_case_by_default():

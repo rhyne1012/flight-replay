@@ -69,8 +69,8 @@ winner when one aircraft has held the other long enough.
 
 *A simulated one-on-one at the moment A scores: A's cone (10° off the
 nose, 20 to 40 m) holds B, and A's tag counts its scoring time in green.
-A tag is text alone, tied to its aircraft by a line in the aircraft's
-colour. The bar at the bottom compares the two aircraft, its ends stained
+A tag is a small capsule of glass, stained with its aircraft's colour at
+the end beside the aircraft. The bar at the bottom compares the two aircraft, its ends stained
 with their colours, with range R and closing speed VC in the middle. The
 ground is a grid of 20 m squares over fields.*
 
@@ -83,7 +83,7 @@ the view from above.*
 
 *The win: the cone and the corner brackets round the aircraft being scored
 on (they close in as the cone takes it), and A's tag saying WIN when its
-scoring time reaches the winning time. Only the bar sits on frosted glass;
+scoring time reaches the winning time. Only the tags and the bar sit on frosted glass;
 everything is set in one typeface, B612, made for cockpit displays. Being
 scored on needs no second number: it is the other aircraft's Score. Each
 value in the bar is in metres per second or metres, with knots or feet
