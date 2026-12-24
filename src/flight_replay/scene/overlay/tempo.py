@@ -32,6 +32,7 @@ overlay is drawn; the marks go through ``hud/draw.py`` like every other.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 
 import numpy as np
@@ -103,7 +104,7 @@ class TempoCue:
         if not clock_shown:
             return x1
         right = self.clock.box(x1, 0.0)[0] - READOUT_GAP
-        if self.o.readout_style in ("plate", "tab"):
+        if self.o.readout_style in ("plate", "tab", "capsule"):
             right -= CHIP_PAD_X  # the text's right; the plate reaches a pad further
         return right
 
@@ -123,7 +124,7 @@ class TempoCue:
 
     def _readout_box(self, x1: float, y0: float, clock_shown: bool) -> Rect:
         """What the readout covers (ref px)."""
-        if self.o.readout_style in ("plate", "tab"):
+        if self.o.readout_style in ("plate", "tab", "capsule"):
             box, joined = self._chip(x1, y0, clock_shown)
             return joined or box
         right = self._readout_right(x1, clock_shown)
@@ -251,7 +252,13 @@ class TempoCue:
         bl = (box[1] + box[3]) / 2 + self.face.cap / 2
         pen.flush()
         with pen.opacity(k):  # the plate eases in with the cue, as the text does
-            if rs == "plate":
+            if rs == "capsule":  # a capsule of the plates' glass, the rate in white
+                g = self.glass
+                if g is not None:
+                    g = dataclasses.replace(g, radius=(box[3] - box[1]) / 2)
+                pen.plate(scale_rect(box, u), PLATE, g, u)
+                ink = (255, 255, 255, 255)
+            elif rs == "plate":
                 pen.plate(scale_rect(box, u), PLATE, self.glass, u)
                 ink = (*rgb, 255)
             else:

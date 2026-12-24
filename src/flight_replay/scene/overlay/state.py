@@ -10,6 +10,7 @@ time.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from dataclasses import dataclass
 
@@ -102,6 +103,14 @@ def second_units(system: str, first: str) -> Units | None:
     return Units((KT_MS, "kt"), (FT_M, "ft"), (FT_M, "ft"), 1.0, 5.0, 5.0)
 
 
+def lower_case(u: Units) -> Units:
+    """``u`` with its unit labels in lower case ([overlay] case = "mixed")."""
+    return dataclasses.replace(
+        u, speed=(u.speed[0], u.speed[1].lower()), height=(u.height[0], u.height[1].lower()),
+        range=(u.range[0], u.range[1].lower()),
+    )  # fmt: skip
+
+
 def signed(v: float) -> str:
     """+3, 0, or 3 after a true minus sign (U+2212)."""
     if not math.isfinite(v):
@@ -132,7 +141,8 @@ def whole(v: float) -> str:
 class Readouts:
     """Held, formatted readouts of every aircraft and of the game."""
 
-    def __init__(self, m: Measures, u: Units, rate: float = 4.0, tempo=None) -> None:
+    def __init__(self, m: Measures, u: Units, rate: float = 4.0, tempo=None,
+                 mixed: bool = False) -> None:  # fmt: skip
         """``tempo``: the clip's ``TimeMap``. Digits change on ticks of pace
         (video time at the normal rate), so they keep their pace in slow
         motion; each tick reads the flight at its pace. The ``field``,
@@ -140,6 +150,7 @@ class Readouts:
         flight time."""
         self.m = m
         self.u = u
+        self.mixed = mixed  # g and Angle, not G and ANGLE ([overlay] case)
         dur = float(m.t[-1])
         flight = (lambda p: p) if tempo is None or tempo.identity else tempo.flight
         if tempo is not None and not tempo.identity:
@@ -171,8 +182,9 @@ class Readouts:
         raise KeyError(name)
 
     def unit(self, name: str) -> str:
-        return {"speed": self.u.speed[1], "height": self.u.height[1], "g": "G",
-                "off_angle": "° " + looks.ANGLE_WORD}[name]  # fmt: skip
+        g, angle = ("g", looks.ANGLE_WORD.capitalize()) if self.mixed else ("G", looks.ANGLE_WORD)
+        return {"speed": self.u.speed[1], "height": self.u.height[1], "g": g,
+                "off_angle": "° " + angle}[name]  # fmt: skip
 
     def template(self, name: str) -> str:
         """Widest text the field shows anywhere in the flight (rendering is

@@ -112,8 +112,8 @@ class Annotator:
         self.style = Style.resolve(StyleConfig(outline_alpha=200), h)
         self.legends = list(legends or [])
         t = cfg.title
-        self.title = TitleBlock(title_look(t.style, t.font), t.text, t.subtitle, t.cap,
-                                t.subtitle_cap)  # fmt: skip
+        self.title = TitleBlock(title_look(t.style, t.font), t.text,
+                                t.subtitle, t.cap, t.subtitle_cap)  # fmt: skip
         self.line_face = Face(t.font if t.style == "shadow" else DATA_FONT, t.line_cap)
         c = cfg.clock
         self.clock = SignedClock(clock_look(c.style, t.font), c.cap, c.decimals)

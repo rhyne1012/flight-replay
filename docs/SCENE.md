@@ -480,11 +480,14 @@ the readout and off the tape.
 
 The rate's own look is `readout_style` (chosen from sample frames on
 2026-12-15, since the thin cyan text was hard to see over the sky; all
-kept): `tab` (the default: the rate dark on a solid tab of `color`, joined
+kept): `capsule` (the default since 2026-12-24: the rate in white on a
+small capsule of the plates' glass beside the clock, the material and the
+round ends of the strip's bar; the clock keeps no plate), `tab` (the
+default of 0.9.1 to 0.11: the rate dark on a solid tab of `color`, joined
 to a glass plate under the clock, as a callsign's tab is joined to its
 tag), `text` (the clock's face, as before), `large` (bold, half as big
 again, a heavier edge) or `plate` (bold in `color` on a glass plate of its
-own). The tab and plate keep one width for every rate and `FREEZE`, with
+own). The capsule, tab and plate keep one width for every rate and `FREEZE`, with
 the text centred, and ease in and out with the cue.
 
 **Command line over the file.** An option given on the command line wins
@@ -532,6 +535,45 @@ look before it is
 `fill = "plain"`, `contrast = 1.0`. Fleet scenes keep their own defaults
 (`clear`, `fields`, and that dark grid when `ground_style = "grid"`): a
 field of many flights seen from far off is another picture.
+
+**The overlay's look.** Chosen by the user from sample frames and a clip on
+2026-12-24, to take away what is not information: text stands on the
+picture and colour is kept for what it means. One face, B612, for
+everything (the title and the clock too: its digits are of one width);
+units in lower case and `Score` (`[overlay] case`); the tag as a small
+capsule of the bar's glass with no leader and no tab, stained with the
+aircraft's colour at the end beside the aircraft (`[overlay.label]
+identity`; the stain is where the aircraft is along the capsule, so it
+runs along the glass while the tag passes over or under the aircraft);
+the strip as one short bar of glass in the middle with each
+end stained with its aircraft's colour, as glass is, under a white
+callsign (`[overlay.strip] layout`); the
+rate of slow motion on a small capsule of the same glass
+(`[overlay.tempo] readout_style`); the cockpit pictures in the bottom
+corners beside the bar, each with an edge in the aircraft's colour and no
+callsign, which the bar has (`[overlay.inset] name`, `frame`). The symbols of the
+onboard HUD in a cockpit picture are an instrument and keep their own
+look. The look of 0.11 is every one of these set back:
+
+```toml
+[overlay]
+case = "caps"
+[overlay.title]
+font = "BarlowSemiCondensed-Medium.ttf"
+subtitle_font = "BarlowSemiCondensed-Medium.ttf"
+[overlay.clock]
+font = "BarlowSemiCondensed-Medium.ttf"
+[overlay.tempo]
+readout_style = "tab"
+[overlay.label]
+backing = "plate"
+identity = "tab"
+[overlay.strip]
+layout = "panels"
+[overlay.inset]
+name = "tab"
+frame = "glass"
+```
 A tile of the grid is `major` metres square and repeats without a seam
 (the fields stop at its edge and the mottling repeats whole across it).
 Textures are kept in the cache under a key made of every setting they
@@ -569,7 +611,8 @@ sizes are pixels of a frame 1080 lines high and scale with the frame.
 
 ```toml
 [overlay]
-units = "metric"               # metric (default): M/S, M; aviation: KT, FT
+units = "metric"               # metric (default): m/s, m; aviation: kt, ft
+case = "mixed"                 # mixed (default): m/s, Score | caps: M/S, SCORE
 range_unit = "auto"            # range: auto (ft with aviation, m with metric) | m | ft
 speed_unit = "auto"            # speed and closing speed: auto (m/s with metric, kt with aviation) | kt | km/h | m/s
 digit_rate = 4.0               # digits change at most this often a second
@@ -586,7 +629,7 @@ style = "shadow"               # flight time mm:ss.s, top right, level with the 
 [overlay.tempo]                # only drawn in a scene with [[tempo]] or [[hold]]
 style = "readout"              # readout | boxed | bars | desaturate | vignette | tape | none
 format = "fraction"            # 1/4× or ×0.25
-readout_style = "tab"          # tab (chosen) | text | large | plate: how the rate stands out
+readout_style = "capsule"      # capsule (chosen) | tab | text | large | plate: how the rate stands out
 captions = true                # the caption lines of [[tempo]] and [[hold]]
 
 [overlay.label]
@@ -596,7 +639,9 @@ speed = "auto"                 # auto: airspeed when the file has it, else groun
 role = "pilot"                 # after the callsign: pilot | name (the file's Name) | none
 score = true                   # SCORE: own scoring time, rule to the winning time
 win = "word"                   # tag on a win: word (WIN in green, the time small) | box (as in 0.6)
-# callsign = true              # tag: the callsign in the tab; false: a narrow tab of the colour only (default: false where the strip names the aircraft, else true)
+# callsign = true              # tag: the callsign beside SCORE (default: false where the strip names the aircraft, else true)
+backing = "shadow"             # tag with identity leader or tab: text on a soft shadow (default) | plate
+identity = "stain"             # tag: the aircraft's colour as a stain on a capsule of glass, no leader (default) | leader (text alone, the leader line in the colour) | tab (a tab of the colour)
 score_zero = "faint"           # tag: SCORE at zero faint | hide (the tab alone until it first scores)
 size = 1.0                     # the labels at the aircraft, times the style's own size
 opponent = true                # block and outline: OPP, the opponent's scoring time
@@ -605,19 +650,21 @@ offscreen = "edge"             # aircraft outside the frame: label at the edge |
 
 [overlay.strip]                # a pursuit game only: each aircraft's values along the bottom
 show = true
+layout = "bar"                 # bar: one short bar in the middle (default) | panels: a plate per aircraft at the sides
 rows = ["speed", "height"]     # any of speed, height, g, off_angle
 range = true                   # range R and closing speed VC between the two panels
 second = "auto"                # the other system small under each value: auto | metric | aviation | none
 
 [overlay.inset]                # each aircraft's own view in a small picture
 show = false                   # on: the 3D scene is rendered once more a frame for each picture
-place = "panels"               # panels: over the strip's panels (only with the strip) | corners: the bottom corners, any scene
+place = "panels"               # panels: over the strip's panels (only with the strip; beside the bar with layout = "bar") | corners: the bottom corners, any scene
 width = 480.0                  # a corner picture's width, px at 1080 lines
 aircraft = "both"              # both | first | second (of the pair)
 fov = 80.0                     # horizontal field of view, degrees (16:9: about 51 up and down)
 symbols = "lean"               # lean | full | minimal | none (the onboard video's HUD symbols)
 cone = true                    # the aircraft's own scoring cone: a ring round the nose
-frame = "glass"                # glass (the plates' rim) | line (the aircraft's colour)
+name = "none"                  # the callsign in the corner: none (default) | text (white on a shadow) | tab (on a tab of the colour)
+frame = "line"                 # line (the aircraft's colour, default) | glass (the plates' rim)
 camera = "above"               # framing keeps the aircraft above the pictures | corners | none
 main = "scene"                 # the large picture: scene (outside view) | cockpit
 whose = "first"                # first | second (of the pair): whose cockpit is shown large or split
@@ -677,8 +724,10 @@ one, the scene's first two aircraft (in the order of their ACMI ids), the
 first on the left.
 
 **Cockpit pictures.** Chosen from sample frames and a clip on 2026-12-14.
-With `[overlay.inset] show = true`, a small picture sits just above each
-aircraft's panel of the strip, as wide as the panel and 16:9: the view from
+With `[overlay.inset] show = true`, a small picture sits in each bottom
+corner of the safe area beside the strip's bar, `width` wide at most (with
+`[overlay.strip] layout = "panels"`: just above each
+aircraft's panel of the strip, as wide as the panel) and 16:9: the view from
 that aircraft's cockpit, rendered from the 3D scene with the aircraft's own
 model and shadow hidden. The camera looks along the nose axis (body x) with
 the picture's up along body up, so the centre of the picture, where the
@@ -792,17 +841,27 @@ green in two shades: #40C878 for rules, fills and the scoring cone, #80F0AE
 for text on a plate.
 
 **Tag and strip (a pursuit game, the default).** Chosen from sample frames on
-2026-12-13. The label at each aircraft is a *tag*: a tab of
-the aircraft's colour on the leader side (with the callsign in it where
-`callsign` says so, below), then only the aircraft's own scoring
-time, "SCORE", in bold with a thin rule to the winning time. It is green
+2026-12-13, and again on 2026-12-24 ("The overlay's look"). The label at
+each aircraft is a *tag*: only the aircraft's own scoring
+time, "Score", in bold with a thin rule to the winning time, on a small
+capsule of the plates' glass that is stained with the aircraft's colour at
+the end beside the aircraft, with no leader
+(`identity = "leader"`: no capsule, the text on a soft shadow and the
+leader in the aircraft's colour; `identity = "tab"`: a tab of the colour
+on the leader side, the leader white; with these `backing = "plate"` puts
+the text on a plate, as before; the callsign is
+written beside it where `callsign` says so, below). It is green
 while the aircraft scores and faint at zero. On a win it says WIN in the
 SCORE value's size in the same green, with the time small and dim after it
 (`win = "box"`: SCORE boxed in white, as in 0.6); the tag is sized for both,
 so it keeps its width. Being scored on is not said again: it is the
 opponent's SCORE, and the marker shows it on the aircraft. The values are in the
-head-to-head *strip* along the bottom of the safe area: a panel per aircraft
-(the first of the pair on the left, its tab on the outer side) with speed
+head-to-head *strip* at the bottom of the safe area, one short bar of glass
+in the middle (`layout = "panels"`: a plate per aircraft at the sides of
+the safe area with a tab of its colour, and the middle on a plate of its
+own, as before): a panel per aircraft
+(the first of the pair on the left, its callsign on the outer side, where the
+bar is stained with its colour) with speed
 and height (`[overlay.strip] rows`; load factor `g` and ANGLE `off_angle`
 can be added, as before 2026-12-24; speed as `[overlay.label] speed`
 chooses), and
@@ -832,8 +891,10 @@ two aircraft there is no strip, and labels are blocks.
 **Tag and mark options.** Added on 2026-12-21. Where
 the strip names the aircraft, the callsign is left out of the tag (the
 default since 2026-12-24; `[overlay.label] callsign = true` puts it back,
-`false` leaves it out everywhere): a narrow tab of the aircraft's colour beside its
-SCORE time (alone, without a pursuit game, the tab is a small square of the colour).
+`false` leaves it out everywhere). With `identity = "tab"` the tag then has a
+narrow tab of the aircraft's colour beside its
+SCORE time (alone, without a pursuit game, the tab is a small square of the colour);
+with `identity = "stain"` or `"leader"` nothing stands for the callsign but the colour of the stain or of the leader.
 The others are off by default.
 `score_zero = "hide"` leaves the SCORE time out while it is zero and the
 aircraft is not scoring, so a tag is the tab alone until its aircraft first
@@ -1040,8 +1101,9 @@ memory at its start, with a hint when the machine looks crowded, and the
 encoder: by default (`--encoder auto`) NVENC where one test frame encodes
 with it, else x264 with the reason, as `hud clip` does.
 
-**Fonts.** B612 (labels), Barlow Semi Condensed Medium (title and clock of
-the shadow style) and a subset of Noto Sans TC Medium (the Big5 common
+**Fonts.** B612 (labels, and since 2026-12-24 the title and clock too),
+Barlow Semi Condensed Medium (the title and clock of the shadow style before
+that; `[overlay.title] font`) and a subset of Noto Sans TC Medium (the Big5 common
 characters, for Chinese titles; 1.9 MB, made by
 `scripts/subset_cjk_font.py`), all under the SIL Open Font License, in
 `hud/fonts/`.

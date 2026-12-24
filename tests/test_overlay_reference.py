@@ -31,7 +31,21 @@ TITLE = {"text": "Synthetic pursuit game 合成", "subtitle": "two circles · se
 
 # The look of 0.5 without the strip: data blocks with their rows, range on the line in metres,
 # flat plates and the plain marker square.
+BARLOW = "BarlowSemiCondensed-Medium.ttf"
+# The overlay's look until 0.11 (docs/SCENE.md, "The overlay's look"): capitals, the title and
+# clock in Barlow, tags on plates with a tab of the colour, a plate per aircraft in the strip,
+# the tempo tab, a tab and a glass rim on each cockpit picture.
+LOOK_0_11 = {
+    "case": "caps",
+    "clock": {"font": BARLOW},
+    "tempo": {"readout_style": "tab"},
+}
+TITLE_0_11 = {**TITLE, "font": BARLOW, "subtitle_font": BARLOW}
+TAG_0_11 = {"backing": "plate", "identity": "tab"}
+INSET_0_11 = {"name": "tab", "frame": "glass"}
+
 AS_IN_0_5 = {
+    **LOOK_0_11,
     "units": "aviation",
     "trail": {"style": "dots"},
     "label": {"style": "block"},
@@ -44,33 +58,45 @@ AS_IN_0_5 = {
 # The defaults of 0.6 to 0.11: the callsign in the tag, four values a panel in kt and ft with
 # m/s and m under them, history dots.
 AS_IN_0_11 = {
+    **LOOK_0_11,
     "units": "aviation",
-    "label": {"callsign": True},
-    "strip": {"rows": ["speed", "height", "g", "off_angle"]},
+    "label": {"callsign": True, **TAG_0_11},
+    "strip": {"rows": ["speed", "height", "g", "off_angle"], "layout": "panels"},
     "trail": {"style": "dots"},
 }
 
 SHOTS = {
-    # The defaults (2026-12-24): a narrow tab of the aircraft's colour and SCORE at each
-    # aircraft, speed and height a panel in m/s and m with kt and ft under them, line trails.
+    # The defaults (2026-12-24): Score on a capsule of glass at each aircraft, stained with
+    # the aircraft's colour at the end beside it; speed and height in m/s and m with kt and
+    # ft under them on one bar stained at its ends; line trails; B612 throughout.
     "default-scoring": (7.2, {"title": TITLE, "scoring": SCORING}),
     "default-apart": (3.0, {"title": TITLE, "scoring": SCORING}),
+    # and its cockpit pictures: in the bottom corners beside the bar, an edge in each colour.
+    "default-insets": (7.2, {"title": TITLE, "scoring": SCORING, "inset": {"show": True}}),
     # The look chosen on 2026-12-13 (corner brackets 2026-12-14, light glass 2026-12-15), the
     # default until 0.11: tags with the callsign, the strip in kt and ft, history dots.
-    "tag-scoring": (7.2, {"title": TITLE, "scoring": SCORING, **AS_IN_0_11}),
-    "tag-apart": (3.0, {"title": TITLE, "scoring": SCORING, **AS_IN_0_11}),
+    "tag-scoring": (7.2, {"title": TITLE_0_11, "scoring": SCORING, **AS_IN_0_11}),
+    "tag-apart": (3.0, {"title": TITLE_0_11, "scoring": SCORING, **AS_IN_0_11}),
     # The darker glass plates of 0.6.1 to 0.9 (kept as plate = "glass"; light glass is the default
     # since 2026-12-15).
-    "tag-glass": (7.2, {"title": TITLE, "scoring": SCORING, "plate": "glass", **AS_IN_0_11}),
+    "tag-glass": (
+        7.2,
+        {"title": TITLE_0_11, "scoring": SCORING, "plate": "glass", **AS_IN_0_11},
+    ),
     # The cockpit pictures over the strip's panels (2026-12-14): 80 degrees, lean symbols, the
     # own cone as a ring round the nose, glass edge.
     "tag-insets": (
         7.2,
-        {"title": TITLE, "scoring": SCORING, "inset": {"show": True}, **AS_IN_0_11},
+        {
+            "title": TITLE_0_11,
+            "scoring": SCORING,
+            "inset": {"show": True, **INSET_0_11},
+            **AS_IN_0_11,
+        },
     ),
     # The look of 0.5: data blocks, plate readout.
-    "block-scoring": (7.2, {"title": TITLE, "scoring": SCORING, **AS_IN_0_5}),
-    "block-apart": (3.0, {"title": TITLE, "scoring": SCORING, **AS_IN_0_5}),
+    "block-scoring": (7.2, {"title": TITLE_0_11, "scoring": SCORING, **AS_IN_0_5}),
+    "block-apart": (3.0, {"title": TITLE_0_11, "scoring": SCORING, **AS_IN_0_5}),
     # The variants kept: outlined labels and readout, plate title and clock, outlined line trail.
     "outline-variants": (
         7.2,
@@ -84,6 +110,7 @@ SHOTS = {
             "strip": {"show": False},
             "units": "aviation",
             "range_unit": "m",
+            "case": "caps",
         },
     ),
     "chip-ribbon": (

@@ -30,8 +30,9 @@ in a tracked text file.
 | plane, aircraft | any aircraft model | fighter |
 | alternating turns, following from behind | plain descriptions of the motion | scissors, lag or lead pursuit |
 
-On screen: `SCORE` (own scoring time), `OPP` (the opponent's scoring time),
-`ANGLE` (nose-to-opponent angle), `WIN`.
+On screen: `Score` (own scoring time), `Opp` (the opponent's scoring time),
+`Angle` (nose-to-opponent angle), `WIN`; with `[overlay] case = "caps"`,
+`SCORE`, `OPP` and `ANGLE`.
 
 In Chinese (`README.zh-TW.md`): 追逐對局, 得分方, 對手, 累積得分時間, 得分錐,
 標示框, 近距離交會, 接近速度, 機鼻方向與兩機連線之夾角, 外部視角.

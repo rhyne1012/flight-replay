@@ -902,7 +902,8 @@ def _directed(placement: dict | None = None, look: dict | None = None):
 
 AS_IN_0_4 = {"correction": "shortest", "cut": "jump", "max_speed": 0, "switch_cost": 150,
              "dwell": 0.2}  # fmt: skip
-LOOK_0_4 = {"label": {"style": "block"}, "strip": {"show": False}, "range_unit": "m"}
+LOOK_0_4 = {"label": {"style": "block"}, "strip": {"show": False}, "range_unit": "m",
+            "case": "caps"}  # fmt: skip
 
 
 def test_drawn_path_keeps_to_max_speed_between_cuts():
@@ -1077,12 +1078,28 @@ def test_a_pursuit_game_has_tags_and_the_strip_by_default():
     assert isinstance(ov.label, TagLabel)
     assert ov.strip is not None and ov.strip.centre is not None
     assert not ov._has_readout()
+
+    def kept_off(box):
+        return any(k[0] <= box[0] and k[1] <= box[1] and k[2] >= box[2] and k[3] >= box[3]
+                   for k in ov.keepouts)  # fmt: skip
+
+    # the default: one bar in the middle of the safe area, the three groups side by side
+    left, centre, right = ov.strip.boxes(ov.safe)
+    bar = ov.strip.bar(ov.safe)
+    mid = (ov.safe[0] + ov.safe[2]) / 2
+    assert left[2] < centre[0] < centre[2] < right[0] and left[3] == ov.safe[3]
+    assert bar[0] < left[0] and right[2] < bar[2]
+    assert (bar[0] + bar[2]) / 2 == pytest.approx(mid) and ov.safe[0] < bar[0]
+    assert right[0] - centre[2] == pytest.approx(centre[0] - left[2])
+    assert kept_off(bar)
+    # layout = "panels": a plate per aircraft at the sides of the safe area
+    ov = pursuit_scene(OverlayConfig.model_validate({"strip": {"layout": "panels"}}))[1]
     left, centre, right = ov.strip.boxes(ov.safe)
     assert left[0] == ov.safe[0] and right[2] == ov.safe[2] and left[3] == ov.safe[3]
     assert left[2] < centre[0] < centre[2] < right[0]
+    assert ov.strip.bar(ov.safe) == (left[0], left[1], right[2], right[3])
     for box in (left, centre, right):
-        assert any(k[0] <= box[0] and k[1] <= box[1] and k[2] >= box[2] and k[3] >= box[3]
-                   for k in ov.keepouts)  # fmt: skip
+        assert kept_off(box)
     off = pursuit_scene(OverlayConfig.model_validate({"strip": {"show": False}}))[1]
     assert off.strip is None and isinstance(off.label, BlockLabel) and off._has_readout()
     no_range = pursuit_scene(OverlayConfig.model_validate({"strip": {"range": False}}))[1]
@@ -1097,9 +1114,9 @@ def test_strip_values_in_both_systems():
     and ft under it; none shows one system. The range follows the first
     system."""
     default = pursuit_scene()[1]
-    assert default.units.speed[1] == "M/S" and default.units.range[1] == "M"
+    assert default.units.speed[1] == "m/s" and default.units.range[1] == "m"
     assert default.second.u.speed[1] == "kt" and default.strip.fields == ["speed", "height"]
-    _, ov = pursuit_scene(OverlayConfig.model_validate({"units": "aviation"}))
+    _, ov = pursuit_scene(OverlayConfig.model_validate({"units": "aviation", "case": "caps"}))
     assert ov.units.range[1] == "FT" and ov.second.u.speed[1] == "m/s"
     assert set(ov.strip.seconds) == {"speed", "height"}
     for t in (2.0, 5.0, 8.0):
@@ -1110,7 +1127,7 @@ def test_strip_values_in_both_systems():
         m = float(ov.second.field("height", 0, t))
         assert abs(m - ft * 0.3048) <= 2.0
     metric = pursuit_scene(OverlayConfig.model_validate({"units": "metric"}))[1]
-    assert metric.units.range[1] == "M" and metric.second.u.speed[1] == "kt"
+    assert metric.units.range[1] == "m" and metric.second.u.speed[1] == "kt"
     # The metres under feet are the metres a metric overlay shows first, not
     # feet rounded to 5 and converted (which would land between them).
     ts = np.arange(1.0, 9.0, 0.25)
@@ -1123,7 +1140,7 @@ def test_strip_values_in_both_systems():
     metres = pursuit_scene(OverlayConfig.model_validate({"units": "aviation", "range_unit": "m"}))[
         1
     ]
-    assert metres.units.range[1] == "M"
+    assert metres.units.range[1] == "m"
 
 
 def test_speed_in_metres_per_second():
@@ -1133,10 +1150,10 @@ def test_speed_in_metres_per_second():
     assert units("metric", "m", "m/s").speed == (1.0, "M/S")
     assert units("aviation", "ft", "km/h").speed[1] == "KM/H"
     assert units("aviation", "ft").height[1] == "FT"
-    cfg = OverlayConfig.model_validate({"units": "metric", "speed_unit": "m/s"})
+    cfg = OverlayConfig.model_validate({"units": "metric", "speed_unit": "m/s", "case": "caps"})
     ms = pursuit_scene(cfg)[1]
     kmh = pursuit_scene(OverlayConfig.model_validate({"units": "metric", "speed_unit": "km/h"}))[1]
-    assert pursuit_scene()[1].units.speed[1] == "M/S"  # metric's own speed unit
+    assert pursuit_scene()[1].units.speed[1] == "m/s"  # metric's own speed unit, lower case
     assert ms.units.speed[1] == "M/S" and ms.units.height[1] == "M"
     assert ms.second.u.speed[1] == "kt" and "speed" in ms.strip.seconds
     assert ms.strip.centre["speed_unit"] == "M/S"
@@ -1146,7 +1163,7 @@ def test_speed_in_metres_per_second():
         v_kmh = float(kmh.readouts.field("speed", 0, t))
         assert abs(v_ms * 3.6 - v_kmh) <= 4.0
     aviation = pursuit_scene(
-        OverlayConfig.model_validate({"units": "aviation", "speed_unit": "m/s"})
+        OverlayConfig.model_validate({"units": "aviation", "speed_unit": "m/s", "case": "caps"})
     )[1]
     assert aviation.units.speed[1] == "M/S" and aviation.units.height[1] == "FT"
     assert "speed" not in aviation.strip.seconds  # not m/s under m/s
@@ -1428,12 +1445,13 @@ def test_marker_in_the_scorers_colour():
 
 
 def test_insets_sit_over_the_panels_and_labels_keep_off_them():
-    """[overlay.inset]: a 16:9 picture as wide as each panel, just above it;
-    the labels keep off them; one side only with aircraft = "first"; none
-    without the strip or when not shown."""
+    """[overlay.inset] with the strip's panels at the sides: a 16:9 picture as
+    wide as each panel, just above it; the labels keep off them; one side
+    only with aircraft = "first"; none without the strip or when not shown."""
     from flight_replay.scene.overlay.look import INSET, SAFE_GAP
 
-    ov = pursuit_scene(OverlayConfig.model_validate({"inset": {"show": True}}))[1]
+    panels = {"strip": {"layout": "panels"}}
+    ov = pursuit_scene(OverlayConfig.model_validate({"inset": {"show": True}, **panels}))[1]
     left, _, right = ov.strip.boxes(ov.safe)
     boxes = ov.insets.boxes
     assert [i for i, _, _ in boxes] == list(ov.pair)
@@ -1447,12 +1465,29 @@ def test_insets_sit_over_the_panels_and_labels_keep_off_them():
     b0 = boxes[0][1]
     assert ov.insets.size(ov.u) == (round((b0[2] - b0[0]) * ov.u), round((b0[3] - b0[1]) * ov.u))
     one = pursuit_scene(
-        OverlayConfig.model_validate({"inset": {"show": True, "aircraft": "first"}})
+        OverlayConfig.model_validate({"inset": {"show": True, "aircraft": "first"}, **panels})
     )[1]
     assert [i for i, _, _ in one.insets.boxes] == [one.pair[0]]
     assert pursuit_scene()[1].insets is None
     off = OverlayConfig.model_validate({"inset": {"show": True}, "strip": {"show": False}})
     assert pursuit_scene(off)[1].insets is None
+
+
+def test_insets_sit_in_the_corners_beside_the_bar():
+    """With the strip as one bar in the middle (the default), the pictures
+    of place = "panels" are in the bottom corners of the safe area, 16:9, no
+    wider than `width` and clear of the bar."""
+    from flight_replay.scene.overlay.look import SAFE_GAP
+
+    ov = pursuit_scene(OverlayConfig.model_validate({"inset": {"show": True}}))[1]
+    bar = ov.strip.bar(ov.safe)
+    (_, a, on_left), (_, b, _) = ov.insets.boxes
+    assert on_left and a[0] == ov.safe[0] and b[2] == ov.safe[2]
+    assert a[3] == pytest.approx(ov.safe[3]) and b[3] == pytest.approx(ov.safe[3])
+    for box in (a, b):
+        assert (box[2] - box[0]) / (box[3] - box[1]) == pytest.approx(16 / 9)
+        assert box[2] - box[0] <= ov.config.inset.width + 1e-9
+    assert a[2] <= bar[0] - SAFE_GAP + 1e-9 and b[0] >= bar[2] + SAFE_GAP - 1e-9
 
 
 def test_insets_draw_the_picture_symbols_edge_and_tab():
@@ -1465,7 +1500,8 @@ def test_insets_draw_the_picture_symbols_edge_and_tab():
     from flight_replay.scene.cockpit import CockpitPicture
     from flight_replay.scene.overlay.look import INSET
 
-    def frame_with(options):
+    def frame_with(options, name="tab", frame="glass"):
+        options = {"name": name, "frame": frame, **options}
         ov = pursuit_scene(OverlayConfig.model_validate({"inset": {"show": True, **options}}))[1]
         w, h = ov.insets.size(ov.u)
         grey = np.full((h, w, 4), (90, 90, 90, 255), np.uint8)
@@ -1494,6 +1530,13 @@ def test_insets_draw_the_picture_symbols_edge_and_tab():
     assert with_symbols[near].max() - rgb[near].max() > 60  # the nose symbol at the centre
     _, line = frame_with({"symbols": "none", "frame": "line"})
     assert tuple(line[cy, x0]) == BLUE[:3]  # the edge in the aircraft's colour
+    # the default: no callsign, the edge in the colour
+    ov, plain = frame_with({"symbols": "none"}, name="none", frame="line")
+    (_, b, _), _ = ov.insets.boxes
+    x0, y0, x1, y1 = (round(v * ov.u) for v in b)
+    assert tuple(plain[(y0 + y1) // 2, x0]) == BLUE[:3]
+    assert tuple(plain[y0 + ty, x0 + 8]) == (90, 90, 90)  # the picture where the tab was
+    assert ov.config.inset.name == "none" and ov.config.inset.frame == "line"
 
 
 def test_tempo_captions_and_tape_sit_above_the_strip():
@@ -1622,3 +1665,126 @@ def test_tag_names_the_aircraft_where_the_strip_does_not():
     assert named({"label": {"callsign": True}}) is True
     assert named({"strip": {"show": False}, "label": {"style": "tag"}}) is True
     assert named({"strip": {"show": False}, "label": {"style": "tag", "callsign": False}}) is False
+
+
+def test_tag_stands_on_a_shadow_with_its_leader_in_the_colour():
+    """The tag of identity = "leader": no plate and no tab, its leader in the
+    aircraft's colour; without the callsign it is as wide as Score alone, and
+    backing = "plate" with identity = "tab" is the tag of before."""
+    import skia
+
+    from flight_replay.hud.draw import Pen
+    from flight_replay.scene.overlay.elements import Content, TagLabel
+    from flight_replay.scene.overlay.look import BARE_TAG, TAG, tint
+
+    ov = pursuit_scene()[1]
+    lab = ov.label
+    assert isinstance(lab, TagLabel) and lab.identity == "stain" and lab.look.shadow is not None
+    assert lab.word == "Score"
+    old = pursuit_scene(
+        OverlayConfig.model_validate(
+            {"case": "caps", "label": {"backing": "plate", "identity": "tab"}}
+        )
+    )[1].label
+    assert old.identity == "tab" and old.look.shadow is None and old.word == "SCORE"
+    c = Content("A", "", BLUE, {}, craft_state(False, False, False, False, 0.4, 0.0))
+    bare = TagLabel(BARE_TAG, 1.0, callsign=False, identity="leader")
+    named = TagLabel(BARE_TAG, 1.0, callsign=True, identity="leader")
+    tab = TagLabel(TAG, 1.0, callsign=False)
+    assert bare.tab_width(c) == 0.0 and named.tab_width(c) > 0.0
+    assert bare.spec(c).width == pytest.approx(tab.spec(c).width - TAG.bare_tab)
+    spec = bare.spec(c)
+    box = (100.0, 100.0, 100.0 + spec.width, 100.0 + spec.height)
+    frame = np.zeros((300, 600, 4), np.uint8)
+    frame[..., :3] = 120  # a mid grey: a plate would darken it
+    frame[..., 3] = 255
+    pen = Pen(skia.Surface(frame).getCanvas(), ov.style)
+    bare.draw(pen, 1.0, box, True, (40, 150), (95, 150), c)
+    pen.flush()
+    rgb = frame[..., :3].astype(int)
+    assert tuple(rgb[150, 70]) == tint(BLUE, 0.25)[:3]  # the leader in the colour
+    assert tuple(rgb[int(box[1]) + 2, int(box[2]) - 2]) == (120, 120, 120)  # no plate
+    assert pen.plain_shadow is None  # the tag's shadow is its own
+    assert rgb[int(box[1]) : int(box[3]), int(box[0]) : int(box[2])].max() > 230  # white text
+
+
+def test_tag_is_a_capsule_stained_where_its_aircraft_is():
+    """The default tag (2026-12-24, identity = "stain"): a capsule of glass,
+    no leader, the aircraft's colour at the end beside the aircraft and
+    along the capsule as the aircraft passes over it."""
+    import skia
+
+    from flight_replay.hud.draw import Pen
+    from flight_replay.scene.overlay.elements import Content
+
+    ov = pursuit_scene()[1]
+    lab = ov.label
+    assert lab.identity == "stain" and lab.look.glass is not None
+    c = Content("A", "", BLUE, {}, craft_state(False, False, False, False, 0.4, 0.0))
+    spec = lab.spec(c)
+    box = (200.0, 100.0, 200.0 + spec.width, 100.0 + spec.height)
+    y = int((box[1] + box[3]) / 2)
+
+    def blue_along(aircraft_x):
+        frame = np.zeros((300, 600, 4), np.uint8)
+        frame[..., :3] = 120
+        frame[..., 3] = 255
+        pen = Pen(skia.Surface(frame).getCanvas(), ov.style)
+        edge = box[0] if aircraft_x < box[0] else box[2]
+        lab.draw(pen, 1.0, box, True, (aircraft_x, 140.0), (edge, 140.0), c)
+        pen.flush()
+        rgb = frame[..., :3].astype(int)
+        assert tuple(rgb[140, 150]) == (120, 120, 120)  # no leader is drawn
+        return (rgb[y - 20, :, 2] - rgb[y - 20, :, 0])[int(box[0]) + 4 : int(box[2]) - 4]
+
+    left, right, over = blue_along(100.0), blue_along(500.0), blue_along(sum(box[::2]) / 2)
+    n = len(left)
+    assert left[: n // 6].mean() > 40 and left[-n // 6 :].mean() < 15  # at the end beside it
+    assert right[-n // 6 :].mean() > 40 and right[: n // 6].mean() < 15
+    assert over[n // 2 - 5 : n // 2 + 5].mean() > max(over[:5].mean(), over[-5:].mean()) + 20
+
+
+def test_units_and_words_in_lower_case_by_default():
+    """[overlay] case: mixed writes m/s, m, g and Score, Opp, Angle; caps as before."""
+    mixed = pursuit_scene(
+        OverlayConfig.model_validate({"strip": {"rows": ["speed", "g", "off_angle"]}})
+    )[1]
+    assert [mixed.readouts.unit(f) for f in ("speed", "g", "off_angle")] == [
+        "m/s", "g", "° Angle",
+    ]  # fmt: skip
+    caps = pursuit_scene(OverlayConfig.model_validate({"case": "caps"}))[1]
+    assert [caps.readouts.unit(f) for f in ("speed", "g", "off_angle")] == [
+        "M/S", "G", "° ANGLE",
+    ]  # fmt: skip
+    block = {"label": {"style": "block"}, "strip": {"show": False}}
+    assert pursuit_scene(OverlayConfig.model_validate(block))[1].label.score_word == "Score"
+    assert (
+        pursuit_scene(OverlayConfig.model_validate({**block, "case": "caps"}))[1].label.opp_word
+        == "OPP"
+    )
+
+
+def test_bar_is_stained_with_each_colour_at_its_ends():
+    """The strip's bar: the first aircraft's colour at its left end and the
+    second's at its right, gone by the middle; the callsigns in white."""
+    import skia
+
+    from flight_replay.hud.draw import Pen
+
+    ov = pursuit_scene(OverlayConfig.model_validate({"plate": "flat"}))[1]
+    frame = np.zeros((ov.size[1], ov.size[0], 4), np.uint8)
+    frame[..., :3] = 128
+    frame[..., 3] = 255
+    before = frame[..., :3].astype(int).copy()
+    pen = Pen(skia.Surface(frame).getCanvas(), ov.style)
+    ov._draw_strip(pen, 5.0)
+    pen.flush()
+    rgb = frame[..., :3].astype(int)
+    x0, y0, x1, y1 = (round(v * ov.u) for v in ov.strip.bar(ov.safe))
+    y = y0 + 4  # above the text
+    left, right, mid = rgb[y, x0 + 6], rgb[y, x1 - 6], rgb[y, (x0 + x1) // 2]
+    assert left[2] > left[0] + 40  # blue at the left end
+    assert right[0] > right[2] + 40  # vermillion at the right end
+    assert abs(int(mid[0]) - int(mid[2])) < 8  # no colour in the middle
+    assert np.array_equal(rgb[y0 - 3], before[y0 - 3])  # nothing above the bar
+    assert rgb[y0:y1, x0 : x0 + 60].max() > 230  # the callsign, white

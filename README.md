@@ -7,8 +7,8 @@ Turn flight data into video that reads at a glance.
 ![A directed cut of a simulated one-on-one: over the scoring aircraft's shoulder through its scoring at a quarter speed, the camera rising to the view from above and coming back down behind that aircraft, and the win frozen while the camera turns and moves in](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-meadow-directed.webp)
 
 *A simulated one-on-one, directed from a short scene file: over A's
-shoulder through its scoring at a quarter speed (the rate on a cyan tab
-by the clock), up to the view from above and back down in one camera move
+shoulder through its scoring at a quarter speed (the rate on a small
+capsule of glass by the clock), up to the view from above and back down in one camera move
 each, and the win held while the camera turns round it.*
 
 `flight-replay` draws instruments over onboard footage from a PX4 log,
@@ -60,38 +60,40 @@ uv run flight-replay hud clip tests/anchors/stab-30s/flight.ulg --from 10 --to 1
 
 An ACMI file in, a directed clip out: shots from chosen cameras (side view,
 over the shoulder, from above), a tag per aircraft with its scoring time,
-a strip along the bottom comparing the two (speed, height, range and
+a short bar at the bottom comparing the two (speed, height, range and
 closing speed, in metres per second and metres with knots and feet under;
 load factor and nose-to-opponent angle can be added), scoring cones that turn colour when the opponent is inside, and the
 winner when one aircraft has held the other long enough.
 
-![A simulated one-on-one in 3D: the scoring aircraft's cone around the other aircraft, a tag with its scoring time beside each aircraft, and the strip along the bottom comparing the two](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-meadow.jpg)
+![A simulated one-on-one in 3D: the scoring aircraft's cone around the other aircraft, a tag with its scoring time beside each aircraft, and a short bar at the bottom comparing the two](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-meadow.jpg)
 
 *A simulated one-on-one at the moment A scores: A's cone (10° off the
 nose, 20 to 40 m) holds B, and A's tag counts its scoring time in green.
-The strip along the bottom compares the two aircraft and names them, so a
-tag carries only its aircraft's colour; range R and closing speed VC are in
-the middle. The ground is a grid of 20 m squares over fields.*
+A tag is a small capsule of glass, stained with its aircraft's colour at
+the end beside the aircraft. The bar at the bottom compares the two aircraft, its ends stained
+with their colours, with range R and closing speed VC in the middle. The
+ground is a grid of 20 m squares over fields.*
 
 ![Over the scoring aircraft's shoulder through its first pass, then the camera rising to the view from above](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-meadow-scoring.webp)
 
 *5.5 s around A's scoring: over A's shoulder, then the camera rises to
 the view from above.*
 
-![The win: the cone round B with its rim, corner brackets round the aircraft being scored on, WIN in green in A's tag with its time 1.0 s, and the strip along the bottom](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-meadow-win.jpg)
+![The win: the cone round B with its rim, corner brackets round the aircraft being scored on, WIN in green in A's tag with its time 1.0 s, and the bar at the bottom](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-meadow-win.jpg)
 
 *The win: the cone and the corner brackets round the aircraft being scored
 on (they close in as the cone takes it), and A's tag saying WIN when its
-scoring time reaches the winning time. The tags and the strip sit on
-frosted glass. Being
-scored on needs no second number: it is the other aircraft's SCORE. Each
-value in the strip is in metres per second or metres, with knots or feet
+scoring time reaches the winning time. Only the tags and the bar sit on frosted glass;
+everything is set in one typeface, B612, made for cockpit displays. Being
+scored on needs no second number: it is the other aircraft's Score. Each
+value in the bar is in metres per second or metres, with knots or feet
 small under it (`[overlay] units = "aviation"` turns them round).*
 
-![The same moment with the cockpit pictures on: above each panel, the view from that aircraft's cockpit with its horizon, pitch bars, flight path marker and nose symbol, and its own scoring cone as a ring round the nose; B sits inside A's ring](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-meadow-inset.jpg)
+![The same moment with the cockpit pictures on: in each bottom corner, the view from one aircraft's cockpit, edged in its colour, with its horizon, pitch bars, flight path marker and nose symbol, and its own scoring cone as a ring round the nose; B sits inside A's ring](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/pursuit-meadow-inset.jpg)
 
 *With `[overlay.inset] show = true`, each aircraft's cockpit view sits
-above its panel: the picture's centre is where the nose points, with a few
+in a bottom corner beside the bar, edged in the aircraft's colour: the
+picture's centre is where the nose points, with a few
 of the onboard HUD's symbols over it and its own scoring cone seen from
 inside as a ring round the nose. Here B is inside A's ring. The framing
 cameras keep the aircraft above the pictures (`camera = "above"`, or

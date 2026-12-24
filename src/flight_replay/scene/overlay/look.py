@@ -45,6 +45,9 @@ CLEAR_TEXT_SHADOW = Shadow((0, 0, 0, 170), 3.0)
 DIM: RGBA = (205, 212, 220, 255)  # units and secondary text on a plate: white at about 85 %
 SUBTITLE: RGBA = (225, 230, 236, 255)
 OUTLINE: RGBA = (0, 0, 0, 200)
+# Under a tag's text where it has no plate ([overlay.label] backing = "shadow"):
+# heavier than the title's, as the text is over the ground as often as the sky.
+TAG_SHADOW = Shadow((0, 0, 0, 200), 5.0)
 SHADOW = Shadow((0, 0, 0, 150), 2.5)  # 60 % black: 35 % (the first guess) fails over haze
 SAFE_GAP = 16.0  # between the title or clock and a label, ref px
 
@@ -133,9 +136,25 @@ class TagLook:
     leader: float = 2.2
     leader_outline: float = 1.6
     bare_tab: float = 18.0  # width of a tab without the callsign ([overlay.label] callsign)
+    shadow: Shadow | None = None  # under the text where there is no plate
+    color_leader: float = 3.4  # the leader in the aircraft's colour ([overlay.label] identity)
+    name_gap: float = 12.0  # between a callsign written without a tab and SCORE
+    stain: float = 70.0  # identity = "stain": how far the colour reaches along the capsule
+    stain_alpha: int = 170  # and its strength where it is full (0 to 255), as the strip's bar
 
 
 TAG = TagLook()
+# The tag without a plate (chosen from sample frames on 2026-12-24): its text on
+# a soft shadow, a little stronger where the plate's darkness helped before.
+BARE_TAG = dataclasses.replace(TAG, shadow=TAG_SHADOW, named=(255, 255, 255, 235),
+                               quiet=(255, 255, 255, 120), track=(255, 255, 255, 70))  # fmt: skip
+
+
+def tint(color: RGBA, k: float = 0.45) -> RGBA:
+    """``color`` mixed with white: an aircraft's colour light enough to read
+    as text or as a thin line (a dark blue becomes a lighter blue)."""
+    r, g, b = (round(v + (255 - v) * k) for v in color[:3])
+    return (r, g, b, 255)
 
 
 def scaled_look(look, k: float):
@@ -183,6 +202,10 @@ class StripLook:
     dim: RGBA = (205, 212, 220, 200)  # units and names
     faint: RGBA = (205, 212, 220, 190)  # the second system
     ink: RGBA = (235, 238, 242, 255)  # values
+    bar_gap: float = 40.0  # layout = "bar": between a panel's values and the range
+    bar_end: float = 16.0  # and between a callsign and the bar's end
+    stain: float = 80.0  # how far from each end the aircraft's colour reaches into the bar
+    stain_alpha: int = 170  # the colour at the very end
 
 
 STRIP = StripLook()
@@ -255,14 +278,15 @@ class TextLook:
     tabular: bool = False
 
 
-def title_look(style: str, font: str) -> TextLook:
+def title_look(style: str, font: str, sub_font: str | None = None) -> TextLook:
+    """``sub_font``: the second line's face in the shadow style (default: ``font``)."""
     if style == "plate":
         return TextLook("B612-Regular.ttf", "B612-Regular.ttf", True, PLATE, None, 0.0, 0.0, DIM,
                         line_gap=16.0)  # fmt: skip
     if style == "outline":
         return TextLook("B612-Bold.ttf", "B612-Bold.ttf", True, None, None, 3.2, 2.4,
                         (255, 255, 255, 255), line_gap=20.0)  # fmt: skip
-    return TextLook(font, font, False, None, SHADOW, 0.0, 0.0, SUBTITLE)
+    return TextLook(font, sub_font or font, False, None, SHADOW, 0.0, 0.0, SUBTITLE)
 
 
 def clock_look(style: str, font: str) -> TextLook:
@@ -300,6 +324,8 @@ class InsetLook:
     tab_pad: float = 9.0  # each side of the callsign in its tab
     tab_font: str = "B612-Bold.ttf"
     tab_cap: float = 15.0
+    name_cap: float = 18.0  # the callsign written on the picture (name = "text")
+    name_pad: float = 14.0  # from the picture's corner
     symbols: float = 0.6  # the HUD symbols' size: as the HUD's on a frame this share of 1080 lines
     line: float = 2.5  # the edge of frame = "line"
     glass: Glass | None = GLASS  # rounded corners and rim; None: square corners (flat plates)
