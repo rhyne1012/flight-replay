@@ -65,7 +65,7 @@ class Glass:
 
 @dataclass
 class _Prim:
-    kind: str  # "stroke", "fill", "text", "backing", "image", "glass", "sheen"
+    kind: str  # "stroke", "fill", "text", "backing", "image", "glass", "sheen", "wash"
     path: skia.Path | None
     color: RGBA
     width: float
@@ -511,6 +511,19 @@ class Pen:
                 )
             )
 
+    def wash(self, rect: Rect, color: RGBA, plate: Rect, radius: float, toward: str) -> None:
+        """A wash of ``color`` over one end of a plate: full at the edge of
+        ``rect`` away from ``toward`` ("left" or "right") and fading to
+        nothing at the other, cut to the ``plate``'s corners of ``radius``:
+        glass stained at its end."""
+        path = skia.Path()
+        path.addRect(skia.Rect.MakeLTRB(*rect))
+        path = skia.Op(path, _rounded(plate, radius), skia.PathOp.kIntersect_PathOp)
+        x0, x1 = (rect[2], rect[0]) if toward == "left" else (rect[0], rect[2])
+        self._prims.append(
+            _Prim("wash", path, color, 0.0, None, self._clip, outlined=False, pos=(x0, x1))
+        )
+
     # --- output -----------------------------------------------------------
 
     def flush(self) -> None:
@@ -588,6 +601,12 @@ class Pen:
                     y0, y1 = p.rect[1], p.rect[1] + (p.rect[3] - p.rect[1]) * 0.6
                     shader = skia.GradientShader.MakeLinear(
                         [skia.Point(0, y0), skia.Point(0, y1)],
+                        [_color(p.color), _color((*p.color[:3], 0))],
+                    )
+                    canvas.drawPath(p.path, skia.Paint(Shader=shader, AntiAlias=True))
+                elif p.kind == "wash":
+                    shader = skia.GradientShader.MakeLinear(
+                        [skia.Point(p.pos[0], 0), skia.Point(p.pos[1], 0)],
                         [_color(p.color), _color((*p.color[:3], 0))],
                     )
                     canvas.drawPath(p.path, skia.Paint(Shader=shader, AntiAlias=True))

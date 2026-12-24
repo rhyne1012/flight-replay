@@ -9,13 +9,14 @@ values change.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from dataclasses import dataclass
 
 import numpy as np
 import skia
 
-from flight_replay.hud.draw import Pen, Rect
+from flight_replay.hud.draw import Pen, Rect, Shadow
 from flight_replay.hud.typeset import Face
 from flight_replay.scene.overlay import look as looks
 from flight_replay.scene.overlay.look import (
@@ -79,8 +80,11 @@ class BlockLabel:
     def __init__(
         self, look: BlockLook, fields: list[str], units: dict[str, str], templates: dict[str, str],
         score: bool, opp: bool, win_s: float, bar: str = "identity",
+        words: tuple[str, str] = (looks.SCORE_WORD, looks.OPP_WORD),
     ) -> None:  # fmt: skip
+        """``words``: what SCORE and OPP are written as."""
         self.look = look
+        self.score_word, self.opp_word = words
         self.bar = bar  # "identity": the bar keeps the aircraft's colour; "state": as the state
         self.rows = [fields[i : i + 2] for i in range(0, len(fields), 2)]
         self.units = units
@@ -100,8 +104,8 @@ class BlockLabel:
             vw = max(self.value.width(templates[n]) for n in names)
             uw = max(self._unit_width(units[n]) for n in names)
             self.cols.append((vw, uw))
-        score_w = self._state_width(looks.SCORE_WORD, self.value)
-        opp_w = self._state_width(looks.OPP_WORD, self.small)
+        score_w = self._state_width(self.score_word, self.value)
+        opp_w = self._state_width(self.opp_word, self.small)
         widths = [vw + lk.unit_gap + uw for vw, uw in self.cols]
         if len(widths) < 2:
             widths += [0.0] * (2 - len(widths))
@@ -212,7 +216,7 @@ class BlockLabel:
         if self.score and s.score > 0:
             col = GREEN_TEXT if s.scoring else WHITE
             name_col = GREEN_TEXT if s.scoring else lk.dim
-            x = tx + pen.write(tx, bl, looks.SCORE_WORD, small, name_col, outline=o_small) + g
+            x = tx + pen.write(tx, bl, self.score_word, small, name_col, outline=o_small) + g
             x += pen.write(x, bl, f"{s.score:.1f}", value, col, outline=o_val) + g
             x += pen.write(x, bl, "S", small, name_col, outline=o_small)
             w = self.col_w[0] * u
@@ -227,7 +231,7 @@ class BlockLabel:
             hx = tx + (self.col_w[0] + lk.col_gap) * u
             col = AMBER if s.scored_on else WHITE
             name_col = AMBER if s.scored_on else lk.dim
-            x = hx + pen.write(hx, bl, looks.OPP_WORD, small, name_col, outline=o_small) + g
+            x = hx + pen.write(hx, bl, self.opp_word, small, name_col, outline=o_small) + g
             x += pen.write(x, bl, f"{s.against:.1f}", small, col, outline=o_small) + g
             pen.write(x, bl, "S", small, name_col, outline=o_small)
             w = self.col_w[1] * u
@@ -256,6 +260,8 @@ class TagLabel:
         win: str = "word",
         callsign: bool = True,
         zero: str = "faint",
+        identity: str = "tab",
+        word: str = looks.SCORE_WORD,
     ) -> None:
         """``template``: the widest SCORE time of the flight as zeros (the time
         keeps counting after a win); default: as wide as the winning time.
@@ -263,8 +269,15 @@ class TagLabel:
         the time small after it; "box" boxes the SCORE time in white.
         ``callsign``: False leaves the callsign out, a narrow tab of the
         aircraft's colour only. ``zero``: "faint" shows SCORE quiet at zero,
-        "hide" leaves it out (the tab alone) until the aircraft first scores."""
+        "hide" leaves it out (the tab alone) until the aircraft first scores.
+        ``identity``: "tab" is a tab of the aircraft's colour on the leader
+        side; "leader" draws the leader in that colour and no tab (the
+        callsign, where shown, is then written beside SCORE). The text is on
+        the look's plate, or on its shadow where the look has one.
+        ``word``: what SCORE is written as."""
         self.look = look
+        self.identity = identity
+        self.word = word
         self.win_s = win_s
         self.score = score
         self.win = win
@@ -276,7 +289,7 @@ class TagLabel:
         self.value = Face(lk.value_font, lk.value_cap)
         if template is None:
             template = "0" * len(f"{int(win_s):d}") + ".0"
-        self.score_w = (self.name.width(looks.SCORE_WORD) + lk.gap + self.value.width(template)
+        self.score_w = (self.name.width(word) + lk.gap + self.value.width(template)
                       + lk.gap * 0.6 + self.name.width("s"))  # fmt: skip
         self.template = template
         if win == "word":  # the tag keeps one width: as wide as the wider of SCORE and WIN
@@ -289,6 +302,8 @@ class TagLabel:
 
     def tab_width(self, c: Content) -> float:
         lk = self.look
+        if self.identity == "leader":  # no tab: the callsign alone, or nothing
+            return self.tab.width(c.callsign) + lk.name_gap if self.callsign else 0.0
         if not self.callsign:
             return lk.bare_tab
         return max(self.tab.width(c.callsign) + 2 * lk.tab_pad, lk.tab_cap + 2 * lk.tab_pad - 4)
@@ -307,23 +322,48 @@ class TagLabel:
         else:
             h = lk.tab_cap + 2 * lk.pad_top
             w = self.tab_width(c)
+            if self.identity == "leader":  # nothing but the callsign: its width, or a point
+                w = max(w - lk.name_gap, 0.0) + (2 * lk.pad_x if self.callsign else 0.0)
         return LabelSpec(w, h, h / 2)
 
     def draw(self, pen: Pen, u: float, box: Rect, bar_left: bool, start, end, c: Content) -> None:
+        keep = pen.plain_shadow
+        if self.look.shadow is not None:  # no plate: the text stands on a shadow of its own
+            sh = self.look.shadow
+            pen.plain_shadow = Shadow(sh.color, sh.sigma * u)
+        try:
+            self._draw(pen, u, box, bar_left, start, end, c)
+        finally:
+            pen.plain_shadow = keep
+
+    def _draw(self, pen: Pen, u: float, box: Rect, bar_left: bool, start, end, c: Content) -> None:
         lk = self.look
         x0, y0, x1, y1 = (v * u for v in box)
-        pen.line(tuple(np.asarray(start) * u), tuple(np.asarray(end) * u), WHITE, lk.leader * u,
+        by_leader = self.identity == "leader"
+        pen.line(tuple(np.asarray(start) * u), tuple(np.asarray(end) * u),
+                 looks.tint(c.identity, 0.25) if by_leader else WHITE,
+                 (lk.color_leader if by_leader else lk.leader) * u,
                  outline=lk.leader_outline * u, cap="butt")  # fmt: skip
         shown = self._shows_score(c)
+        plated = lk.shadow is None
         tw = self.tab_width(c) * u
-        if shown:
+        if shown and plated:
             pen.plate((x0, y0, x1, y1), lk.plate, lk.glass, u)
         tx = x0 if bar_left else x1 - tw
-        pen.tab((tx, y0, tx + tw, y1), c.identity, (x0, y0, x1, y1), lk.glass, u)
+        if not by_leader:
+            pen.tab((tx, y0, tx + tw, y1), c.identity, (x0, y0, x1, y1),
+                    lk.glass if plated else None, u)  # fmt: skip
         tab = self.tab.with_cap(lk.tab_cap * u)
         # the callsign sits on the SCORE value's baseline, or in the middle of the tab alone
         bl = y0 + (lk.pad_top + lk.value_cap) * u if shown else (y0 + y1) / 2 + tab.cap / 2
-        if self.callsign:
+        if self.callsign and by_leader:  # written, not on a tab: on the leader side
+            if not shown:
+                pen.write((x0 + x1) / 2, bl, c.callsign, tab, WHITE, "center", outline=0.0)
+            elif bar_left:
+                pen.write(x0 + lk.pad_x * u, bl, c.callsign, tab, WHITE, outline=0.0)
+            else:
+                pen.write(x1 - lk.pad_x * u, bl, c.callsign, tab, WHITE, "right", outline=0.0)
+        elif self.callsign:
             pen.write(tx + tw / 2, bl, c.callsign, tab, WHITE, "center", outline=0.0)
         if not shown:
             return
@@ -340,7 +380,8 @@ class TagLabel:
                 pen.write(nx, bl, f"{s.score:.1f}", name, lk.named, outline=0.0) + lk.gap * 0.6 * u
             )
             pen.write(nx, bl, "s", name, lk.named, outline=0.0)
-            pen.fill_rect((x, ry, x + w, ry + rh), GREEN)
+            if plated:  # without a plate WIN stands alone: a full rule adds nothing
+                pen.fill_rect((x, ry, x + w, ry + rh), GREEN)
             return
         on = s.score > 0
         if s.scoring:
@@ -348,7 +389,7 @@ class TagLabel:
         else:
             ink, named = (WHITE, lk.named) if on else (lk.quiet, lk.quiet)
         g = lk.gap * u
-        nx = x + pen.write(x, bl, looks.SCORE_WORD, name, named, outline=0.0) + g
+        nx = x + pen.write(x, bl, self.word, name, named, outline=0.0) + g
         nx += pen.write(nx, bl, f"{s.score:.1f}", value, ink, outline=0.0) + g * 0.6
         nx += pen.write(nx, bl, "s", name, named, outline=0.0)
         pen.fill_rect((x, ry, x + w, ry + rh), lk.track)
@@ -381,14 +422,18 @@ class Strip:
     def __init__(
         self, look: StripLook, fields: list[str], units: dict[str, str],
         templates: dict[str, str], seconds: dict[str, tuple[str, str]],
-        callsigns: list[str], centre: dict | None = None,
+        callsigns: list[str], centre: dict | None = None, layout: str = "panels",
     ) -> None:  # fmt: skip
         """``seconds``: field -> (second unit, widest second value), for the
         fields shown in both systems; ``centre``: ``range_unit``,
         ``speed_unit``, ``range_template``, ``closing_template`` and
         ``range_second``, ``closing_second`` as (unit, widest) or None; None:
-        no centre."""
+        no centre. ``layout``: "panels" is a plate per aircraft at the sides
+        of the safe area, each with a tab of its colour, and the centre on a
+        plate of its own; "bar" is the three side by side on one bar of glass
+        in the middle, each end of it stained with its aircraft's colour."""
         self.look = look
+        self.layout = layout
         lk = look
         self.fields = fields
         self.units = units
@@ -438,18 +483,37 @@ class Strip:
         """Left panel, centre (None without one) and right panel, ref px."""
         sx0, _, sx1, sy1 = safe
         h = self.look.height
-        left = (sx0, sy1 - h, sx0 + self.panel_w, sy1)
-        right = (sx1 - self.panel_w, sy1 - h, sx1, sy1)
+        cx = (sx0 + sx1) / 2
         centre = None
         if self.centre is not None:
-            cx = (sx0 + sx1) / 2
             centre = (cx - self.centre_w / 2, sy1 - h, cx + self.centre_w / 2, sy1)
+        if self.layout == "bar":  # the panels against the centre, or against each other
+            half = self.centre_w / 2 if self.centre is not None else 0.0
+            inner = half + self.look.bar_gap / (1 if self.centre is not None else 2)
+            left = (cx - inner - self.panel_w, sy1 - h, cx - inner, sy1)
+            right = (cx + inner, sy1 - h, cx + inner + self.panel_w, sy1)
+        else:
+            left = (sx0, sy1 - h, sx0 + self.panel_w, sy1)
+            right = (sx1 - self.panel_w, sy1 - h, sx1, sy1)
         return left, centre, right
+
+    def bar(self, safe: Rect) -> Rect:
+        """The whole strip's box (ref px): with ``layout = "bar"`` the bar of glass."""
+        left, _, right = self.boxes(safe)
+        end = self.look.bar_end if self.layout == "bar" else 0.0
+        return (left[0] - end, left[1], right[2] + end, right[3])
 
     def fits(self, safe: Rect, gap: float) -> tuple[bool, bool]:
         """Whether the panels fit side by side in the safe area, and whether
         the centre fits between them, ``gap`` apart."""
         width = safe[2] - safe[0]
+        if self.layout == "bar":
+            lk = self.look
+            ends = 2 * lk.bar_end
+            both = 2 * self.panel_w + ends
+            return (both + lk.bar_gap <= width,
+                    self.centre is not None
+                    and both + self.centre_w + 2 * lk.bar_gap <= width)  # fmt: skip
         panels = 2 * self.panel_w + gap <= width
         centre = self.centre is not None and 2 * self.panel_w + self.centre_w + 2 * gap <= width
         return panels, centre
@@ -458,12 +522,19 @@ class Strip:
              centre: dict[str, str] | None) -> None:  # fmt: skip
         """``centre``: ``range``, ``closing speed`` and their ``_second`` texts, or None."""
         left, cbox, right = self.boxes(safe)
+        one_bar = self.layout == "bar"
+        if one_bar:  # one bar of glass under the three groups, its ends round
+            g = self.look.glass
+            if g is not None:
+                g = dataclasses.replace(g, radius=self.look.height / 2)
+            pen.plate(scale_rect(self.bar(safe), u), self.look.plate, g, u)
         self._panel(pen, u, left, panels[0], True)
         self._panel(pen, u, right, panels[1], False)
         if cbox is not None and centre is not None:
             lk = self.look
             x0, y0, x1, y1 = (v * u for v in cbox)
-            pen.plate((x0, y0, x1, y1), lk.plate, lk.glass, u)
+            if not one_bar:
+                pen.plate((x0, y0, x1, y1), lk.plate, lk.glass, u)
             x = x0 + lk.centre_pad * u
             for k, (name, cell) in enumerate(zip(("range", "closing"), self.centre_cells,
                                                  strict=True)):  # fmt: skip
@@ -506,11 +577,20 @@ class Strip:
         lk = self.look
         tab = next(self._faces(u))
         x0, y0, x1, y1 = (v * u for v in box)
-        pen.plate((x0, y0, x1, y1), lk.plate, lk.glass, u)
         tw = self.tab_w * u
         tx = x0 if left else x1 - tw
-        pen.tab((tx, y0, tx + tw, y1), p.identity, (x0, y0, x1, y1), lk.glass, u)
-        pen.write(tx + tw / 2, (y0 + y1) / 2 + tab.cap / 2, p.callsign, tab, WHITE, "center",
+        ink = WHITE
+        if self.layout == "bar":  # no plate or tab of its own: the bar's end stained in the colour
+            end = lk.bar_end * u
+            reach = lk.stain * u
+            bar = (x0 - end, y0, x1, y1) if left else (x0, y0, x1 + end, y1)
+            span = (bar[0], y0, bar[0] + reach, y1) if left else (bar[2] - reach, y0, bar[2], y1)
+            pen.wash(span, (*p.identity[:3], lk.stain_alpha), bar, lk.height / 2 * u,
+                     "right" if left else "left")  # fmt: skip
+        else:
+            pen.plate((x0, y0, x1, y1), lk.plate, lk.glass, u)
+            pen.tab((tx, y0, tx + tw, y1), p.identity, (x0, y0, x1, y1), lk.glass, u)
+        pen.write(tx + tw / 2, (y0 + y1) / 2 + tab.cap / 2, p.callsign, tab, ink, "center",
                   outline=0.0)  # fmt: skip
         x = (x0 + tw if left else x0) + lk.pad_x * u
         for f, cell in zip(self.fields, self.cells, strict=True):

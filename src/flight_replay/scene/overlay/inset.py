@@ -16,7 +16,7 @@ from dataclasses import dataclass
 import numpy as np
 import skia
 
-from flight_replay.hud.draw import Pen, Rect
+from flight_replay.hud.draw import Pen, Rect, Shadow
 from flight_replay.hud.style import REFERENCE_HEIGHT, RGBA
 from flight_replay.hud.typeset import Face
 from flight_replay.scene.overlay.look import InsetLook
@@ -24,6 +24,7 @@ from flight_replay.scene.overlay.state import WHITE
 
 FULL = [0.0, 0.0, 1.0, 1.0]
 OUTSIDE_TAB = "3D"  # the tab of the outside view's small picture
+NAME_SHADOW = (0, 0, 0, 200)  # under a callsign written on the picture
 LOS_LINE = 1.5  # width of the line of sight over it, ref px
 NOSE_BOX = [0.4, 0.4, 0.6, 0.6]
 
@@ -177,8 +178,10 @@ class CockpitInsets:
     (``corner_panels``) the panels are lines along the safe area's bottom."""
 
     def __init__(self, look: InsetLook, panels: tuple[Rect, Rect], pair: tuple[int, int],
-                 aircraft: str, symbols: str, fov: float, frame: str) -> None:  # fmt: skip
+                 aircraft: str, symbols: str, fov: float, frame: str,
+                 name: str = "tab") -> None:  # fmt: skip
         self.look = look
+        self.name = name  # "tab": the callsign on a tab of the colour; "text": in the colour
         self.symbols = symbols
         self.fov = fov
         self.frame = frame
@@ -248,7 +251,16 @@ class CockpitInsets:
             tw = max(face.width(name) + 2 * lk.tab_pad * u, lk.tab_height * u)
             th = lk.tab_height * u
             tx = x0 if left else x1 - tw
-            pen.tab((tx, y0, tx + tw, y0 + th), color, rect, glass, u)
-            pen.write(tx + tw / 2, y0 + th / 2 + face.cap / 2, name, face, WHITE, "center",
-                      outline=0.0)  # fmt: skip
+            if self.name == "none" and not outside:
+                pass
+            elif self.name in ("text", "none"):
+                big = face.with_cap(lk.name_cap * u)
+                pad = lk.name_pad * u
+                pen.write(x0 + pad if left else x1 - pad, y0 + pad + big.cap, name, big, WHITE,
+                          "left" if left else "right", outline=0.0,
+                          shadow=Shadow(NAME_SHADOW, 3.0 * u))  # fmt: skip
+            else:
+                pen.tab((tx, y0, tx + tw, y0 + th), color, rect, glass, u)
+                pen.write(tx + tw / 2, y0 + th / 2 + face.cap / 2, name, face, WHITE, "center",
+                          outline=0.0)  # fmt: skip
             pen.flush()

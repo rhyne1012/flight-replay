@@ -20,6 +20,27 @@
   - the tag: the callsign is left out where the strip names the aircraft
     (`[overlay.label] callsign` unset). Before: `callsign = true`;
   - trails: `[overlay.trail] style = "line"`. Before: `"dots"`.
+- The overlay's look, chosen by the user on 2026-12-24 from sample frames
+  and a clip (docs/SCENE.md, "The overlay's look", lists the settings that
+  give the look of 0.11 back). Each is the new default of an option whose
+  earlier value stays:
+  - one face: the title and clock in B612 (`[overlay.title] font`, the new
+    `subtitle_font`, `[overlay.clock] font`; before: Barlow Semi Condensed);
+  - `[overlay] case = "mixed"` (new): units in lower case and `Score`,
+    `Opp`, `Angle`. Before: `"caps"`;
+  - `[overlay.label] backing = "shadow"` (new): the tag's text on a soft
+    shadow, no plate. Before: `"plate"`;
+  - `[overlay.label] identity = "leader"` (new): the leader to the aircraft
+    in the aircraft's colour, no tab. Before: `"tab"`;
+  - `[overlay.strip] layout = "bar"` (new): the two panels and the range on
+    one short bar of glass in the middle, each end stained with its
+    aircraft's colour. Before: `"panels"`. With the bar the cockpit pictures of
+    `[overlay.inset] place = "panels"` sit in the bottom corners beside it;
+  - `[overlay.tempo] readout_style = "capsule"` (new): the rate in white on
+    a small capsule of glass beside the clock. Before: `"tab"`;
+  - `[overlay.inset] name = "none"` (new) and `frame = "line"`: no callsign
+    in the picture's corner and an edge in the aircraft's colour. Before:
+    `"tab"` and `"glass"`.
 - Fleet scenes keep their look: `clear`, `fields`, and the dark grid when
   `ground_style = "grid"` (`FleetEnvironment`, `FleetGridConfig`).
 - README pictures of the pursuit game made again in the default look

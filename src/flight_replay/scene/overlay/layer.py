@@ -32,8 +32,9 @@ from dataclasses import dataclass
 import numpy as np
 import skia
 
-from flight_replay.hud.draw import Layer, Pen
+from flight_replay.hud.draw import Layer, Pen, Rect
 from flight_replay.hud.style import Style, StyleConfig
+from flight_replay.scene.overlay import look as looks
 from flight_replay.scene.overlay.config import OverlayConfig
 from flight_replay.scene.overlay.elements import (
     BlockLabel,
@@ -54,6 +55,7 @@ from flight_replay.scene.overlay.elements import (
     scale_rect,
 )
 from flight_replay.scene.overlay.look import (
+    BARE_TAG,
     BLOCK_LOOKS,
     CHIP,
     CLEAR_GLASS,
@@ -96,7 +98,14 @@ from flight_replay.scene.overlay.placement import (
     smooth_runs,
     unit_vector,
 )
-from flight_replay.scene.overlay.state import WHITE, Readouts, scorers, second_units, units
+from flight_replay.scene.overlay.state import (
+    WHITE,
+    Readouts,
+    lower_case,
+    scorers,
+    second_units,
+    units,
+)
 from flight_replay.scene.overlay.tempo import TempoCue
 from flight_replay.scene.scoring import ScoringTimeline, resolve_pair
 from flight_replay.scene.screen import OnScreen, Projector
@@ -207,7 +216,11 @@ class Overlay:
         if range_unit == "auto":
             range_unit = "m" if config.units == "metric" else "ft"
         self.units = units(config.units, range_unit, config.speed_unit)
-        self.readouts = Readouts(self.measures, self.units, config.digit_rate, self.tempo)
+        self.mixed = config.case == "mixed"
+        if self.mixed:
+            self.units = lower_case(self.units)
+        self.readouts = Readouts(self.measures, self.units, config.digit_rate, self.tempo,
+                                 self.mixed)  # fmt: skip
         self.strip, self.second = self._strip()
         self.insets = None  # the cockpit pictures over the strip's panels ([overlay.inset])
         ins = config.inset
@@ -215,14 +228,20 @@ class Overlay:
             from flight_replay.scene.overlay.inset import CockpitInsets, corner_panels
 
             look = self._plate(INSET)
-            if ins.place == "panels":
+            on_bar = self.strip is not None and self.strip.layout == "bar"
+            if ins.place == "panels" and not on_bar:
                 left, _, right = self.strip.boxes(self.safe)
                 whose = tuple(self.pair)
             else:  # the bottom corners: the pair, or the scene's first two aircraft
-                left, right = corner_panels(self.safe, ins.width, look.gap)
+                width = ins.width
+                if on_bar:  # beside the bar, not over its ends
+                    room = self.strip.bar(self.safe)[0] - SAFE_GAP - self.safe[0]
+                    width = min(width, max(room, 160.0))
+                left, right = corner_panels(self.safe, width, look.gap)
                 whose = tuple(self.pair) if self.pair is not None else tuple(range(len(crafts)))[:2]
             self.insets = CockpitInsets(look, (left, right), whose,
-                                        ins.aircraft, ins.symbols, ins.fov, ins.frame)  # fmt: skip
+                                        ins.aircraft, ins.symbols, ins.fov, ins.frame,
+                                        ins.name)  # fmt: skip
             if not self.insets.boxes:
                 self.insets = None
         from flight_replay.scene.layout import layout_of
@@ -256,15 +275,19 @@ class Overlay:
             )
 
         lab = config.label
+        score_word, opp_word = looks.SCORE_WORD, looks.OPP_WORD
+        if self.mixed:
+            score_word, opp_word = score_word.capitalize(), opp_word.capitalize()
         style = lab.style
         if style == "auto":
             style = "tag" if self.strip is not None else "block"
         if style == "tag":
-            self.label = TagLabel(scaled_look(self._plate(TAG), lab.size),
+            tag = BARE_TAG if lab.backing == "shadow" else self._plate(TAG)
+            self.label = TagLabel(scaled_look(tag, lab.size),
                                   self.measures.rule.win_s, lab.score,
                                   self.readouts.score_template(), lab.win,
                                   self.strip is None if lab.callsign is None else lab.callsign,
-                                  lab.score_zero)  # fmt: skip
+                                  lab.score_zero, lab.identity, score_word)  # fmt: skip
             self.lengths = tuple(lab.leaders or BLOCK_LEADERS)
         elif style == "chip":
             self.label = ChipLabel(scaled_look(CHIP, lab.size))
@@ -277,7 +300,7 @@ class Overlay:
             self.label = BlockLabel(
                 scaled_look(self._plate(BLOCK_LOOKS[style]), lab.size), fields,
                 {f: ro.unit(f) for f in fields}, {f: ro.template(f) for f in fields}, lab.score,
-                lab.opponent, self.measures.rule.win_s, lab.bar,
+                lab.opponent, self.measures.rule.win_s, lab.bar, (score_word, opp_word),
             )  # fmt: skip
             self.lengths = tuple(lab.leaders or BLOCK_LEADERS)
         los = config.line_of_sight
@@ -286,8 +309,8 @@ class Overlay:
             self.readouts.range_template(), self.readouts.closing_template(),
         )  # fmt: skip
         t = config.title
-        self.title = TitleBlock(title_look(t.style, t.font), t.text, t.subtitle, t.cap,
-                                t.subtitle_cap)  # fmt: skip
+        self.title = TitleBlock(title_look(t.style, t.font, t.subtitle_font), t.text,
+                                t.subtitle, t.cap, t.subtitle_cap)  # fmt: skip
         c = config.clock
         self.clock = Clock(clock_look(c.style, c.font), c.cap, c.decimals)
         self.cue = None  # the tempo cue: only in a scene with slow motion or holds
@@ -308,12 +331,14 @@ class Overlay:
                 )
             self.keepouts.append(_grow(self.clock.box(x1, self.clock_y0), SAFE_GAP))
         if self.strip is not None:
-            self.keepouts += [_grow(b, SAFE_GAP) for b in self.strip.boxes(self.safe) if b]
+            self.keepouts += [_grow(b, SAFE_GAP) for b in self._strip_plates()]
         if self.insets is not None:
             self.keepouts += [_grow(b, SAFE_GAP) for _, b, _ in self.insets.boxes]
         if self.cue is not None:
             if self.strip is not None:  # captions and tape above the strip
-                self.cue.lift = self.strip.look.height + SAFE_GAP
+                self.cue.lift = (
+                    self.strip.look.height + SAFE_GAP + (8.0 if self.strip.layout == "bar" else 0.0)
+                )
             ref = (0.0, 0.0, w / self.u, h / self.u)
             boxes = self.cue.boxes(self.safe, ref, self.clock_y0 if c.show else y0, c.show)
             self.keepouts += [_grow(b, SAFE_GAP) for b in boxes]
@@ -399,6 +424,12 @@ class Overlay:
             boxes.append((2 * x0 / w - 1, 1 - 2 * y1 / h, 2 * x1 / w - 1, 1 - 2 * y0 / h))
         return Keepout(tuple(boxes), self.config.inset.camera)
 
+    def _strip_plates(self) -> list[Rect]:
+        """The strip's plates (ref px): its one bar, or its panels and centre."""
+        if self.strip.layout == "bar":
+            return [self.strip.bar(self.safe)]
+        return [b for b in self.strip.boxes(self.safe) if b]
+
     def _strip(self) -> tuple[Strip | None, Readouts | None]:
         """The bottom strip of a pursuit game and the readouts of its second system,
         or None where there is no game of exactly two aircraft (a third would
@@ -413,7 +444,7 @@ class Overlay:
         su = second_units(st.second, self.config.units)
         second = None
         if su is not None:
-            second = Readouts(self.measures, su, self.config.digit_rate, self.tempo)
+            second = Readouts(self.measures, su, self.config.digit_rate, self.tempo, self.mixed)
 
         def differs(a: str, b: str) -> bool:
             return a.strip().lower() != b.strip().lower()
@@ -442,7 +473,7 @@ class Overlay:
                 }  # fmt: skip
             return Strip(self._plate(STRIP), fields, {f: ro.unit(f) for f in fields},
                          {f: ro.template(f) for f in fields}, seconds, callsigns,
-                         centre)  # fmt: skip
+                         centre, st.layout)  # fmt: skip
 
         strip = make(st.range)
         panels, centre = strip.fits(self.safe, SAFE_GAP)
@@ -1000,7 +1031,7 @@ class Overlay:
         plates = [(scale_rect(b, u), alphas.get(i, 1.0)) for i, (b, *_) in p.labels.items()
                   if alphas.get(i, 1.0) > 0]  # fmt: skip
         if self.strip is not None:  # the strip's plates cut the trails as the blocks' do
-            plates += [(scale_rect(b, u), 1.0) for b in self.strip.boxes(self.safe) if b]
+            plates += [(scale_rect(b, u), 1.0) for b in self._strip_plates()]
         r_alpha = alphas.get("readout", 1.0)
         if p.rbox is not None and self.readout.look.plate is not None and r_alpha > 0:
             plates.append((scale_rect(p.rbox, u), r_alpha))

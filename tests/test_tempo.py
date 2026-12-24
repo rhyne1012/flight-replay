@@ -649,7 +649,7 @@ def test_rate_readout_colour_is_an_option():
         TempoOptions(color="cyan")
 
 
-@pytest.mark.parametrize("readout_style", ["tab", "text", "large", "plate"])
+@pytest.mark.parametrize("readout_style", ["capsule", "tab", "text", "large", "plate"])
 def test_every_readout_style_draws_by_the_clock(tmp_path, readout_style):
     """Each look of the rate is drawn left of the clock while slowed and
     not before; the tab's plate reaches under the clock, which stays drawn
@@ -685,12 +685,21 @@ def test_every_readout_style_draws_by_the_clock(tmp_path, readout_style):
         assert row.max(axis=1).max() > 230  # the clock's white, over the plate
         bright = int(sky[0, 0, :3].astype(int).sum())
         assert row.sum(axis=1).min() < 0.85 * bright  # the glass under it, darker than the sky
+    if readout_style == "capsule":
+        inside = slowed[region]
+        assert inside.max(axis=2).max() > 230  # the rate in white
+        cy = (y0 + y1) // 2
+        assert tuple(slowed[cy, x0]) != tuple(before[cy, x0])  # the capsule's side
+        assert np.abs(slowed[y0, x0] - before[y0, x0]).max() <= 3  # and its corner cut round
+        over = slice(round(clock[0] * u), round(clock[2] * u))
+        top = round(clock[1] * u) - 3  # just above the clock's digits
+        assert np.abs(slowed[top, over] - before[top, over]).max() <= 3  # no plate under the clock
 
 
-def test_tab_is_the_default_readout_style():
+def test_capsule_is_the_default_readout_style():
     from flight_replay.scene.overlay.config import TempoOptions
 
-    assert TempoOptions().readout_style == "tab"
+    assert TempoOptions().readout_style == "capsule"
 
 
 def test_clear_plates_are_lighter_and_the_default(tmp_path):
@@ -706,6 +715,7 @@ def test_clear_plates_are_lighter_and_the_default(tmp_path):
 
     def plate_level(plate):
         extra = FRAME_SCENE.replace("[overlay]\n", f'[overlay]\nplate = "{plate}"\n')
+        extra += '[overlay.tempo]\nreadout_style = "tab"\n'
         s = _scene(tmp_path, TEMPO + extra)
         ov = s.overlay(None)
         f = np.zeros((s.size[1], s.size[0], 4), np.uint8)

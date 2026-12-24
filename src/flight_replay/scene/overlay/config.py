@@ -84,8 +84,18 @@ class TitleOptions(_Opts):
         ),
     )
     font: str = Field(
-        "BarlowSemiCondensed-Medium.ttf",
-        description="face of the shadow style: a bundled file or a .ttf/.otf path",
+        "B612-Bold.ttf",
+        description=(
+            "face of the shadow style's first line: a bundled file or a .ttf/.otf path (B612 as "
+            "every value of the overlay; BarlowSemiCondensed-Medium.ttf as before 2026-12-24)"
+        ),
+    )
+    subtitle_font: str = Field(
+        "B612-Regular.ttf",
+        description=(
+            "face of the shadow style's second line (BarlowSemiCondensed-Medium.ttf before "
+            "2026-12-24)"
+        ),
     )
     cap: float = Field(30.0, gt=4, le=200)  # cap height of the first line, px at 1080 lines
     subtitle_cap: float = Field(
@@ -108,8 +118,11 @@ class ClockOptions(_Opts):
     )
     decimals: int = Field(1, ge=0, le=2)  # digits after the seconds' point
     font: str = Field(
-        "BarlowSemiCondensed-Medium.ttf",
-        description="face of the shadow style (digits set in cells of one width)",
+        "B612-Bold.ttf",
+        description=(
+            "face of the shadow style, digits in cells of one width (B612 as the title; "
+            "BarlowSemiCondensed-Medium.ttf as before 2026-12-24)"
+        ),
     )
     cap: float = Field(30.0, gt=4, le=200)  # cap height, px at 1080 lines
 
@@ -132,10 +145,12 @@ class TempoOptions(_Opts):
         ),
     )
     readout: bool = True  # the rate next to the clock (all styles but none)
-    readout_style: Literal["tab", "text", "large", "plate"] = Field(
-        "tab",
+    readout_style: Literal["capsule", "tab", "text", "large", "plate"] = Field(
+        "capsule",
         description=(
-            "how the rate stands out: tab (dark on a solid tab of its colour, joined to a "
+            "how the rate stands out: capsule (white on a small capsule of glass beside the "
+            "clock, the material of the strip's bar; chosen 2026-12-24); tab (dark on a solid "
+            "tab of its colour, joined to a "
             "glass plate under the clock, like a callsign's tab; chosen 2026-12-15); text (the "
             "clock's face, as before 0.9.1); large (bold, half "
             "as big again, a heavier edge); plate (bold on a glass plate of its own, like the "
@@ -208,9 +223,24 @@ class LabelOptions(_Opts):
     callsign: bool | None = Field(
         None,
         description=(
-            "tag: the callsign in the tab; false leaves it out, a narrow tab of the aircraft's "
-            "colour beside the SCORE time only; default: left out where the strip names the "
+            "tag: the callsign beside the SCORE time (in the tab with identity = tab); false "
+            "leaves it out; default: left out where the strip names the "
             "aircraft, shown without the strip"
+        ),
+    )
+    backing: Literal["shadow", "plate"] = Field(
+        "shadow",
+        description=(
+            "tag: what its text stands on: shadow (no plate, a soft dark shadow under the text; "
+            "chosen 2026-12-24) or plate (the plate [overlay] plate chooses, as before)"
+        ),
+    )
+    identity: Literal["leader", "tab"] = Field(
+        "leader",
+        description=(
+            "tag: where the aircraft's colour is: leader (the leader line to the aircraft is "
+            "drawn in it; chosen 2026-12-24) or tab (a tab of the colour on the leader side, as "
+            "before)"
         ),
     )
     score_zero: Literal["faint", "hide"] = Field(
@@ -356,6 +386,15 @@ class StripOptions(_Opts):
         ),
     )
     range: bool = True  # range and closing speed between the panels
+    layout: Literal["bar", "panels"] = Field(
+        "bar",
+        description=(
+            "bar: the two panels and the range side by side on one short bar of glass in the "
+            "middle, each end stained with its aircraft's colour (chosen 2026-12-24); panels: "
+            "a plate per aircraft at the sides with a tab of its colour and the range on a plate "
+            "of its own in the middle, as before"
+        ),
+    )
     second: Literal["auto", "metric", "aviation", "none"] = Field(
         "auto",
         description=(
@@ -379,7 +418,9 @@ class InsetOptions(_Opts):
     place: Literal["panels", "corners"] = Field(
         "panels",
         description="where: panels puts them above the strip's panels, and draws none without "
-        "the strip; corners puts them in the bottom corners of the safe area, strip or not",
+        "the strip (with [overlay.strip] layout = bar the panels are in the middle, and the "
+        "pictures go to the bottom corners beside the bar); corners puts them in the bottom "
+        "corners of the safe area, strip or not",
     )
     width: float = Field(480.0, ge=160, le=900)  # a corner picture's width, px at 1080 lines
     aircraft: Literal["both", "first", "second"] = Field(
@@ -398,10 +439,19 @@ class InsetOptions(_Opts):
         ),
     )
     cone: bool = True  # the aircraft's own scoring cone, seen from inside as a ring round the nose
-    frame: Literal["glass", "line"] = Field(
-        "glass",
-        description="the picture's edge: glass is a light rim as the glass plates have (with "
-        '[overlay] plate = "glass"); line is a line in the aircraft\'s colour',
+    name: Literal["none", "text", "tab"] = Field(
+        "none",
+        description=(
+            "whose picture it is, in its top outer corner: none (chosen 2026-12-24: the edge's "
+            "colour and the strip under it say so; the outside view as a small picture keeps "
+            "its 3D), text (the callsign in white on a soft shadow) or tab (white on a tab of "
+            "the aircraft's colour, as before)"
+        ),
+    )
+    frame: Literal["line", "glass"] = Field(
+        "line",
+        description="the picture's edge: line is a line in the aircraft's colour (chosen "
+        "2026-12-24, as the tag's leader is in it); glass is a light rim as the glass plates have",
     )
     main: Literal["scene", "cockpit"] = Field(
         "scene",
@@ -570,6 +620,13 @@ class OverlayConfig(_Opts):
 
     show: bool = True  # false: no overlay (as --no-overlay)
     units: Literal["aviation", "metric"] = "metric"  # metric: m/s and m; aviation: kt and ft
+    case: Literal["mixed", "caps"] = Field(
+        "mixed",
+        description=(
+            "mixed: units in lower case (m/s, m, kt) and Score, Opp, Angle (chosen 2026-12-24); "
+            "caps: M/S, M, KT and SCORE, OPP, ANGLE, as before"
+        ),
+    )
     range_unit: Literal["auto", "m", "ft"] = Field(
         "auto",
         description=(
