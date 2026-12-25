@@ -241,19 +241,47 @@ def test_fleet_ribbons_and_panels_render(gpu, tmp_path, fleet_file):
     assert apart(ribbon) > 0.08  # panel two draws group B only
 
 
-def test_fleet_reference_image(gpu, tmp_path, fleet_file):
+# The fleet's look before 0.13, every default of then written out: the dark
+# test-range surface under the clear sky, green to red, flat plates, Barlow.
+BARLOW = "BarlowSemiCondensed-Medium.ttf"
+DARK_GRID = {"minor": 10, "major": 50, "color": "#3c4148", "minor_color": "#596069",
+             "major_color": "#7b8590", "minor_width": 0.15, "major_width": 0.4, "fill": "plain",
+             "contrast": 1.0}  # fmt: skip
+
+
+def look_0_12(data):
+    data = {**data}
+    data["environment"] = {"palette": "clear", "ground_style": "grid", "grid": DARK_GRID}
+    data["fleet"] = {**data["fleet"], "color": {**data["fleet"]["color"], "colormap": "trim"}}
+    ann = data["annotations"]
+    data["annotations"] = {
+        **ann, "plate": "flat",
+        "title": {**ann["title"], "font": BARLOW, "subtitle_font": BARLOW},
+        "counter": [{**c, "color": "#22d65a"} for c in ann["counter"]],
+    }  # fmt: skip
+    return data
+
+
+@pytest.mark.parametrize("name", ["fleet-grid", "fleet-default"])
+def test_fleet_reference_image(gpu, tmp_path, fleet_file, name):
+    """fleet-grid: the look before 0.13, still to be had; fleet-default: a
+    scene file that sets none of the look."""
     from tests.reference_images import reference_or_update, write_diff
     from tests.test_scene_reference import compare
 
-    s = load_fleet_scene(tmp_path / "s.toml", scene_data(fleet_file))
+    data = scene_data(fleet_file)
+    del data["environment"]
+    if name == "fleet-grid":
+        data = look_0_12(data)
+    s = load_fleet_scene(tmp_path / "s.toml", data)
     actual = s.renderer().render(3.0).copy()
-    expected = reference_or_update("fleet", FLEET_REFERENCE / "fleet-grid.png", actual)
+    expected = reference_or_update("fleet", FLEET_REFERENCE / f"{name}.png", actual)
     if expected is None:
         return
     c = compare(expected, actual)
     if not c.ok:
-        out = write_diff("scene-fleet-grid", expected, actual, c.changed_pixels(actual.shape))
-        pytest.fail(f"fleet-grid on {gpu}: {c.describe()}; see {out}")
+        out = write_diff(f"scene-{name}", expected, actual, c.changed_pixels(actual.shape))
+        pytest.fail(f"{name} on {gpu}: {c.describe()}; see {out}")
 
 
 # --- ground and model ---------------------------------------------------------------------
@@ -611,6 +639,49 @@ def test_legend_end_labels_are_drawn(gpu, tmp_path, fleet_file):
     assert diff[:, 0].min() > plain.shape[0] // 2  # only in the legend, at the bottom
 
 
+def test_plates_are_glass_or_flat(gpu, tmp_path, fleet_file):
+    """[annotations] plate: the flat plate is square to its corner and the
+    same on every frame's legend; the glass plates are rounded and carry the
+    picture under them, the legend's too (it is drawn on each frame)."""
+    from flight_replay.scene.fleet.annotate import COUNTER_W, PAD, Annotator
+
+    def frames(plate, labels=False):
+        data = scene_data(fleet_file, output={"size": "960x540"})
+        data["annotations"] = {**data["annotations"], "plate": plate}
+        if labels:
+            data["fleet"] = {**data["fleet"], "show": {"lost": "lost", "highlight": ["A00"]}}
+        s = load_fleet_scene(tmp_path / "s.toml", data)
+        r = s.renderer(supersample=1.0)
+        return s, np.array(r.render(2.0)).astype(int), np.array(r.render(3.0)).astype(int)
+
+    s, flat, _ = frames("flat")
+    _, clear, clear_later = frames("clear")
+    _, glass, _ = frames("glass")
+    assert (flat != clear).any() and (clear != glass).any()
+    ann = s.config.annotations
+    h, w = flat.shape[:2]
+    u = h / 1080.0
+    # The counter's top right corner: inside the flat plate, outside the capsule.
+    x = round(w * (1 - ann.safe_area)) - 2
+    bare = np.array(load_fleet_scene(tmp_path / "s.toml", scene_data(
+        fleet_file, output={"size": "960x540"}, annotations={"show": False},
+    )).renderer(supersample=1.0).render(2.0)).astype(int)  # fmt: skip
+
+    def change(img, yy):
+        return int(np.abs(img[yy, x] - bare[yy, x]).sum())
+
+    top = Annotator(ann, s.size, s.legends()).header_bottom  # the counter's top, ref px
+    y = round(top * u) + 1  # just inside the flat plate's top edge
+    assert change(flat, y) > 30
+    assert change(clear, y) < change(flat, y) / 3  # the capsule's corner is cut away
+    assert COUNTER_W * u > 4 * PAD * u
+    # The legend on glass shows the moving picture under it.
+    box = (slice(h * 3 // 4, h), slice(0, w // 3))
+    assert (clear[box] != clear_later[box]).any()
+    _, labelled, _ = frames("clear", labels=True)
+    assert (labelled != clear).any()
+
+
 def test_matching_panels_share_a_scale_beside_an_unrelated_panel(tmp_path):
     """A third panel with its own range does not stop the two panels that
     colour one channel automatically from sharing their range."""
@@ -675,18 +746,18 @@ def test_every_panels_shots_fit_the_tracks(tmp_path, shots, message):
         load_fleet_scene(tmp_path / "s.toml", {"tracks": {"file": str(f)}, "shot": shots})
 
 
-def test_fleet_environment_keeps_its_own_defaults():
+def test_fleet_environment_is_the_scene_default(tmp_path, fleet_file):
     """A fleet scene's [environment] is the pursuit scene's table with the
-    fleet's defaults: the clear palette, the fields ground, the dark grid."""
+    same defaults (the meadow palette under the even grid), and the colours
+    that read on it: the blue-orange map and a blue bar."""
     from flight_replay.scene.config import EnvironmentConfig
-    from flight_replay.scene.fleet.config import FleetEnvironment
 
-    fleet, scene = FleetEnvironment(), EnvironmentConfig()
-    assert (fleet.palette, fleet.ground_style) == ("clear", "fields")
-    grid = fleet.grid.grid()
-    assert (grid.minor, grid.major, grid.color, grid.fill, grid.contrast) == (
-        10.0, 50.0, "#3c4148", "plain", 1.0,
-    )  # fmt: skip
-    assert (scene.palette, scene.ground_style) == ("meadow", "grid")
-    assert scene.grid.grid() != grid
-    assert FleetEnvironment(grid={"fill": "grass"}).grid.fill == "grass"
+    s = load_fleet_scene(tmp_path / "s.toml", {
+        "tracks": {"file": str(fleet_file)},
+        "annotations": {"counter": [{"label": "ok", "channel": "score", "below": 1}]}})  # fmt: skip
+    assert s.config.environment == EnvironmentConfig()
+    assert (s.config.environment.palette, s.config.environment.ground_style) == ("meadow", "grid")
+    assert s.config.fleet.color.colormap == "blue-orange"
+    assert s.config.annotations.counter[0].color == "#3d9be0"
+    assert s.config.annotations.plate == "clear"
+    assert s.config.annotations.title.font == "B612-Bold.ttf"

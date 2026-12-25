@@ -24,6 +24,10 @@ PALETTES = {
     "bright": ["#4ea3ff", "#ffb000", "#3fd08a", "#ff6f91", "#9fd8ff", "#ff7a3d", "#f6e05e"],
 }
 COLORMAPS = {
+    # blue near the low end, pale, orange at the high end: the two colours of a
+    # pursuit scene's aircraft, apart from the meadow ground and from each
+    # other for colour-blind eyes (the default since 0.13)
+    "blue-orange": ["#0072b2", "#e9e6da", "#d55e00"],
     # green near trim, yellow, red far from it (the owner's fleet animations)
     "trim": ["#22d65a", "#ffd21a", "#ff3b2f"],
     "viridis": ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725"],

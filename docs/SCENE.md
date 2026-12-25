@@ -532,9 +532,9 @@ look before it is
 `palette = "clear"`, `ground_style = "fields"`; the dark grid of 0.10 is
 `[environment.grid]` with `minor = 10`, `major = 50`, `color = "#3c4148"`,
 `minor_color = "#596069"`, `major_color = "#7b8590"`, `minor_width = 0.15`,
-`fill = "plain"`, `contrast = 1.0`. Fleet scenes keep their own defaults
-(`clear`, `fields`, and that dark grid when `ground_style = "grid"`): a
-field of many flights seen from far off is another picture.
+`fill = "plain"`, `contrast = 1.0`. Fleet scenes have the same defaults
+since 0.13 (before: `clear`, `fields`, and that dark grid when
+`ground_style = "grid"`); see "Fleet" for their look.
 
 **The overlay's look.** Chosen by the user from sample frames and a clip on
 2026-12-24, to take away what is not information: text stands on the
@@ -1140,6 +1140,46 @@ the same picture (possible today only as two groups with their own opacity
 in one track file), values that belong to the whole scene rather than to a
 flight, and labels for every flight.
 
+**The fleet's look.** Chosen by the user on 2026-12-25 from frames and
+clips, to make a fleet scene one picture with a pursuit scene: the same
+ground and sky (`meadow` under the even grid), the colour map
+`blue-orange` (the two aircraft colours of a pursuit scene; green to red
+did not stand out from the meadow, and blue and orange stay apart for
+colour-blind eyes), title and clock in B612, and the data on the overlay's
+clear glass (`[annotations] plate`): counters and the lane strip as
+capsules with thin rules for bars, the legend on a rounded plate, a label
+as a small capsule stained with its flight's colour and no leader. The
+look before 0.13 is every one of these set back:
+
+```toml
+[environment]
+palette = "clear"
+ground_style = "grid"
+
+[environment.grid]             # the dark test-range surface
+minor = 10
+major = 50
+color = "#3c4148"
+minor_color = "#596069"
+major_color = "#7b8590"
+minor_width = 0.15
+fill = "plain"
+contrast = 1.0
+
+[fleet.color]
+colormap = "trim"              # green, yellow, red
+
+[annotations]
+plate = "flat"
+
+[annotations.title]
+font = "BarlowSemiCondensed-Medium.ttf"
+subtitle_font = "BarlowSemiCondensed-Medium.ttf"
+
+[[annotations.counter]]        # in each counter
+color = "#22d65a"
+```
+
 An annotated example (the synthetic fleet of `scripts/make_fleet.py`):
 
 ```toml
@@ -1163,8 +1203,9 @@ size = "1920x1080"
 to = 9.0                       # scene seconds from the file's first sample
 
 [environment]
-ground_style = "grid"          # fields (default) or grid: a plain surface with metric lines
-# grid = { minor = 10, major = 50 }   # [environment.grid]: spacing, colours, widths, fill
+# palette = "meadow"           # as a pursuit scene: meadow under an even grid by default
+# ground_style = "grid"         # grid (default) or fields
+# grid = { minor = 20, fill = "fields" }   # [environment.grid]: spacing, colours, widths, fill
 
 [models.plane]                 # one model shared by every flight
 file = "plane.glb"             # none: the built-in placeholder
@@ -1179,7 +1220,8 @@ shadows = true                 # instanced ground shadows; false for big fleets 
 [fleet.color]
 by = "channel"                 # group, channel, field, flight, fixed
 channel = "score"
-colormap = "trim"              # green, yellow, red; viridis, cividis, coolwarm, grey or a list
+colormap = "blue-orange"       # the default; trim (green, yellow, red), viridis, cividis,
+                               # coolwarm, grey or a list of colours
 range = [1.0, 3.0]             # values at the two ends (default: 2nd-98th percentile)
 over = "time"                  # time (follows the value) or peak, final, mean (one per flight)
 
@@ -1197,7 +1239,10 @@ style = "line"                 # line (pixels) or ribbon (a band along the wings
 width = 3.0
 color = "current"              # current or history (each point in the colour it had)
 
-[annotations.title]            # the pursuit overlay's look: no plate, soft shadow
+[annotations]
+plate = "clear"                # clear or glass (capsules of frosted glass), flat (square plates)
+
+[annotations.title]            # the pursuit overlay's look: no plate, soft shadow, B612
 text = "60 runs, one release point"
 subtitle = "Controllers A and B"
 lines = ["colour: green near trim, red far from it"]
@@ -1206,7 +1251,7 @@ lines = ["colour: green near trim, red far from it"]
 time = "scene"                 # or file: the file's own times, negative before its zero
 
 [annotations.legend]
-position = "bottom-left"       # the colour scale or the group colours, on a dark plate
+position = "bottom-left"       # the colour scale or the group colours, on a plate
 low = "near trim"              # optional words at the scale's ends: which end is good
 high = "diverging"             # (default: the values alone)
 

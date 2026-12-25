@@ -141,22 +141,19 @@ caption = "A wins"
 蒙地卡羅模擬、訓練回合或參數掃描之結果，以局部公尺座標之軌跡檔輸入：每架次皆繪出飛機與尾跡，
 依資料中之某一通道著色並於畫面上計數，且可排列為網格或分道，使每架次僅呈現其自身之偏差。
 
-![一百架次模擬飛行排列於移動網格中，自動控制接手後由紅色（偏離配平）轉為綠色（接近配平）](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/fleet.webp)
+![一百架次模擬飛行排列於移動網格中，自動控制接手後由橘色（偏離配平）轉為藍色（接近配平）](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/fleet-meadow.webp)
 
-![十組各十架次之飛行分道排列，每道下方計數接近配平之架次](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/fleet.jpg)
+![十組各十架次之飛行分道排列，每道下方計數接近配平之架次](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/fleet-meadow.jpg)
 
 `[[panel]]` 可將多組結果於同一時刻並排呈現，並使用同一色階：
 
-![同一批一百架機體以兩種方式飛行之並排比較：左側多為紅色，右側多為綠色](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/compare.jpg)
+![同一批一百架機體以兩種方式飛行之並排比較：左側多為橘色，右側多為藍色](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/compare-meadow.jpg)
 
 含有 `[tracks]` 表之場景檔即為機隊場景（`runs.npz` 由 [`scripts/make_fleet.py`](https://github.com/rhyne1012/flight-replay/blob/main/scripts/make_fleet.py) 產生）：
 
 ```toml
 [tracks]
 file = "runs.npz"
-
-[environment]
-ground_style = "grid"
 
 [fleet.color]
 by = "channel"

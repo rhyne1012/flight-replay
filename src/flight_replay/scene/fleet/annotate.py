@@ -2,13 +2,17 @@
 
 The look is the pursuit overlay's (scene/overlay): title and clock without a
 plate on a soft dark shadow (``TitleBlock`` and ``Clock`` are reused as
-they are), data on flat near-black plates in B612. Sizes are reference
-pixels of a frame 1080 lines high. Everything is drawn through
+they are), data in B612 on the overlay's glass (``[annotations] plate``):
+counters and the lane strip as capsules with thin rules for bars, the
+legend on a rounded plate, a label as a small capsule stained with its
+flight's colour; ``plate = "flat"`` keeps the square near-black plates with
+thick bars. Sizes are reference pixels of a frame 1080 lines high. Everything is drawn through
 ``hud/draw.py``.
 """
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 
 import numpy as np
@@ -19,7 +23,16 @@ from flight_replay.hud.style import Style, StyleConfig
 from flight_replay.hud.typeset import Face
 from flight_replay.scene.fleet.style import Legend, colormap, hex_rgb, ordered
 from flight_replay.scene.overlay.elements import Clock, TitleBlock, rgba
-from flight_replay.scene.overlay.look import DIM, PLATE, SHADOW, clock_look, title_look
+from flight_replay.scene.overlay.look import (
+    CLEAR_GLASS,
+    CLEAR_TEXT_SHADOW,
+    DIM,
+    GLASS,
+    PLATE,
+    SHADOW,
+    clock_look,
+    title_look,
+)
 
 REFERENCE_HEIGHT = 1080.0
 WHITE = (255, 255, 255, 255)
@@ -30,6 +43,10 @@ GAP = 16.0  # between blocks, ref px
 COUNTER_W = 300.0
 LANE_STRIP_H = 74.0
 LABEL_LEADER = 18.0
+RULE_H = 4.0  # a bar on glass: a thin rule, as the tag's
+CAPSULE_PAD = 26.0  # text from a capsule's end
+LEGEND_RADIUS = 18.0
+STAIN, STAIN_ALPHA = 70.0, 170  # a label's colour at its end, as the pursuit tag's
 
 
 class SignedClock(Clock):
@@ -112,9 +129,10 @@ class Annotator:
         self.style = Style.resolve(StyleConfig(outline_alpha=200), h)
         self.legends = list(legends or [])
         t = cfg.title
-        self.title = TitleBlock(title_look(t.style, t.font), t.text,
+        self.glass = {"glass": GLASS, "clear": CLEAR_GLASS}.get(cfg.plate)
+        self.title = TitleBlock(title_look(t.style, t.font, t.subtitle_font), t.text,
                                 t.subtitle, t.cap, t.subtitle_cap)  # fmt: skip
-        self.line_face = Face(t.font if t.style == "shadow" else DATA_FONT, t.line_cap)
+        self.line_face = Face(t.subtitle_font if t.style == "shadow" else DATA_FONT, t.line_cap)
         c = cfg.clock
         self.clock = SignedClock(clock_look(c.style, t.font), c.cap, c.decimals)
         self.value = Face(DATA_BOLD, 24.0, tabular=True)
@@ -131,6 +149,29 @@ class Annotator:
         self._static = None  # the parts drawn once: (surface, image)
 
     # --- pieces ---------------------------------------------------------------------
+
+    def _plate(self, pen: Pen, box, radius: float | None = None) -> float:
+        """The plate under a block, ``box`` in ref px: flat, or glass with
+        corners of ``radius`` ref px (default: a capsule). Returns the radius
+        drawn, in pixels (0 for the flat plate)."""
+        u = self.u
+        rect = tuple(v * u for v in box)
+        if self.glass is None:
+            pen.plate(rect, PLATE)
+            return 0.0
+        r = (box[3] - box[1]) / 2 if radius is None else radius
+        pen.plate(rect, PLATE, dataclasses.replace(self.glass, radius=r), u)
+        return r * u
+
+    def _bar(self, pen: Pen, x0: float, x1: float, y: float, share: float, color: str) -> None:
+        """A bar from ``x0`` to ``x1`` (ref px) filled to ``share``: a thick
+        bar on a flat plate, a thin rule on glass."""
+        u = self.u
+        h = 10.0 if self.glass is None else RULE_H
+        y += (10.0 - h) / 2
+        pen.fill_rect((x0 * u, y * u, x1 * u, (y + h) * u), BAR_BACK)
+        if share > 0:
+            pen.fill_rect((x0 * u, y * u, (x0 + (x1 - x0) * share) * u, (y + h) * u), rgba(color))
 
     def _title(self, pen: Pen) -> None:
         u = self.u
@@ -178,23 +219,18 @@ class Annotator:
         """A counter plate with its right edge at ``x1``, top at ``y`` (ref
         px); returns its bottom."""
         u = self.u
-        w = COUNTER_W
+        w = COUNTER_W if self.glass is None else COUNTER_W + 2 * (CAPSULE_PAD - PAD)
         h = PAD + self.value.cap + 12 + 10 + PAD
         x0 = x1 - w
-        pen.plate((x0 * u, y * u, x1 * u, (y + h) * u), PLATE)
+        self._plate(pen, (x0, y, x1, y + h))
+        pad = PAD if self.glass is None else CAPSULE_PAD
         bl = y + PAD + self.value.cap
-        pen.write((x0 + PAD) * u, bl * u, label, self.small.with_cap(self.small.cap * u), DIM,
+        pen.write((x0 + pad) * u, bl * u, label, self.small.with_cap(self.small.cap * u), DIM,
                   outline=0.0)  # fmt: skip
         txt = f"{n} / {total}"
-        pen.write((x1 - PAD) * u, bl * u, txt, self.value.with_cap(self.value.cap * u), WHITE,
+        pen.write((x1 - pad) * u, bl * u, txt, self.value.with_cap(self.value.cap * u), WHITE,
                   "right", outline=0.0)  # fmt: skip
-        by = bl + 12
-        bx0, bx1 = x0 + PAD, x1 - PAD
-        pen.fill_rect((bx0 * u, by * u, bx1 * u, (by + 10) * u), BAR_BACK)
-        share = n / total if total else 0.0
-        if share > 0:
-            pen.fill_rect((bx0 * u, by * u, (bx0 + (bx1 - bx0) * share) * u, (by + 10) * u),
-                          rgba(color))  # fmt: skip
+        self._bar(pen, x0 + pad, x1 - pad, bl + 12, n / total if total else 0.0, color)
         return y + h
 
     def _lane_strip(self, pen: Pen, st: PanelState, counter, t: float, bottom: float) -> float:
@@ -205,7 +241,9 @@ class Annotator:
         x0 = st.rect[0] / u + self.safe[0] * (1 if st.rect[0] == 0 else 0.4)
         x1 = st.rect[2] / u - self.safe[0] * (1 if st.rect[2] >= self.size[0] - 1 else 0.4)
         top = bottom - LANE_STRIP_H
-        pen.plate((x0 * u, top * u, x1 * u, bottom * u), PLATE)
+        self._plate(pen, (x0, top, x1, bottom))
+        inset = 0.0 if self.glass is None else 14.0  # the capsule's ends
+        x0, x1 = x0 + inset, x1 - inset
         cw = (x1 - x0) / max(len(order), 1)
         head = Face(DATA_BOLD, 17.0)
         for j, name in enumerate(order):
@@ -217,10 +255,7 @@ class Annotator:
                       "center", outline=0.0)  # fmt: skip
             bx0, bx1 = x0 + j * cw + 8, x0 + (j + 1) * cw - 8
             by = top + 34
-            pen.fill_rect((bx0 * u, by * u, bx1 * u, (by + 9) * u), BAR_BACK)
-            if total and n:
-                pen.fill_rect((bx0 * u, by * u, (bx0 + (bx1 - bx0) * n / total) * u, (by + 9) * u),
-                              rgba(counter.color))  # fmt: skip
+            self._bar(pen, bx0, bx1, by, n / total if total else 0.0, counter.color)
             pen.write(
                 cx * u,
                 (by + 15 + self.tiny.cap) * u,
@@ -256,7 +291,7 @@ class Annotator:
         if right is not None:
             x0 = right - w
         top = bottom - h
-        pen.plate((x0 * u, top * u, (x0 + w) * u, bottom * u), PLATE)
+        self._plate(pen, (x0, top, x0 + w, bottom), LEGEND_RADIUS)
         y = top + PAD
         if title:
             pen.write((x0 + PAD) * u, (y + head.cap) * u, title, head.with_cap(head.cap * u), WHITE,
@@ -316,11 +351,22 @@ class Annotator:
             tw = self.small.width(text)
             lx, ly = px + LABEL_LEADER * u, py - LABEL_LEADER * u
             color = (*tuple(round(c * 255) for c in style.colors(t)[i]), 255)
-            pen.line((px + 4 * u, py - 4 * u), (lx, ly), WHITE, 1.5 * u, outline=1.4 * u)
-            box = (lx, ly - (self.small.cap + 2 * 8) * u, lx + (tw + 2 * 8 + 6) * u, ly)
-            pen.plate(box, PLATE)
-            pen.fill_rect((box[0], box[1], box[0] + 6 * u, box[3]), color)
-            pen.write(box[0] + (6 + 8) * u, ly - 8 * u, text, face, WHITE, outline=0.0)
+            if self.glass is None:
+                pen.line((px + 4 * u, py - 4 * u), (lx, ly), WHITE, 1.5 * u, outline=1.4 * u)
+            if self.glass is None:
+                box = (lx, ly - (self.small.cap + 2 * 8) * u, lx + (tw + 2 * 8 + 6) * u, ly)
+                pen.plate(box, PLATE)
+                pen.fill_rect((box[0], box[1], box[0] + 6 * u, box[3]), color)
+                pen.write(box[0] + (6 + 8) * u, ly - 8 * u, text, face, WHITE, outline=0.0)
+                continue
+            # On glass: a capsule stained with the flight's colour at the
+            # end by the aircraft, no leader (as the pursuit tag).
+            hh = self.small.cap + 2 * 9
+            box = (px + 14 * u, py - (14 + hh) * u, px + (14 + tw + 2 * 16) * u, py - 14 * u)
+            r = self._plate(pen, tuple(v / u for v in box))
+            pen.wash((box[0], box[1], box[0] + STAIN * u, box[3]), (*color[:3], STAIN_ALPHA),
+                     box, r, "right")  # fmt: skip
+            pen.write(box[0] + 16 * u, box[3] - 9 * u, text, face, WHITE, outline=0.0)
 
     # --- the whole layer ---------------------------------------------------------
 
@@ -350,6 +396,11 @@ class Annotator:
         u = self.u
         x0, _, x1, y1 = self.safe
         legend_done = False
+        # Glass blurs the picture under it, so a legend on glass is drawn on
+        # every frame; on a flat plate it is drawn once with the title.
+        legend_now = static == (self.glass is None)
+        if self.glass is not None and self.cfg.plate == "clear":
+            pen.plain_shadow = CLEAR_TEXT_SHADOW
         for k, st in enumerate(states):
             if static:
                 below = self._caption(pen, st, caption_cap)
@@ -374,7 +425,7 @@ class Annotator:
             if st.panel.config.annotations.labels.show and not static:
                 self._labels(pen, st, t)
             own = len(self.legends) == len(states) > 1  # one legend per panel
-            if cfg.legend.show and static and not legend_done and self.legends:
+            if cfg.legend.show and legend_now and not legend_done and self.legends:
                 lg = self.legends[k if own else 0]
                 pos = cfg.legend.position
                 last = k == len(states) - 1

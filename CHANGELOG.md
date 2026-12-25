@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The look of a fleet scene follows the pursuit scene's, chosen by the user
+  on 2026-12-25 from frames and clips (docs/SCENE.md, "The fleet's look",
+  lists the settings that give the look of 0.12 back). A fleet scene file
+  that sets none of these now gives another picture; each earlier value is
+  still an option:
+  - ground and sky: `[environment]` has the pursuit scene's defaults
+    (`palette = "meadow"`, `ground_style = "grid"` with lines every 20 m
+    over fields). Before: `palette = "clear"`, `ground_style = "fields"`,
+    and a dark grid of its own, whose values are now written out in the
+    scene file;
+  - colour: `[fleet.color] colormap = "blue-orange"` (new: blue, pale,
+    orange, which stand out from the meadow and from each other for
+    colour-blind eyes). Before: `"trim"` (green, yellow, red). A counter's
+    bar is blue (`color`; before: green `#22d65a`);
+  - `[annotations] plate = "clear"` (new option: `clear`, `glass`,
+    `flat`): counters and the lane strip are capsules of the overlay's
+    glass with thin rules for bars, the legend is on a rounded plate, and a
+    label is a small capsule stained with its flight's colour, without a
+    leader. Before: `"flat"`, square dark plates with thick bars;
+  - one face: title, lines, captions and clock in B612
+    (`[annotations.title] font`, the new `subtitle_font`; before: Barlow
+    Semi Condensed).
+- README pictures of the fleet scenes made again (`fleet-meadow.webp`,
+  `fleet-meadow.jpg`, `compare-meadow.jpg`; the earlier files stay for the
+  released pages that show them).
+
 ## 0.12.1
 
 ### Changed

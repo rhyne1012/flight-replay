@@ -31,7 +31,6 @@ from flight_replay.scene.config import (
     PLACEHOLDER,
     PLACEHOLDER_SPAN_M,
     EnvironmentConfig,
-    GridConfig,
     ModelConfig,
     OutputConfig,
     SceneError,
@@ -158,7 +157,7 @@ class ColorOptions(_Table):
     )
     channel: str | None = None  # by channel: the channel; by field: the metadata field
     colormap: str | list[str] = Field(
-        "trim", description="colour map: " + ", ".join(COLORMAPS) + " or a list of colours"
+        "blue-orange", description="colour map: " + ", ".join(COLORMAPS) + " or a list of colours"
     )
     range: tuple[float, float] | None = Field(
         None,
@@ -288,7 +287,16 @@ class TitleOptions(_Table):
     style: Literal["shadow", "plate"] = Field(
         "shadow", description="shadow: no plate, soft dark shadow (as the game); plate: dark plate"
     )
-    font: str = "BarlowSemiCondensed-Medium.ttf"  # face of the shadow style
+    font: str = Field(
+        "B612-Bold.ttf",
+        description="face of the shadow style's first line and of the panel captions (B612 as "
+        "the data; BarlowSemiCondensed-Medium.ttf before 0.13)",
+    )
+    subtitle_font: str = Field(
+        "B612-Regular.ttf",
+        description="face of the shadow style's subtitle and lines "
+        "(BarlowSemiCondensed-Medium.ttf before 0.13)",
+    )
     cap: float = Field(30.0, gt=4, le=200)  # cap height of the first line, px at 1080 lines
     subtitle_cap: float = Field(20.0, gt=4, le=200)  # second line, px at 1080 lines
     line_cap: float = Field(15.0, gt=4, le=200)  # further lines, px at 1080 lines
@@ -345,7 +353,9 @@ class CounterEntry(_Table):
     )
     by: str | None = None  # of = group: metadata field with one bar per value
     names: dict[str, str] = Field(default_factory=dict)  # of = group: text shown for a value
-    color: str = Field("#22d65a", description="filled part of the bar")
+    color: str = Field(
+        "#3d9be0", description="filled part of the bar (the green of before 0.13: #22d65a)"
+    )
 
     @model_validator(mode="after")
     def _one(self):
@@ -368,6 +378,15 @@ class AnnotationsConfig(_Table):
     """[annotations]: the 2D layer of a fleet scene."""
 
     show: bool = True  # draw the annotations
+    plate: Literal["clear", "glass", "flat"] = Field(
+        "clear",
+        description=(
+            "the plates of counters, legend and labels: clear is light frosted glass with "
+            "rounded ends, bars as thin rules and labels stained with their flight's colour "
+            "(as the pursuit overlay); glass is the darker frosted glass; flat is the square "
+            "translucent plate with thick bars, as before 0.13"
+        ),
+    )
     safe_area: float = Field(
         0.05, ge=0, le=0.2, description="margin kept free at each edge, share of the frame"
     )
@@ -412,35 +431,12 @@ class ComparisonOptions(_Table):
         return _check_color(v)
 
 
-class FleetGridConfig(GridConfig):
-    """[environment.grid] of a fleet scene: the dark test-range surface."""
-
-    minor: float = Field(10.0, gt=0)  # metres between minor lines
-    major: float = Field(50.0, gt=0)  # metres between major lines (a whole multiple of minor)
-    color: str = "#3c4148"  # the surface
-    minor_color: str = "#596069"  # minor lines
-    major_color: str = "#7b8590"  # major lines
-    minor_width: float = Field(0.15, gt=0)  # metres
-    major_width: float = Field(0.4, gt=0)  # metres
-    fill: Literal["plain", "grass", "mown", "patch", "fields"] = "plain"  # under the lines
-    contrast: float = Field(1.0, ge=0, le=3)  # fields and patch: spread of their colours
-
-
-class FleetEnvironment(EnvironmentConfig):
-    """[environment] of a fleet scene: the pursuit scene's table with the
-    fleet's own defaults (the clear palette, the fields ground, a dark grid)."""
-
-    palette: str = "clear"  # sky and ground colours (the HUD background palettes)
-    ground_style: Literal["fields", "grid"] = "fields"  # fields, or grid ([environment.grid])
-    grid: FleetGridConfig = Field(default_factory=FleetGridConfig)  # [environment.grid]
-
-
 class FleetSceneConfig(_Table):
     """A whole fleet scene file."""
 
     tracks: TracksConfig  # [tracks]
     output: OutputConfig = Field(default_factory=OutputConfig)  # [output]
-    environment: FleetEnvironment = Field(default_factory=FleetEnvironment)  # [environment]
+    environment: EnvironmentConfig = Field(default_factory=EnvironmentConfig)  # [environment]
     models: dict[str, ModelConfig] = Field(default_factory=dict)  # [models.NAME]
     fleet: FleetOptions = Field(default_factory=FleetOptions)  # [fleet]
     annotations: AnnotationsConfig = Field(default_factory=AnnotationsConfig)  # [annotations]
