@@ -90,13 +90,20 @@ class TitleOptions(_Opts):
             "every value of the overlay; BarlowSemiCondensed-Medium.ttf as before 2026-12-24)"
         ),
     )
-    subtitle_font: str = Field(
-        "B612-Regular.ttf",
+    subtitle_font: str | None = Field(
+        None,
         description=(
-            "face of the shadow style's second line (BarlowSemiCondensed-Medium.ttf before "
-            "2026-12-24)"
+            "face of the shadow style's second line (default: B612-Regular.ttf under the "
+            "default `font`, else `font`; BarlowSemiCondensed-Medium.ttf before 2026-12-24)"
         ),
     )
+
+    def second_font(self) -> str:
+        """The second line's face: its own, or the one that goes with ``font``."""
+        if self.subtitle_font is not None:
+            return self.subtitle_font
+        return "B612-Regular.ttf" if self.font == "B612-Bold.ttf" else self.font
+
     cap: float = Field(30.0, gt=4, le=200)  # cap height of the first line, px at 1080 lines
     subtitle_cap: float = Field(
         20.0,
@@ -164,7 +171,8 @@ class TempoOptions(_Opts):
         pattern=r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$",
         description=(
             "colour of the rate readout, #RRGGBB: cyan, which nothing else in the picture "
-            "uses, so it reads as its own kind of information (#FFFFFF for the clock's white)"
+            "uses, so it reads as its own kind of information (#FFFFFF for the clock's white); "
+            'readout_style = "capsule" writes in white on its glass and does not use it'
         ),
     )
     cap: float = Field(24.0, gt=4, le=200)  # cap height of the readout, px at 1080 lines
@@ -182,10 +190,11 @@ class LabelOptions(_Opts):
     style: Literal["auto", "tag", "block", "outline", "chip"] = Field(
         "auto",
         description=(
-            "tag: the callsign in a tab of the aircraft's colour on the leader side and its SCORE "
-            "time, the values being in the bottom strip; block: rows on a flat dark plate with "
-            "an identity bar on the leader side; outline: the HUD's outlined type, no plate; "
-            "chip: the callsign in a colour chip only; auto: tag when the strip shows, else block"
+            "tag: the aircraft's SCORE time, with its colour and callsign as `identity` and "
+            "`callsign` say, the values being in the bottom strip; block: rows on a flat dark "
+            "plate with an identity bar on the leader side; outline: the HUD's outlined type, no "
+            "plate; chip: the callsign in a colour chip only; auto: tag when the strip shows, else "
+            "block"
         ),
     )
     rows: list[Literal["speed", "height", "g", "off_angle"]] = Field(
@@ -248,8 +257,9 @@ class LabelOptions(_Opts):
     score_zero: Literal["faint", "hide"] = Field(
         "faint",
         description=(
-            "a tag's SCORE while it is zero: faint shows it quiet; hide leaves it out, the tab "
-            "alone, until the aircraft first scores"
+            "a tag's SCORE while it is zero: faint shows it quiet; hide leaves it out until "
+            "the aircraft first scores (the tab or callsign alone; a tag with neither, as the "
+            "default stained capsule without a callsign, is then not drawn)"
         ),
     )
     size: float = Field(
@@ -453,7 +463,7 @@ class InsetOptions(_Opts):
         "none",
         description=(
             "whose picture it is, in its top outer corner: none (chosen 2026-12-24: the edge's "
-            "colour and the strip under it say so; the outside view as a small picture keeps "
+            "colour and the strip say so; the outside view as a small picture keeps "
             "its 3D), text (the callsign in white on a soft shadow) or tab (white on a tab of "
             "the aircraft's colour, as before)"
         ),
@@ -461,7 +471,7 @@ class InsetOptions(_Opts):
     frame: Literal["line", "glass"] = Field(
         "line",
         description="the picture's edge: line is a line in the aircraft's colour (chosen "
-        "2026-12-24, as the tag's leader is in it); glass is a light rim as the glass plates have",
+        "2026-12-24); glass is a light rim as the glass plates have",
     )
     main: Literal["scene", "cockpit"] = Field(
         "scene",

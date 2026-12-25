@@ -111,6 +111,7 @@ from flight_replay.scene.scoring import ScoringTimeline, resolve_pair
 from flight_replay.scene.screen import OnScreen, Projector
 
 REFERENCE_HEIGHT = 1080.0
+INSET_MIN = 160.0  # a cockpit picture narrower than this beside the bar goes above it
 BLOCK_LEADERS = (70.0, 110.0, 150.0)  # block and outline labels: leader lengths tried, ref px
 TRAIL_STEP_S = 0.1  # trail line sample spacing
 AVOID_S = 2.0  # seconds of trail that labels keep off
@@ -234,10 +235,16 @@ class Overlay:
                 whose = tuple(self.pair)
             else:  # the bottom corners: the pair, or the scene's first two aircraft
                 width = ins.width
+                area = self.safe
                 if on_bar:  # beside the bar, not over its ends
-                    room = self.strip.bar(self.safe)[0] - SAFE_GAP - self.safe[0]
-                    width = min(width, max(room, 160.0))
-                left, right = corner_panels(self.safe, width, look.gap)
+                    bar = self.strip.bar(self.safe)
+                    room = bar[0] - SAFE_GAP - self.safe[0]
+                    if room >= INSET_MIN:
+                        width = min(width, room)
+                    else:  # a narrow frame: no room beside the bar, so above it
+                        area = (area[0], area[1], area[2], bar[1] - SAFE_GAP)
+                        width = min(width, (area[2] - area[0] - SAFE_GAP) / 2)
+                left, right = corner_panels(area, width, look.gap)
                 whose = tuple(self.pair) if self.pair is not None else tuple(range(len(crafts)))[:2]
             self.insets = CockpitInsets(look, (left, right), whose,
                                         ins.aircraft, ins.symbols, ins.fov, ins.frame,
@@ -312,7 +319,7 @@ class Overlay:
             self.readouts.range_template(), self.readouts.closing_template(),
         )  # fmt: skip
         t = config.title
-        self.title = TitleBlock(title_look(t.style, t.font, t.subtitle_font), t.text,
+        self.title = TitleBlock(title_look(t.style, t.font, t.second_font()), t.text,
                                 t.subtitle, t.cap, t.subtitle_cap)  # fmt: skip
         c = config.clock
         self.clock = Clock(clock_look(c.style, c.font), c.cap, c.decimals)
@@ -321,6 +328,7 @@ class Overlay:
             glass = {"glass": GLASS, "clear": CLEAR_GLASS}.get(config.plate)
             self.cue = TempoCue(config.tempo, self.tempo, self.clock, self.style, glass)
         self.keepouts = []
+        self.strip_keepouts = []  # those of them that are the strip's plates
         x0, y0, x1, _ = self.safe
         if t.show and not self.title.empty:
             self.keepouts.append(_grow(self.title.box(x0, y0), SAFE_GAP))
@@ -334,7 +342,8 @@ class Overlay:
                 )
             self.keepouts.append(_grow(self.clock.box(x1, self.clock_y0), SAFE_GAP))
         if self.strip is not None:
-            self.keepouts += [_grow(b, SAFE_GAP) for b in self._strip_plates()]
+            self.strip_keepouts = [_grow(b, SAFE_GAP) for b in self._strip_plates()]
+            self.keepouts += self.strip_keepouts
         if self.insets is not None:
             self.keepouts += [_grow(b, SAFE_GAP) for _, b, _ in self.insets.boxes]
         if self.cue is not None:
@@ -1144,6 +1153,16 @@ class Overlay:
             marks.append((mb, length, line, dots, dot_t))
         return marks
 
+    def _fixed_cuts(self) -> list[Rect]:
+        """Where the trails are cut whatever the frame (pixels): the title,
+        the clock, the cockpit pictures and the other fixed blocks, and the
+        strip unless the trails run under its glass."""
+        keep = self.keepouts
+        under = self.config.trail.plates == "under"
+        if under and self.strip is not None and self.strip.look.glass is not None:
+            keep = [r for r in keep if r not in self.strip_keepouts]
+        return [scale_rect(_grow(r, -SAFE_GAP + 6), self.u) for r in keep]
+
     def _trails(self, canvas, t, marks, coverage, plates) -> None:
         cfg = self.config.trail
         u = self.u
@@ -1159,7 +1178,7 @@ class Overlay:
                math.ceil(min(hi[0], w)), math.ceil(min(hi[1], h)))  # fmt: skip
         if box[2] <= box[0] or box[3] <= box[1]:
             return
-        fixed = [scale_rect(_grow(r, -SAFE_GAP + 6), u) for r in self.keepouts]
+        fixed = self._fixed_cuts()
         cuts = [_grow(r, 6 * u) for r, _ in plates] + fixed
         fading = [(_grow(r, 6 * u), a) for r, a in plates if a < 1.0]
 

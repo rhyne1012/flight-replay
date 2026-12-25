@@ -85,6 +85,8 @@ class BlockLabel:
         """``words``: what SCORE and OPP are written as."""
         self.look = look
         self.score_word, self.opp_word = words
+        # the seconds' unit in the words' case
+        self.sec = "S" if self.score_word.isupper() else "s"
         self.bar = bar  # "identity": the bar keeps the aircraft's colour; "state": as the state
         self.rows = [fields[i : i + 2] for i in range(0, len(fields), 2)]
         self.units = units
@@ -123,7 +125,7 @@ class BlockLabel:
 
     def _state_width(self, name: str, value_face: Face) -> float:
         g = self.look.unit_gap
-        return self.small.width(name) + g + value_face.width("0.0") + g + self.small.width("S")
+        return self.small.width(name) + g + value_face.width("0.0") + g + self.small.width(self.sec)
 
     def head_width(self, c: Content) -> float:
         lk = self.look
@@ -218,7 +220,7 @@ class BlockLabel:
             name_col = GREEN_TEXT if s.scoring else lk.dim
             x = tx + pen.write(tx, bl, self.score_word, small, name_col, outline=o_small) + g
             x += pen.write(x, bl, f"{s.score:.1f}", value, col, outline=o_val) + g
-            x += pen.write(x, bl, "S", small, name_col, outline=o_small)
+            x += pen.write(x, bl, self.sec, small, name_col, outline=o_small)
             w = self.col_w[0] * u
             h = lk.rule * u
             pen.fill_rect((tx, rule_y, tx + w, rule_y + h), track, outline=self._rule_outline(u))
@@ -233,7 +235,7 @@ class BlockLabel:
             name_col = AMBER if s.scored_on else lk.dim
             x = hx + pen.write(hx, bl, self.opp_word, small, name_col, outline=o_small) + g
             x += pen.write(x, bl, f"{s.against:.1f}", small, col, outline=o_small) + g
-            pen.write(x, bl, "S", small, name_col, outline=o_small)
+            pen.write(x, bl, self.sec, small, name_col, outline=o_small)
             w = self.col_w[1] * u
             h = lk.opp_rule * u
             ry = rule_y + (lk.rule - lk.opp_rule) * u
@@ -372,7 +374,7 @@ class TagLabel:
                      outline=lk.leader_outline * u, cap="butt")  # fmt: skip
         plated = lk.shadow is None
         tw = self.tab_width(c) * u
-        if shown and plated:
+        if plated and (shown or (self.callsign and by_leader)):  # a callsign alone too
             pen.plate((x0, y0, x1, y1), lk.plate, lk.glass, u)
         tx = x0 if bar_left else x1 - tw
         if not by_leader:
@@ -610,7 +612,8 @@ class Strip:
             reach = lk.stain * u
             bar = (x0 - end, y0, x1, y1) if left else (x0, y0, x1 + end, y1)
             span = (bar[0], y0, bar[0] + reach, y1) if left else (bar[2] - reach, y0, bar[2], y1)
-            pen.wash(span, (*p.identity[:3], lk.stain_alpha), bar, lk.height / 2 * u,
+            radius = lk.height / 2 * u if lk.glass is not None else 0.0  # as the bar's plate
+            pen.wash(span, (*p.identity[:3], lk.stain_alpha), bar, radius,
                      "right" if left else "left")  # fmt: skip
         else:
             pen.plate((x0, y0, x1, y1), lk.plate, lk.glass, u)

@@ -168,13 +168,13 @@ in local metres: every flight drawn with its own aircraft and trail,
 coloured by a channel of the data, counted on screen, and laid out in a
 grid or in lanes so that each one shows only its own deviation.
 
-![A hundred simulated flights in a moving grid, going from red (away from trim) to green (near trim) as automatic control takes over](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/fleet.webp)
+![A hundred simulated flights in a moving grid, going from orange (away from trim) to blue (near trim) as automatic control takes over](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/fleet-meadow.webp)
 
-![Ten groups of ten flights in lanes, with a count of flights near trim under each lane](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/fleet.jpg)
+![Ten groups of ten flights in lanes, with a count of flights near trim under each lane](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/fleet-meadow.jpg)
 
 `[[panel]]` puts runs side by side at the same moment, on one colour scale:
 
-![The same hundred airframes flown two ways, side by side: mostly red on the left, mostly green on the right](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/compare.jpg)
+![The same hundred airframes flown two ways, side by side: mostly orange on the left, mostly blue on the right](https://raw.githubusercontent.com/rhyne1012/flight-replay/main/docs/images/compare-meadow.jpg)
 
 A fleet scene is a scene file with a `[tracks]` table (`runs.npz` from
 [`scripts/make_fleet.py`](https://github.com/rhyne1012/flight-replay/blob/main/scripts/make_fleet.py)):
@@ -182,9 +182,6 @@ A fleet scene is a scene file with a `[tracks]` table (`runs.npz` from
 ```toml
 [tracks]
 file = "runs.npz"
-
-[environment]
-ground_style = "grid"
 
 [fleet.color]
 by = "channel"
@@ -331,7 +328,7 @@ work as shown above. Not built yet:
 - The bundled fonts in `src/flight_replay/hud/fonts/`, under the SIL Open
   Font License 1.1, each with its licence text beside it (the package
   carries all of them): B612 Regular and Bold (HUD and data blocks;
-  `OFL.txt`), Barlow Semi Condensed Medium (scene titles and clock;
+  `OFL.txt`), Barlow Semi Condensed Medium (scene titles and clock before 0.12, an option since;
   `OFL-Barlow.txt`), and a subset of Noto Sans TC Medium (Traditional
   Chinese in titles; `OFL-NotoSansTC.txt`). Sources and changes:
   [the fonts' README](https://github.com/rhyne1012/flight-replay/blob/main/src/flight_replay/hud/fonts/README.md).

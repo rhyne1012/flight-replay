@@ -1490,6 +1490,34 @@ def test_insets_sit_in_the_corners_beside_the_bar():
     assert a[2] <= bar[0] - SAFE_GAP + 1e-9 and b[0] >= bar[2] + SAFE_GAP - 1e-9
 
 
+@pytest.mark.parametrize("size", [(540, 540), (540, 675), (540, 960)])
+def test_insets_go_above_the_bar_on_a_narrow_frame(size):
+    """Where a frame leaves no room beside the bar, the pictures sit above
+    it, still in the corners, 16:9, and clear of the bar and of each other."""
+    from flight_replay.scene.overlay.look import SAFE_GAP
+
+    ov = pursuit_scene(OverlayConfig.model_validate({"inset": {"show": True}}), size=size)[1]
+    bar = ov.strip.bar(ov.safe)
+    (_, a, _), (_, b, _) = ov.insets.boxes
+    assert a[0] == ov.safe[0] and b[2] == ov.safe[2]
+    for box in (a, b):
+        assert box[3] <= bar[1] - SAFE_GAP + 1e-9
+        assert (box[2] - box[0]) / (box[3] - box[1]) == pytest.approx(16 / 9)
+    assert a[2] <= b[0] - SAFE_GAP + 1e-9
+
+
+def test_subtitle_face_follows_the_title_face():
+    """The second line is B612 Regular under the default title face, and a
+    title face of the file's own serves both lines unless it names another."""
+    from flight_replay.scene.fleet.config import TitleOptions as FleetTitle
+    from flight_replay.scene.overlay.config import TitleOptions
+
+    for cls in (TitleOptions, FleetTitle):
+        assert cls().second_font() == "B612-Regular.ttf"
+        assert cls(font="Mine.ttf").second_font() == "Mine.ttf"
+        assert cls(font="Mine.ttf", subtitle_font="Other.ttf").second_font() == "Other.ttf"
+
+
 def test_insets_draw_the_picture_symbols_edge_and_tab():
     """Each picture is drawn in its box with the HUD symbols over it (the
     nose symbol at the centre), the rim or a line in the aircraft's colour,
@@ -1784,6 +1812,18 @@ def test_trails_run_under_glass_and_are_cut_elsewhere():
     assert cut_round({**los, "label": {"identity": "leader"}}) == 2  # text on a shadow
     assert cut_round({**los, "label": {"identity": "tab", "backing": "plate"}}) == 0
 
+    def cut_at_bar(config):  # the cuts that hold on every frame: is the bar one of them?
+        ov = pursuit_scene(OverlayConfig.model_validate(config))[1]
+        x0, y0, x1, y1 = (v * ov.u for v in ov.strip.bar(ov.safe))
+        mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+        cuts = ov._fixed_cuts()
+        assert cuts  # the clock, at least
+        return any(c[0] < mx < c[2] and c[1] < my < c[3] for c in cuts)
+
+    assert not cut_at_bar({})
+    assert cut_at_bar({"trail": {"plates": "cut"}})
+    assert cut_at_bar({"plate": "flat"})
+
 
 def test_bar_is_stained_with_each_colour_at_its_ends():
     """The strip's bar: the first aircraft's colour at its left end and the
@@ -1805,6 +1845,8 @@ def test_bar_is_stained_with_each_colour_at_its_ends():
     y = y0 + 4  # above the text
     left, right, mid = rgb[y, x0 + 6], rgb[y, x1 - 6], rgb[y, (x0 + x1) // 2]
     assert left[2] > left[0] + 40  # blue at the left end
+    corner = rgb[y0 + 1, x0 + 1]  # the flat plate is square, and so is its stain
+    assert corner[2] > corner[0] + 40
     assert right[0] > right[2] + 40  # vermillion at the right end
     assert abs(int(mid[0]) - int(mid[2])) < 8  # no colour in the middle
     assert np.array_equal(rgb[y0 - 3], before[y0 - 3])  # nothing above the bar

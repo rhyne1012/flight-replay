@@ -15,7 +15,7 @@
   footage anywhere on GitHub, nothing else from it, never the whole flight.
   A second exception, approved by the user on 2026-12-12: screenshots and
   short GIF excerpts of the simulated game and fleet runs may appear in the
-  README (`docs/images/pursuit*`, `fleet*`, `compare.jpg`), including the
+  README (`docs/images/pursuit*`, `fleet*`, `compare*.jpg`), including the
   aircraft model's appearance and the titles as rendered. The data files
   and model files themselves never enter the repository, and no picture
   shows a map, latitude or longitude.
