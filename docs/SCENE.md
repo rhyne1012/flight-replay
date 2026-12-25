@@ -524,6 +524,12 @@ dark aircraft colours apart from the ground. `haze_distance` and
 `cloud_cover` set the haze and clouds over the palette's own. None of
 these change the palettes themselves, which the HUD's background shares.
 
+A tile of the grid is `major` metres square and repeats without a seam
+(the fields stop at its edge and the mottling repeats whole across it).
+Textures are kept in the cache under a key made of every setting they
+read and of the code that makes them, so a changed option or version is
+made again.
+
 **The default look.** Chosen by the user on 2026-12-24 from the clips of a
 pursuit study: the palette `meadow` (the sky of `clear` with few clouds,
 `cloud_cover` 0.12, haze 7 km off, and six light field colours that keep
@@ -553,11 +559,14 @@ rate of slow motion on a small capsule of the same glass
 corners beside the bar, each with an edge in the aircraft's colour and no
 callsign, which the bar has (`[overlay.inset] name`, `frame`). The symbols of the
 onboard HUD in a cockpit picture are an instrument and keep their own
-look. The look of 0.11 is every one of these set back:
+look. The look of 0.11 is every one of these set back, with the defaults
+that changed with them (units, the strip's rows, the callsign in the tag,
+the trail's style) and the ground of "The default look" above:
 
 ```toml
 [overlay]
 case = "caps"
+units = "aviation"
 [overlay.title]
 font = "BarlowSemiCondensed-Medium.ttf"
 subtitle_font = "BarlowSemiCondensed-Medium.ttf"
@@ -568,19 +577,17 @@ readout_style = "tab"
 [overlay.label]
 backing = "plate"
 identity = "tab"
+callsign = true
 [overlay.strip]
 layout = "panels"
+rows = ["speed", "height", "g", "off_angle"]
 [overlay.inset]
 name = "tab"
 frame = "glass"
 [overlay.trail]
+style = "dots"
 plates = "cut"
 ```
-A tile of the grid is `major` metres square and repeats without a seam
-(the fields stop at its edge and the mottling repeats whole across it).
-Textures are kept in the cache under a key made of every setting they
-read and of the code that makes them, so a changed option or version is
-made again.
 
 **Shadows.** Each aircraft's meshes are drawn again, flattened onto the
 ground along the sun direction by a matrix applied after the aircraft's own,
@@ -644,7 +651,7 @@ win = "word"                   # tag on a win: word (WIN in green, the time smal
 # callsign = true              # tag: the callsign beside SCORE (default: false where the strip names the aircraft, else true)
 backing = "shadow"             # tag with identity leader or tab: text on a soft shadow (default) | plate
 identity = "stain"             # tag: the aircraft's colour as a stain on a capsule of glass, no leader (default) | leader (text alone, the leader line in the colour) | tab (a tab of the colour)
-score_zero = "faint"           # tag: SCORE at zero faint | hide (the tab alone until it first scores)
+score_zero = "faint"           # tag: SCORE at zero faint | hide (left out until it first scores)
 size = 1.0                     # the labels at the aircraft, times the style's own size
 opponent = true                # block and outline: OPP, the opponent's scoring time
 leaders = [70, 110, 150]       # leader lengths placement may use (default: the style's own)
@@ -739,11 +746,15 @@ mounted straight; 80 degrees across shows the ground and sky round the
 opponent. Over it are symbols of the onboard video's HUD, drawn by the same
 elements with the picture's camera: the horizon, pitch bars every 10
 degrees labelled at 20, the flight path marker and the nose symbol. The
-numbers stay in the panel under the picture. The aircraft's own scoring
+numbers stay in the strip (the panel under the picture with
+`[overlay.strip] layout = "panels"`; the bar beside it by default). The aircraft's own scoring
 cone, seen from its apex, is a ring round the nose: the opponent inside it
 is in the zone, and the ring turns to the scoring colour as the cone does.
-The picture has the glass plates' rounded corners and rim and a tab with
-the callsign in the aircraft's colour in the top corner on its side. The
+The picture has the glass plates' rounded corners and, by default, an
+edge in the aircraft's colour and no callsign (`frame = "glass"` and
+`name = "tab"` give the light rim and the callsign's tab of before
+0.12). On a frame too narrow for them beside the bar the pictures sit
+above it. The
 labels keep off the pictures, and so does the camera's framing
 (`camera`, chosen from sample frames and clips on 2026-12-14, below). Each
 picture costs a small render of the 3D scene a frame (the README's
@@ -897,7 +908,8 @@ default since 2026-12-24; `[overlay.label] callsign = true` puts it back,
 `false` leaves it out everywhere). With `identity = "tab"` the tag then has a
 narrow tab of the aircraft's colour beside its
 SCORE time (alone, without a pursuit game, the tab is a small square of the colour);
-with `identity = "stain"` or `"leader"` nothing stands for the callsign but the colour of the stain or of the leader.
+with `identity = "stain"` or `"leader"` nothing stands for the callsign but the colour of the stain or of the leader,
+so with `score_zero = "hide"` or `score = false` as well such a tag has nothing to show and is not drawn.
 The others are off by default.
 `score_zero = "hide"` leaves the SCORE time out while it is zero and the
 aircraft is not scoring, so a tag is the tab alone until its aircraft first
@@ -1062,10 +1074,12 @@ layer under the aircraft: the renderer's coverage pass (the aircraft meshes
 alone, rendered with the same camera) cuts them where an aircraft covers
 them. Where a trail meets a tag or the strip it runs under their glass,
 which blurs it (`[overlay.trail] plates = "under"`, chosen 2026-12-24: a
-cut round a capsule showed as a rectangle); a block without glass (text
-on a shadow, a flat plate, the readout on the line of sight) cuts it at a
-rectangle 6 px larger than the block, as `plates = "cut"` does for every
-block. Style `3d` keeps the renderer's ribbon trail
+cut round a capsule showed as a rectangle). Everything else cuts it at a
+rectangle 6 px larger than itself: a tag or strip without glass (text on
+a shadow, a flat plate), a data block (the label where there is no
+strip), the readout on the line of sight, the title, the
+clock, the cockpit pictures and the other fixed blocks; `plates = "cut"`
+makes the tags and the strip cut it too. Style `3d` keeps the renderer's ribbon trail
 instead; the others switch it off.
 
 **From the renderer.** `SceneRenderer.projector` gives each aircraft's
@@ -1149,12 +1163,14 @@ colour-blind eyes), title and clock in B612, and the data on the overlay's
 clear glass (`[annotations] plate`): counters and the lane strip as
 capsules with thin rules for bars, the legend on a rounded plate, a label
 as a small capsule stained with its flight's colour and no leader. The
-look before 0.13 is every one of these set back:
+look before 0.13 is every one of these set back (`ground_style` as the
+scene had it: `"fields"` was the default then, `"grid"` the dark surface
+below):
 
 ```toml
 [environment]
 palette = "clear"
-ground_style = "grid"
+ground_style = "fields"        # or "grid"
 
 [environment.grid]             # the dark test-range surface
 minor = 10
@@ -1245,7 +1261,7 @@ plate = "clear"                # clear or glass (capsules of frosted glass), fla
 [annotations.title]            # the pursuit overlay's look: no plate, soft shadow, B612
 text = "60 runs, one release point"
 subtitle = "Controllers A and B"
-lines = ["colour: green near trim, red far from it"]
+lines = ["colour: blue near trim, orange far from it"]
 
 [annotations.clock]
 time = "scene"                 # or file: the file's own times, negative before its zero

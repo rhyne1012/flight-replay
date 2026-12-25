@@ -643,13 +643,11 @@ def test_plates_are_glass_or_flat(gpu, tmp_path, fleet_file):
     """[annotations] plate: the flat plate is square to its corner and the
     same on every frame's legend; the glass plates are rounded and carry the
     picture under them, the legend's too (it is drawn on each frame)."""
-    from flight_replay.scene.fleet.annotate import COUNTER_W, PAD, Annotator
+    from flight_replay.scene.fleet.annotate import COUNTER_W, PAD, Annotator, PanelState
 
-    def frames(plate, labels=False):
+    def frames(plate):
         data = scene_data(fleet_file, output={"size": "960x540"})
         data["annotations"] = {**data["annotations"], "plate": plate}
-        if labels:
-            data["fleet"] = {**data["fleet"], "show": {"lost": "lost", "highlight": ["A00"]}}
         s = load_fleet_scene(tmp_path / "s.toml", data)
         r = s.renderer(supersample=1.0)
         return s, np.array(r.render(2.0)).astype(int), np.array(r.render(3.0)).astype(int)
@@ -675,11 +673,25 @@ def test_plates_are_glass_or_flat(gpu, tmp_path, fleet_file):
     assert change(flat, y) > 30
     assert change(clear, y) < change(flat, y) / 3  # the capsule's corner is cut away
     assert COUNTER_W * u > 4 * PAD * u
-    # The legend on glass shows the moving picture under it.
-    box = (slice(h * 3 // 4, h), slice(0, w // 3))
-    assert (clear[box] != clear_later[box]).any()
-    _, labelled, _ = frames("clear", labels=True)
-    assert (labelled != clear).any()
+
+    # The legend on glass is drawn on each frame, over the moving picture
+    # (the flat one once, with the title).
+    def static_legends(plate):
+        data = scene_data(fleet_file)
+        data["annotations"] = {**data["annotations"], "plate": plate}
+        scene = load_fleet_scene(tmp_path / "s.toml", data)
+        a = Annotator(scene.config.annotations, scene.size, scene.legends())
+        drawn = []
+        a._legend = lambda *args, **kw: drawn.append(1)
+        state = PanelState((0, 0, *scene.size), "", scene.panels[0], None,
+                           np.ones(12), np.zeros((12, 3)))  # fmt: skip
+        frame = np.zeros((scene.size[1], scene.size[0], 4), np.uint8)
+        a.draw(frame, 2.0, 2.0, [state], 20.0)
+        a.draw(frame, 3.0, 3.0, [state], 20.0)
+        return len(drawn)
+
+    assert static_legends("flat") == 1 and static_legends("clear") == 2
+    assert (clear != clear_later).any()
 
 
 def test_matching_panels_share_a_scale_beside_an_unrelated_panel(tmp_path):

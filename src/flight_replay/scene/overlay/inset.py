@@ -181,7 +181,7 @@ class CockpitInsets:
                  aircraft: str, symbols: str, fov: float, frame: str,
                  name: str = "tab") -> None:  # fmt: skip
         self.look = look
-        self.name = name  # "tab": the callsign on a tab of the colour; "text": in the colour
+        self.name = name  # "tab": the callsign on a tab of the colour; "text": in white on a shadow
         self.symbols = symbols
         self.fov = fov
         self.frame = frame

@@ -7,13 +7,18 @@
 - The look of a fleet scene follows the pursuit scene's, chosen by the user
   on 2026-12-25 from frames and clips (docs/SCENE.md, "The fleet's look",
   lists the settings that give the look of 0.12 back). A fleet scene file
-  that sets none of these now gives another picture; each earlier value is
-  still an option:
+  that leaves any of these unset now gives another picture (one that sets
+  only `ground_style = "grid"` gets the meadow fields in place of the dark
+  surface; one that sets only the grid's `color` gets the fields over it,
+  as `fill` is now `"fields"`); each earlier value is still an option:
   - ground and sky: `[environment]` has the pursuit scene's defaults
     (`palette = "meadow"`, `ground_style = "grid"` with lines every 20 m
     over fields). Before: `palette = "clear"`, `ground_style = "fields"`,
     and a dark grid of its own, whose values are now written out in the
-    scene file;
+    scene file. As in a pursuit scene since 0.12.0, `[environment.grid]
+    minor` is 20 where it was 10, so a file that sets `major` alone must
+    give a whole multiple of 20 or set `minor` too (`major = 50` alone is
+    refused with that message);
   - colour: `[fleet.color] colormap = "blue-orange"` (new: blue, pale,
     orange, which stand out from the meadow and from each other for
     colour-blind eyes). Before: `"trim"` (green, yellow, red). A counter's
@@ -26,9 +31,27 @@
   - one face: title, lines, captions and clock in B612
     (`[annotations.title] font`, the new `subtitle_font`; before: Barlow
     Semi Condensed).
+- `subtitle_font` of `[overlay.title]` and `[annotations.title]` is unset
+  by default: B612 Regular under the default `font`, and a `font` of the
+  file's own serves both lines again, as before 0.12.0.
 - README pictures of the fleet scenes made again (`fleet-meadow.webp`,
   `fleet-meadow.jpg`, `compare-meadow.jpg`; the earlier files stay for the
   released pages that show them).
+
+### Fixed
+
+- Trails run under the strip's glass, as 0.12.1 said: they were still cut
+  at a rectangle round the bar (only the tags let them through).
+- Cockpit pictures on a frame too narrow for them beside the bar (a square
+  or portrait frame) sit above the bar; they were drawn over its ends.
+- `[overlay] plate = "flat"`: the stain at the bar's ends is square as the
+  plate is (it had the capsule's round corners).
+- Documents: a data block and the readout on the line of sight cut the
+  trails whether or not they are glass; with the default tag
+  (`identity = "stain"`, no callsign) `score_zero = "hide"` or
+  `score = false` leaves nothing to draw, where the help said "the tab
+  alone"; the settings that give the look of 0.11 back now list the
+  callsign, units, strip rows and trail style too.
 
 ## 0.12.1
 

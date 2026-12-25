@@ -328,7 +328,7 @@ work as shown above. Not built yet:
 - The bundled fonts in `src/flight_replay/hud/fonts/`, under the SIL Open
   Font License 1.1, each with its licence text beside it (the package
   carries all of them): B612 Regular and Bold (HUD and data blocks;
-  `OFL.txt`), Barlow Semi Condensed Medium (scene titles and clock;
+  `OFL.txt`), Barlow Semi Condensed Medium (scene titles and clock before 0.12, an option since;
   `OFL-Barlow.txt`), and a subset of Noto Sans TC Medium (Traditional
   Chinese in titles; `OFL-NotoSansTC.txt`). Sources and changes:
   [the fonts' README](https://github.com/rhyne1012/flight-replay/blob/main/src/flight_replay/hud/fonts/README.md).

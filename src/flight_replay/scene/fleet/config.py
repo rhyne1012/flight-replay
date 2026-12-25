@@ -289,14 +289,21 @@ class TitleOptions(_Table):
     )
     font: str = Field(
         "B612-Bold.ttf",
-        description="face of the shadow style's first line and of the panel captions (B612 as "
-        "the data; BarlowSemiCondensed-Medium.ttf before 0.13)",
+        description="face of the shadow style's first line, the panel captions and the clock "
+        "(B612 as the data; BarlowSemiCondensed-Medium.ttf before 0.13)",
     )
-    subtitle_font: str = Field(
-        "B612-Regular.ttf",
-        description="face of the shadow style's subtitle and lines "
-        "(BarlowSemiCondensed-Medium.ttf before 0.13)",
+    subtitle_font: str | None = Field(
+        None,
+        description="face of the shadow style's subtitle and lines (default: B612-Regular.ttf "
+        "under the default `font`, else `font`; BarlowSemiCondensed-Medium.ttf before 0.13)",
     )
+
+    def second_font(self) -> str:
+        """The subtitle's face: its own, or the one that goes with ``font``."""
+        if self.subtitle_font is not None:
+            return self.subtitle_font
+        return "B612-Regular.ttf" if self.font == "B612-Bold.ttf" else self.font
+
     cap: float = Field(30.0, gt=4, le=200)  # cap height of the first line, px at 1080 lines
     subtitle_cap: float = Field(20.0, gt=4, le=200)  # second line, px at 1080 lines
     line_cap: float = Field(15.0, gt=4, le=200)  # further lines, px at 1080 lines
@@ -317,7 +324,7 @@ class ClockOptions(_Table):
 
 
 class LegendOptions(_Table):
-    """[annotations.legend]: what the colours mean, on a dark plate (one per
+    """[annotations.legend]: what the colours mean, on a plate (one per
     panel when the panels' colours mean different things)."""
 
     show: bool = True  # draw the legend

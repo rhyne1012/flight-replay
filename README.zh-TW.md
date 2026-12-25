@@ -288,7 +288,7 @@ uv run flight-replay --help
   [LICENSE](https://github.com/rhyne1012/flight-replay/blob/main/LICENSE)。
 - `src/flight_replay/hud/fonts/` 中隨附之字型：依 SIL Open Font License 1.1 授權，
   各字型之授權條文置於其旁，套件中亦一併收錄：B612 Regular 與 Bold（HUD 與資料框；`OFL.txt`）、
-  Barlow Semi Condensed Medium（場景標題與時鐘；`OFL-Barlow.txt`），以及 Noto Sans TC Medium
+  Barlow Semi Condensed Medium（0.12 以前之場景標題與時鐘，其後為選項；`OFL-Barlow.txt`），以及 Noto Sans TC Medium
   之子集（標題中之繁體中文；`OFL-NotoSansTC.txt`）。來源與修改之處見
   [字型說明](https://github.com/rhyne1012/flight-replay/blob/main/src/flight_replay/hud/fonts/README.md)（英文）。
 

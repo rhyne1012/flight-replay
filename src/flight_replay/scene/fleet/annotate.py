@@ -130,9 +130,9 @@ class Annotator:
         self.legends = list(legends or [])
         t = cfg.title
         self.glass = {"glass": GLASS, "clear": CLEAR_GLASS}.get(cfg.plate)
-        self.title = TitleBlock(title_look(t.style, t.font, t.subtitle_font), t.text,
+        self.title = TitleBlock(title_look(t.style, t.font, t.second_font()), t.text,
                                 t.subtitle, t.cap, t.subtitle_cap)  # fmt: skip
-        self.line_face = Face(t.subtitle_font if t.style == "shadow" else DATA_FONT, t.line_cap)
+        self.line_face = Face(t.second_font() if t.style == "shadow" else DATA_FONT, t.line_cap)
         c = cfg.clock
         self.clock = SignedClock(clock_look(c.style, t.font), c.cap, c.decimals)
         self.value = Face(DATA_BOLD, 24.0, tabular=True)
@@ -163,12 +163,13 @@ class Annotator:
         pen.plate(rect, PLATE, dataclasses.replace(self.glass, radius=r), u)
         return r * u
 
-    def _bar(self, pen: Pen, x0: float, x1: float, y: float, share: float, color: str) -> None:
-        """A bar from ``x0`` to ``x1`` (ref px) filled to ``share``: a thick
-        bar on a flat plate, a thin rule on glass."""
+    def _bar(self, pen: Pen, x0: float, x1: float, y: float, share: float, color: str,
+             thick: float = 10.0) -> None:  # fmt: skip
+        """A bar from ``x0`` to ``x1`` (ref px) filled to ``share``: a bar
+        ``thick`` high on a flat plate, a thin rule in its middle on glass."""
         u = self.u
-        h = 10.0 if self.glass is None else RULE_H
-        y += (10.0 - h) / 2
+        h = thick if self.glass is None else RULE_H
+        y += (thick - h) / 2
         pen.fill_rect((x0 * u, y * u, x1 * u, (y + h) * u), BAR_BACK)
         if share > 0:
             pen.fill_rect((x0 * u, y * u, (x0 + (x1 - x0) * share) * u, (y + h) * u), rgba(color))
@@ -255,7 +256,7 @@ class Annotator:
                       "center", outline=0.0)  # fmt: skip
             bx0, bx1 = x0 + j * cw + 8, x0 + (j + 1) * cw - 8
             by = top + 34
-            self._bar(pen, bx0, bx1, by, n / total if total else 0.0, counter.color)
+            self._bar(pen, bx0, bx1, by, n / total if total else 0.0, counter.color, 9.0)
             pen.write(
                 cx * u,
                 (by + 15 + self.tiny.cap) * u,
@@ -336,37 +337,39 @@ class Annotator:
         h = st.rect[3] - st.rect[1]
         field = st.panel.config.annotations.labels.text
         face = self.small.with_cap(self.small.cap * u)
-        for i in np.flatnonzero(style.highlight):
-            if st.opacity[i] <= 0 or not np.isfinite(st.positions[i]).all():
-                continue
-            xy, z = st.view.project(st.positions[i][None], w / h)
-            if not (z[0] > 0.5 and abs(xy[0, 0]) < 1.1 and abs(xy[0, 1]) < 1.1):
-                continue
-            px = st.rect[0] + (xy[0, 0] + 1) / 2 * w
-            py = st.rect[1] + (1 - xy[0, 1]) / 2 * h
-            text = tracks.ids[i]
-            if field in tracks.meta and str(tracks.meta[field][i]):
-                v = tracks.meta[field][i]
-                text = str(v) if tracks.meta[field].dtype == object else f"{v:g}"
-            tw = self.small.width(text)
-            lx, ly = px + LABEL_LEADER * u, py - LABEL_LEADER * u
-            color = (*tuple(round(c * 255) for c in style.colors(t)[i]), 255)
-            if self.glass is None:
-                pen.line((px + 4 * u, py - 4 * u), (lx, ly), WHITE, 1.5 * u, outline=1.4 * u)
-            if self.glass is None:
-                box = (lx, ly - (self.small.cap + 2 * 8) * u, lx + (tw + 2 * 8 + 6) * u, ly)
-                pen.plate(box, PLATE)
-                pen.fill_rect((box[0], box[1], box[0] + 6 * u, box[3]), color)
-                pen.write(box[0] + (6 + 8) * u, ly - 8 * u, text, face, WHITE, outline=0.0)
-                continue
-            # On glass: a capsule stained with the flight's colour at the
-            # end by the aircraft, no leader (as the pursuit tag).
-            hh = self.small.cap + 2 * 9
-            box = (px + 14 * u, py - (14 + hh) * u, px + (14 + tw + 2 * 16) * u, py - 14 * u)
-            r = self._plate(pen, tuple(v / u for v in box))
-            pen.wash((box[0], box[1], box[0] + STAIN * u, box[3]), (*color[:3], STAIN_ALPHA),
-                     box, r, "right")  # fmt: skip
-            pen.write(box[0] + 16 * u, box[3] - 9 * u, text, face, WHITE, outline=0.0)
+        with pen.clip(tuple(float(v) for v in st.rect)):  # a label stays in its panel
+            for i in np.flatnonzero(style.highlight):
+                if st.opacity[i] <= 0 or not np.isfinite(st.positions[i]).all():
+                    continue
+                xy, z = st.view.project(st.positions[i][None], w / h)
+                if not (z[0] > 0.5 and abs(xy[0, 0]) < 1.1 and abs(xy[0, 1]) < 1.1):
+                    continue
+                px = st.rect[0] + (xy[0, 0] + 1) / 2 * w
+                py = st.rect[1] + (1 - xy[0, 1]) / 2 * h
+                text = tracks.ids[i]
+                if field in tracks.meta and str(tracks.meta[field][i]):
+                    v = tracks.meta[field][i]
+                    text = str(v) if tracks.meta[field].dtype == object else f"{v:g}"
+                tw = self.small.width(text)
+                lx, ly = px + LABEL_LEADER * u, py - LABEL_LEADER * u
+                color = (*tuple(round(c * 255) for c in style.colors(t)[i]), 255)
+                if self.glass is None:
+                    pen.line((px + 4 * u, py - 4 * u), (lx, ly), WHITE, 1.5 * u, outline=1.4 * u)
+                if self.glass is None:
+                    box = (lx, ly - (self.small.cap + 2 * 8) * u, lx + (tw + 2 * 8 + 6) * u, ly)
+                    pen.plate(box, PLATE)
+                    pen.fill_rect((box[0], box[1], box[0] + 6 * u, box[3]), color)
+                    pen.write(box[0] + (6 + 8) * u, ly - 8 * u, text, face, WHITE, outline=0.0)
+                    continue
+                # On glass: a capsule stained with the flight's colour at the
+                # end by the aircraft, no leader (as the pursuit tag).
+                hh = self.small.cap + 2 * 9
+                box = (px + 14 * u, py - (14 + hh) * u, px + (14 + tw + 2 * 16) * u, py - 14 * u)
+                r = self._plate(pen, tuple(v / u for v in box))
+                pen.wash((box[0], box[1], box[0] + STAIN * u, box[3]), (*color[:3], STAIN_ALPHA),
+                         box, r, "right")  # fmt: skip
+                pen.write(box[0] + 16 * u, box[3] - 9 * u, text, face, WHITE, outline=0.0)
+                pen.flush()  # each label whole: one's glass under its own text only
 
     # --- the whole layer ---------------------------------------------------------
 
