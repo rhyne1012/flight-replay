@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `[environment.runway]`: a plain flat runway on the ground of a 3D scene
+  (length, width, place, heading, simple markings). Off by default.
+
 ## 0.13.0
 
 ### Changed

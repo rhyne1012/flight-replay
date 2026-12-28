@@ -138,7 +138,7 @@ class SceneRenderer:
     shots (default: ``Orbit()``).
 
     ``ground`` is the ground's look, ``fields`` or ``grid`` (with ``grid``,
-    an ``environment.Grid``).
+    an ``environment.Grid``); ``runway`` an ``environment.Runway`` or None.
     """
 
     def __init__(
@@ -155,6 +155,7 @@ class SceneRenderer:
         shadow_softness: float = 0.25,
         ground: str = "fields",
         grid=None,
+        runway=None,
     ) -> None:
         import pygfx as gfx
 
@@ -185,7 +186,7 @@ class SceneRenderer:
         except Exception as e:
             raise GpuError(_gpu_help(e)) from e
         self.scene = gfx.Scene()
-        self.environment = Environment(palette, ground, grid)
+        self.environment = Environment(palette, ground, grid, runway)
         self.scene.add(*self.environment.objects)
         self.scene.add(gfx.AmbientLight(intensity=0.55))
         self.shadows = GroundShadows(sun_azimuth, sun_elevation, shadow_strength, shadow_softness)
