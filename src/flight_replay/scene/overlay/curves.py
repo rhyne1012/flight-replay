@@ -124,8 +124,10 @@ class Curves:
             t = self.flight[name].t
             after = np.clip(np.searchsorted(t, times), 1, len(t) - 1)
             hole = (t[after] - t[after - 1] > self.cfg.gap) & (times > t[after - 1])
-            # a file's last sample only repeats the one before it, up to the file's end
-            v = np.where(hole & ((times < t[after]) | (after == len(t) - 1)), np.nan, v)
+            # at the file's end the last value is written again (docs/ACMI.md): no new sample
+            ends = self.flight[name].v[-2:]
+            repeated = (after == len(t) - 1) & (ends[0] == ends[-1])
+            v = np.where(hole & ((times < t[after]) | repeated), np.nan, v)
         return v
 
     def describe(self) -> str:

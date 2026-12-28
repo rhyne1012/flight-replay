@@ -147,6 +147,9 @@ def test_a_hole_in_the_data_is_left_open_when_asked():
     assert ended.values(1, 10.0)[0] == pytest.approx(50)
     assert np.isnan(ended.values(1, [10.1, 11.0, 12.0])).all()
     assert ended._text(ended.first[1], 12.0) == "--"
+    # a new value in the file's last instant is a sample like any other
+    f = parse_acmi(head + "\n".join([*rows, "#12\n101,T=0|0|50,A=1.5,B=60"])).object("101").flight
+    assert curves(f, **two, gap=0.5).values(1, [11.9, 12.0])[1] == pytest.approx(60)
 
 
 def test_the_example_scene_checks(acmi, tmp_path):
