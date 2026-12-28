@@ -220,10 +220,10 @@ class CurvesLook:
     glass: Glass | None = GLASS
     font: str = "B612-Regular.ttf"
     bold: str = "B612-Bold.ttf"
-    name_cap: float = 17.0
+    name_cap: float = 20.0
     value_cap: float = 46.0
     unit_cap: float = 21.0
-    axis_cap: float = 17.0
+    axis_cap: float = 20.0
     pad: float = 34.0
     gap: float = 15.0
     line: float = 5.0  # the curves
@@ -236,7 +236,7 @@ class CurvesLook:
 
 
 CURVES = CurvesLook()
-CURVES_CLEAR = dataclasses.replace(CLEAR_GLASS, tint=(11, 15, 20, 115))
+CURVES_CLEAR = dataclasses.replace(CLEAR_GLASS, tint=(11, 15, 20, 145))
 
 
 @dataclass(frozen=True)

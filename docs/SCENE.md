@@ -113,6 +113,7 @@ src/flight_replay/
       placement.py       where labels and the readout go, planned over the file
       look.py            sizes and colours of each studied variant
       elements.py        drawing of each element through hud/draw.py
+      curves.py          two values and their curves ([overlay.curves])
       config.py          the scene file's [overlay] table
       tempo.py           the tempo cue: rate readout, picture treatments, tape, captions
       layer.py           Overlay: all of it over one rendered frame
@@ -670,14 +671,13 @@ channels = ["alt.agl", "user.Altimeter"]   # any two channels of the file, in on
 names = ["TRUE HEIGHT", "ALTIMETER"]       # default: the channels' names
 # aircraft = "101"             # ACMI id (default: the scene's first aircraft)
 colors = ["#ffffff", "#ff9646"]
-unit = "m"                     # written after the values; scale = 1.0 multiplies the channels
+unit = "m"                     # written after the values
 second_unit = "ft"             # each value small in a second unit too (default: none)
 second_scale = 3.28084
 decimals = 0
 # low, high                    # ends of the values' axis (default: from the data)
-# start, end                   # flight times the time axis spans (default: the whole file)
-# zero = 3.0                   # the flight time written as 0 s (default: start)
-# gap = 1.0                    # no curve between samples further apart than this, s (default: joined)
+# zero = 3.0                   # the flight time written as 0 s (default: 0)
+# gap = 0.5                    # no curve where samples are further apart than this, s (default: joined)
 marks = [{ at = 3.0, text = "climbs" }]    # words on the time axis, shown from their time on
 height = 336                   # px at 1080 lines
 
@@ -741,7 +741,10 @@ It takes the bottom of the frame, so in a pursuit game set
 It needs a wide or square frame: a vertical one is refused.
 ACMI joins the samples of a property however far apart they are; where a
 value was missing for a while, `gap` leaves the curve open and the value
-`--`. `examples/scenes/two-values.toml` is a worked example on a synthetic
+`--`, to the file's end if no value comes back. A hole shorter than `gap`
+stays joined, so set it a little above the spacing of the samples.
+`marks.at` is flight time and is not moved by `zero`. Bookmarks of the file
+are not drawn by themselves. `examples/scenes/two-values.toml` is a worked example on a synthetic
 flight (`scripts/make_two_values_acmi.py`).
 
 **Mounted views.** The picture of `[overlay.inset]` is taken from the

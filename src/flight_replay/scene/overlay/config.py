@@ -430,7 +430,7 @@ class StripOptions(_Opts):
 class CurveMark(_Opts):
     """A moment marked on the time axis of [overlay.curves]."""
 
-    at: float = Field(ge=0)  # flight time, seconds
+    at: float = Field(ge=0)  # flight time, seconds (not moved by zero)
     text: str = Field(min_length=1)  # a word or two
 
 
@@ -455,18 +455,15 @@ class CurvesOptions(_Opts):
         description="colours of the two values and their curves",
     )
     unit: str = ""  # the unit written after the values and over their axis
-    scale: float = 1.0  # shown value = channel's value times this
     second_unit: str = ""  # each value also in this unit, small after the first (empty: not)
-    second_scale: float = 1.0  # value in the second unit = shown value times this
+    second_scale: float = 1.0  # value in the second unit = value times this
     decimals: int = Field(0, ge=0, le=2)  # digits after the values' point
     low: float | None = None  # lower end of the values' axis (default: from the data)
     high: float | None = None  # upper end of the values' axis (default: from the data)
-    start: float | None = Field(None, ge=0)  # flight time the axis starts at (default: 0)
-    end: float | None = Field(None, gt=0)  # flight time the axis ends at (default: the file's end)
-    zero: float | None = None  # flight time written as 0 s on the axis (default: start)
+    zero: float = 0.0  # flight time written as 0 s on the axis
     gap: float | None = Field(
         None, gt=0,
-        description="no value and no curve between two samples further apart than this, seconds "
+        description="no value and no curve where samples are further apart than this, seconds "
         "(default: the file's samples are joined however far apart, as ACMI means them)",
     )  # fmt: skip
     marks: list[CurveMark] = Field(
@@ -474,7 +471,7 @@ class CurvesOptions(_Opts):
         description="moments on the time axis, shown from their time on: [{ at = 12.0, "
         'text = "climbs" }]',
     )
-    height: float = Field(336.0, ge=200, le=600)  # the plate's height, px at 1080 lines
+    height: float = Field(336.0, ge=240, le=600)  # the plate's height, px at 1080 lines
 
     def shown_names(self) -> list[str]:
         return self.names or self.channels

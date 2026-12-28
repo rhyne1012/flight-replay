@@ -85,18 +85,17 @@ def test_errors_of_the_data(flight):
         curves(flight, channels=["alt.agl", "user.Speed"])
     with pytest.raises(ValueError, match="single number"):
         curves(flight, channels=["alt.agl", "attitude.q"])
-    with pytest.raises(ValueError, match="end must be after start"):
-        curves(flight, start=30.0)
     with pytest.raises(ValueError, match="high must be above low"):
         curves(flight, low=10.0, high=5.0)
 
 
 def test_round_ticks():
-    assert ticks(0, 100, 4).tolist() == [0, 50, 100]
-    assert ticks(-4, 22, 8).tolist() == [0, 5, 10, 15, 20]
-    assert ticks(-0.3, 0.9, 4).tolist() == pytest.approx([0, 0.5])
-    for low, high in ((0, 7), (3.1, 3.2), (-1e4, 5e5)):
-        assert 1 <= len(ticks(low, high, 4)) <= 4
+    assert ticks(0, 100, 2).tolist() == [0, 50, 100]
+    assert ticks(-4, 22, 3).tolist() == [0, 5, 10, 15, 20]
+    assert ticks(-0.3, 0.9, 2).tolist() == pytest.approx([0, 0.5])
+    for low, high in ((0, 7), (3.1, 3.2), (-1e4, 5e5), (0.3, 2.2), (0, 9.99)):
+        assert 2 <= len(ticks(low, high, 2)) <= 6
+        assert 3 <= len(ticks(low, high, 3)) <= 8
 
 
 def test_words_of_close_marks_do_not_cover_each_other():
@@ -113,8 +112,8 @@ def test_values_follow_the_file(flight):
     assert c.values(0, 11.5)[0] == pytest.approx(70, abs=0.1)
     assert c.values(1, 11.5)[0] < 65  # the slow instrument is behind
     assert c._text(c.first[0], 11.5) == "70" and c._text(c.second[0], 11.5) == "230"
-    assert curves(flight, scale=0.1, decimals=1)._text(curves(flight, scale=0.1,
-                  decimals=1).first[0], 11.5) == "7.0"  # fmt: skip
+    tenths = curves(flight, decimals=1)
+    assert tenths._text(tenths.first[0], 11.5) == "70.0"
 
 
 def test_nothing_later_than_the_frame_is_drawn(flight):
@@ -141,6 +140,13 @@ def test_a_hole_in_the_data_is_left_open_when_asked():
     assert np.isnan(open_.values(1, [2.1, 4.0, 5.9])).all()
     assert open_.values(1, [1.9, 2.0, 6.0, 7.0]).tolist() == pytest.approx([9.5, 10, 30, 35])
     assert open_._text(open_.first[1], 4.0) == "--"
+    # the last value at 10 s, the file goes on to 12 s: ACMI repeats the value there
+    f = parse_acmi(head + "\n".join([*rows, "#12\n101,T=0|0|50,A=1.5"])).object("101").flight
+    assert curves(f, **two).values(1, 12.0)[0] == pytest.approx(50)
+    ended = curves(f, **two, gap=0.5)
+    assert ended.values(1, 10.0)[0] == pytest.approx(50)
+    assert np.isnan(ended.values(1, [10.1, 11.0, 12.0])).all()
+    assert ended._text(ended.first[1], 12.0) == "--"
 
 
 def test_the_example_scene_checks(acmi, tmp_path):

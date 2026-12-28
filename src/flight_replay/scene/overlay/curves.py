@@ -18,6 +18,7 @@ import math
 import numpy as np
 
 from flight_replay.hud.draw import Pen, Rect
+from flight_replay.hud.elements.moving_map import _nice
 from flight_replay.hud.typeset import Face
 from flight_replay.scene.overlay.config import CurvesOptions
 from flight_replay.scene.overlay.elements import _finite_runs, rgba, scale_rect
@@ -26,15 +27,12 @@ from flight_replay.scene.overlay.look import CurvesLook
 from flight_replay.scene.overlay.state import WHITE, _widest, decimal, whole
 
 
-def ticks(low: float, high: float, most: int) -> np.ndarray:
-    """At most ``most`` round numbers from ``low`` to ``high``, evenly apart (1, 2 or 5)."""
-    raw = (high - low) / max(1, most - 1)
-    ten = 10.0 ** math.floor(math.log10(raw))
-    for step in (ten, 2 * ten, 5 * ten, 10 * ten, 20 * ten):
-        first, last = math.ceil(low / step - 1e-9), math.floor(high / step + 1e-9)
-        if last - first + 1 <= most:
-            return np.arange(first, last + 1) * step
-    return np.array([low])
+def ticks(low: float, high: float, least: int) -> np.ndarray:
+    """Round numbers from ``low`` to ``high``, evenly apart (1, 2 or 5): at
+    least ``least`` and at most ``2.5 * least + 1``."""
+    step = _nice((high - low) / least)
+    first, last = math.ceil(low / step - 1e-9), math.floor(high / step + 1e-9)
+    return np.arange(first, last + 1) * step
 
 
 def tick_text(v: float) -> str:
@@ -78,11 +76,7 @@ class Curves:
                 )
             if flight[name].v.ndim != 1:
                 raise ValueError(f"[overlay.curves] channels: {name!r} is not a single number")
-        self.start = 0.0 if cfg.start is None else cfg.start
-        self.end = duration if cfg.end is None else min(cfg.end, duration)
-        if self.end <= self.start:
-            raise ValueError("[overlay.curves] end must be after start, inside the flight")
-        self.zero = self.start if cfg.zero is None else cfg.zero
+        self.duration = duration
 
         def held(k, scale):
             pace = tempo.pace(duration, "right")
@@ -93,7 +87,7 @@ class Curves:
         both = range(2)
         self.first = [held(k, 1.0) for k in both]
         self.second = [held(k, cfg.second_scale) for k in both] if cfg.second_unit else None
-        shown = np.linspace(self.start, self.end, 2000)
+        shown = np.linspace(0.0, duration, 2000)
         seen = np.concatenate([self.values(k, shown) for k in both])
         seen = seen[np.isfinite(seen)]
         low, high = (float(seen.min()), float(seen.max())) if len(seen) else (0.0, 1.0)
@@ -114,26 +108,25 @@ class Curves:
             widest = _widest([h.shown for h in self.second], cfg.decimals)
             width = self.second_x + self.unit_face.width(f"{widest} {cfg.second_unit}")
         self.left_w = max([width] + [self.name_face.width(n) for n in cfg.shown_names()])
-        self.y_ticks = ticks(self.low, self.high, 4)
-        self.x_ticks = ticks(self.start - self.zero, self.end - self.zero, 8)
+        self.y_ticks = ticks(self.low, self.high, 2)
+        self.x_ticks = ticks(-cfg.zero, duration - cfg.zero, 3)
         self.tick_w = max([self.axis_face.width(tick_text(v)) for v in self.y_ticks]
                           + [self.axis_face.width(cfg.unit)])  # fmt: skip
-        self.marks = sorted((m for m in cfg.marks if self.start <= m.at <= self.end),
-                            key=lambda m: m.at)  # fmt: skip
+        self.marks = sorted((m for m in cfg.marks if m.at <= duration), key=lambda m: m.at)
 
     def values(self, k: int, times) -> np.ndarray:
-        """Channel ``k`` at flight ``times`` in the shown unit, NaN where it has
-        no value: outside its data and, with ``gap``, between two samples
-        further apart than that."""
+        """Channel ``k`` at flight ``times``, NaN where it has no value: outside
+        its data and, with ``gap``, between two samples further apart than that."""
         name = self.cfg.channels[k]
         times = np.atleast_1d(np.asarray(times, dtype=np.float64))
         v = np.asarray(self.flight.sample_many(times, [name])[name], dtype=np.float64)
         if self.cfg.gap is not None:
             t = self.flight[name].t
             after = np.clip(np.searchsorted(t, times), 1, len(t) - 1)
-            hole = (t[after] - t[after - 1] > self.cfg.gap) & (times < t[after])
-            v = np.where(hole & (times > t[after - 1]), np.nan, v)
-        return v * self.cfg.scale
+            hole = (t[after] - t[after - 1] > self.cfg.gap) & (times > t[after - 1])
+            # a file's last sample only repeats the one before it, up to the file's end
+            v = np.where(hole & ((times < t[after]) | (after == len(t) - 1)), np.nan, v)
+        return v
 
     def describe(self) -> str:
         """What the plate shows, for ``scene check``."""
@@ -141,7 +134,7 @@ class Curves:
         unit = f" {cfg.unit}" if cfg.unit else ""
         return (
             f"{cfg.channels[0]} and {cfg.channels[1]}, {self.low:g} to {self.high:g}{unit}, "
-            f"flight {self.start:g} to {self.end:g} s, {len(self.marks)} of {len(cfg.marks)} marks"
+            f"{len(self.marks)} of {len(cfg.marks)} marks"
         )
 
     def box(self, safe: Rect) -> Rect:
@@ -190,7 +183,7 @@ class Curves:
                  outline=0.0)  # fmt: skip
 
         def at_x(s):
-            return px0 + (np.asarray(s) - self.start) / (self.end - self.start) * (px1 - px0)
+            return px0 + np.asarray(s) / self.duration * (px1 - px0)
 
         def at_y(v):
             v = np.clip(v, self.low, self.high)
@@ -204,7 +197,7 @@ class Curves:
         if cfg.unit:
             write(px0 - lk.gap, head, cfg.unit, axis, lk.dim, "right")
         for s in self.x_ticks:
-            write(float(at_x(s + self.zero)), y1 - lk.pad, f"{tick_text(s)} s", axis, lk.dim,
+            write(float(at_x(s + cfg.zero)), y1 - lk.pad, f"{tick_text(s)} s", axis, lk.dim,
                   "center")  # fmt: skip
         # the marks, from their time on
         places = spread([float(at_x(m.at)) for m in self.marks],
@@ -222,16 +215,13 @@ class Curves:
                 write(x, head, m.text, axis, WHITE)
                 pen.flush()
         # the curves, up to now
-        now = min(t, self.end)
-        if now < self.start:
-            return
-        grid = np.linspace(self.start, self.end, max(2, round(px1 - px0)))
-        times = np.append(grid[grid < now], now)
+        grid = np.linspace(0.0, self.duration, max(2, round(px1 - px0)))
+        times = np.append(grid[grid < t], t)
         for k, color in enumerate(colors):
             pts = np.stack([at_x(times), at_y(self.values(k, times))], axis=-1) * u
             for run in _finite_runs(pts):
                 pen.polyline(run, color, lk.line * u, outline=0.0)
-            if t <= self.end and np.isfinite(pts[-1]).all():
+            if np.isfinite(pts[-1]).all():
                 pen.dot(tuple(pts[-1]), lk.dot * u, color)
         pen.flush()
 
