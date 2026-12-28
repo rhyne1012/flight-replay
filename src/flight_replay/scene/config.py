@@ -1368,6 +1368,8 @@ class Scene:
                     raise SceneError(f"overlay.label.{e}") from None
                 text = "; ".join(f"{k}: {v}" for k, v in src.items())
                 lines.append(f"  {a.key:<6} {text}")
+            if ov.show and ov.curves.show:
+                lines.append("curves    " + self.overlay(None).curves.describe())
         sc = self.scoring()
         r = sc.rule
         game = (f"{self.aircraft[sc.pair[0]].key} vs {self.aircraft[sc.pair[1]].key}, scoring "

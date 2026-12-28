@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `[overlay.curves]`: two named values of one aircraft (any two channels of
+  the file) and their curves on a plate along the bottom of a 3D scene, with
+  marks on the time axis. Off by default. The curves and marks appear with
+  the flight; nothing later than the frame is drawn. Example:
+  `examples/scenes/two-values.toml` with `scripts/make_two_values_acmi.py`.
+
 ## 0.13.0
 
 ### Changed
