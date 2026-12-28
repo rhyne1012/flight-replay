@@ -195,6 +195,37 @@ class GridConfig(_Table):
         return Grid(**self.model_dump())
 
 
+class RunwayConfig(_Table):
+    """[environment.runway]: a plain flat runway on the ground."""
+
+    show: bool = False  # draw it
+    length: float = Field(1500.0, gt=0)  # metres
+    width: float = Field(45.0, gt=0)  # metres; the markings scale with it
+    north: float = 0.0  # the middle of its near end, metres north of the scene's reference point
+    east: float = 0.0  # and east of it
+    heading: float = Field(0.0, ge=0, le=360)  # the way it runs from there, degrees from north
+    markings: bool = True  # edge lines, centre line and bars at both ends
+
+    @model_validator(mode="after")
+    def _long(self):
+        if self.length < 4 * self.width:
+            raise ValueError("length must be at least four times the width")
+        return self
+
+    def runway(self):
+        """The ``environment.Runway`` to draw, or None."""
+        from flight_replay.scene.environment import Runway
+
+        return Runway(**self.model_dump(exclude={"show"})) if self.show else None
+
+    def text(self) -> list[str]:
+        """Its line in ``scene check``."""
+        return self.show * [
+            f"runway    {self.length:g} x {self.width:g} m, from north {self.north:g} east "
+            f"{self.east:g} m along {self.heading:g} deg"
+        ]
+
+
 class EnvironmentConfig(_Table):
     """[environment]: sky and ground."""
 
@@ -210,6 +241,7 @@ class EnvironmentConfig(_Table):
         "of the palette's colours under lines every 20 m); fields: the HUD background's fields",
     )
     grid: GridConfig = Field(default_factory=GridConfig)  # [environment.grid]
+    runway: RunwayConfig = Field(default_factory=RunwayConfig)  # [environment.runway]
     haze_distance: float | None = Field(
         None,
         gt=0,
@@ -1225,7 +1257,7 @@ class Scene:
             supersample=supersample,
             sun_azimuth=env.sun_azimuth, sun_elevation=env.sun_elevation,
             shadow_strength=env.shadow, shadow_softness=env.shadow_softness,
-            ground=env.ground_style, grid=env.grid.grid(),
+            ground=env.ground_style, grid=env.grid.grid(), runway=env.runway.runway(),
         )  # fmt: skip
         cone = self.config.cone
         if cone is not None and cone.show:
@@ -1338,6 +1370,7 @@ class Scene:
             + ", ".join(_rates(a.object.flight) for a in self.aircraft)
             + ")",
             f"palette   {self.config.environment.palette_text()}",
+            *self.config.environment.runway.text(),
             "aircraft  (id, name, colour, model, trail; first position north/east/height, m)",
         ]
         for a in self.aircraft:

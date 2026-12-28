@@ -1,11 +1,12 @@
 """Sky, ground and haze of the scene, in the palettes of the HUD background.
 
-Three objects, drawn in this order before anything else and without depth
+Drawn in this order before anything else and without depth
 testing (the camera is always above the ground and everything else is in
 front of them):
 
 - a sky dome centred on the camera: gradient to the zenith, clouds;
 - a ground plane with a repeating texture of fields;
+- where asked for, a plain runway on it;
 - a haze disc under the camera whose opacity grows with the slant range to
   the ground, so the fields fade into the horizon.
 
@@ -34,6 +35,7 @@ FIELD_U_M, FIELD_V_M = 90.0, 55.0  # size of one field
 FIELD_ANGLE = np.radians(17.0)  # field rows, clockwise from north
 CELLS_U, CELLS_V = 24, 40  # fields in one texture tile
 TEXTURE_PX = 4096
+RUNWAY_SURFACE, RUNWAY_MARKING = "#5b5f63", "#c9ccce"
 SKY_MIN_EL = np.radians(-6.0)
 # Render queues: the order in which the background is drawn, before the aircraft.
 SKY_QUEUE, GROUND_QUEUE, SHADOW_QUEUE, HAZE_QUEUE = 1000, 1001, 1002, 1003
@@ -267,6 +269,43 @@ def grid_uv(north: np.ndarray, east: np.ndarray, grid: Grid) -> np.ndarray:
 TEXTURE_VERSION = 1  # raise when a texture changes without this module's code changing
 
 
+@dataclass(frozen=True)
+class Runway:
+    """A plain flat runway. ``north`` and ``east`` place the middle of its near
+    end, metres from the scene's reference point; it runs from there along
+    ``heading`` (degrees from north). The markings scale with the width."""
+
+    length: float = 1500.0
+    width: float = 45.0
+    north: float = 0.0
+    east: float = 0.0
+    heading: float = 0.0
+    markings: bool = True
+
+
+def runway_quads(r: Runway) -> tuple[np.ndarray, np.ndarray]:
+    """Corners in world axes (4 a quad) and their linear colours, in the order
+    they are painted: the surface, then edge lines, centre line and end bars."""
+    w, half = r.width, r.width / 2
+    line, dash = w / 50, w * 2 / 3
+    quads = [(0.0, r.length, -half, half)]  # along from, to; right of the centre from, to
+    if r.markings:
+        quads += [(0.0, r.length, -half, line - half), (0.0, r.length, half - line, half)]
+        bars = [(s * (2 * k + 1.5) * w / 25) for k in range(5) for s in (-1, 1)]
+        for a in (dash / 5, r.length - dash * 1.2):
+            quads += [(a, a + dash, b - w / 50, b + w / 50) for b in bars]
+        dashes = np.arange(2 * dash, r.length - 3 * dash, 2 * dash)
+        quads += [(a, a + dash, -line / 2, line / 2) for a in dashes]
+    q = np.array(quads)
+    along, right = q[:, [0, 1, 1, 0]].ravel(), q[:, [2, 2, 3, 3]].ravel()
+    c, s = np.cos(np.radians(r.heading)), np.sin(np.radians(r.heading))
+    north, east = r.north + along * c - right * s, r.east + along * s + right * c
+    colors = np.tile(_rgb(RUNWAY_MARKING), (len(along), 1))
+    colors[:4] = _rgb(RUNWAY_SURFACE)
+    corners = np.stack([east, np.zeros_like(east), -north], -1)
+    return corners.astype(np.float32), srgb_to_linear(colors / 255.0).astype(np.float32)
+
+
 @lru_cache(maxsize=1)
 def _source() -> str:
     """A digest of the code that makes the textures (this module): a texture
@@ -322,8 +361,9 @@ class Environment:
     """
 
     def __init__(
-        self, palette: str | Palette = "clear", ground: str = "fields", grid: Grid | None = None
-    ) -> None:
+        self, palette: str | Palette = "clear", ground: str = "fields", grid: Grid | None = None,
+        runway: Runway | None = None,
+    ) -> None:  # fmt: skip
         import pygfx as gfx
 
         self.palette = PALETTES[palette] if isinstance(palette, str) else palette
@@ -389,6 +429,21 @@ class Environment:
             ),
         )  # fmt: skip
         self.objects = [self.sky, self.ground, self.haze]
+        if runway is not None:
+            corners, colors = runway_quads(runway)
+            first = np.arange(0, len(corners), 4, dtype=np.uint32)[:, None]
+            self.runway = gfx.Mesh(
+                gfx.Geometry(
+                    positions=corners,
+                    colors=colors,
+                    indices=(first + np.array([0, 1, 2, 0, 2, 3], np.uint32)).reshape(-1, 3),
+                ),
+                gfx.MeshBasicMaterial(
+                    color_mode="vertex", side="both", render_queue=GROUND_QUEUE, **back
+                ),
+            )
+            self.runway.render_order = 1  # over the ground, under the shadows and the haze
+            self.objects.append(self.runway)
 
     def place(self, camera_world: np.ndarray) -> None:
         """Centre the sky and the haze on the camera (world position, y = height)."""

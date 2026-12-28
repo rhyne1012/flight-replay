@@ -173,6 +173,7 @@ ground = 0.0                   # ground level, m AMSL (default: the file's refer
 # cloud_cover = 0.12           # share of the sky with clouds, 0 to 1 (default: the palette's)
 # fields = ["#96b278", "#a5be87"]   # field colours of the ground (default: the palette's)
 # ground_style = "fields"      # grid (default): metric lines ([environment.grid]) | fields
+# runway = { show = true, length = 1500, width = 45, heading = 30 }   # [environment.runway], off by default
 
 [models.plane]               # any number of named models
 file = "models/plane.glb"    # omitted: the built-in placeholder (then `span` applies)
@@ -502,6 +503,15 @@ replaces the shots with one shot of that mode. The camera options
 are set in every shot whose mode has them; one that no shot has is an error.
 In a fleet scene with panels, both reach a panel's own `[[panel.shot]]`
 tables too.
+
+**Runway.** `[environment.runway]` lays a plain flat runway on the ground
+(`show = false` by default), in pursuit and fleet scenes. `north` and
+`east` place the middle of its near end, in metres from the scene's
+reference point (`scene check` gives each aircraft's first position the
+same way), and it runs `length` metres from there along `heading`.
+`markings` draws edge lines, a centre line and bars at both ends, scaled
+with `width`. It is a surface to roll on, not a copy of a real one: no
+numbers, lights or slope.
 
 **Ground.** `ground_style = "grid"` (the default since 2026-12-24) is a
 surface with metric lines, spaced and coloured by `[environment.grid]`;

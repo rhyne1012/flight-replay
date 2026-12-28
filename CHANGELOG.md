@@ -4,6 +4,8 @@
 
 ### Added
 
+- `[environment.runway]`: a plain flat runway on the ground of a 3D scene
+  (length, width, place, heading, simple markings). Off by default.
 - `[overlay.curves]`: two named values of one aircraft (any two channels of
   the file) and their curves on a plate along the bottom of a 3D scene, with
   marks on the time axis. Off by default. The curves and marks appear with
