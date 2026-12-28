@@ -1,0 +1,35 @@
+# Two values of one aircraft and their curves ([overlay.curves]).
+# Make the synthetic flight first, from the repository root:
+#   uv run python scripts/make_two_values_acmi.py output/two-values.acmi
+#   uv run flight-replay scene frame --scene examples/scenes/two-values.toml --at 14 --out output/frame.png
+
+input = "../../output/two-values.acmi"
+
+[aircraft_defaults]
+trail = 6.0
+
+[[aircraft]]
+object = "101"
+
+[[shot]]
+camera = "chase"
+target = "101"
+range = 24.0
+bearing = -60.0
+elevation = 12.0
+
+[overlay.title]
+text = "A slow altimeter"
+subtitle = "synthetic flight"
+
+[overlay.label]
+show = false
+
+[overlay.curves]
+show = true
+channels = ["alt.agl", "user.Altimeter"]
+names = ["TRUE HEIGHT", "ALTIMETER"]
+unit = "m"
+second_unit = "ft"
+second_scale = 3.28084
+marks = [{ at = 3.0, text = "climbs" }, { at = 10.0, text = "level" }, { at = 13.0, text = "descends" }, { at = 19.0, text = "level" }]

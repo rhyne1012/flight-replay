@@ -36,6 +36,7 @@ from flight_replay.scene.frames import ned_to_world
 SOFT_LAYERS = 12  # shadow layers when the softness is above zero
 SQUASH = 1e-3  # vertical scale left in the flattened shadow; keeps its matrix invertible
 FADE_ELEVATION = (5.0, 15.0)  # sun elevation, degrees: no shadow below, full strength above
+BELOW_GROUND_M = 0.05  # wheels recorded this little under the ground still have a shadow
 _GOLDEN_ANGLE = np.pi * (3.0 - np.sqrt(5.0))
 
 
@@ -172,11 +173,12 @@ class GroundShadows:
 
     def place(self, shadow, model_matrix: np.ndarray | None) -> None:
         """Put a shadow under the aircraft drawn with ``model_matrix``; None,
-        a matrix that is not finite or an aircraft below the ground hide it."""
+        a matrix that is not finite or an aircraft below the ground (by more
+        than ``BELOW_GROUND_M``) hide it."""
         if shadow is None:
             return
         m = None if model_matrix is None else np.asarray(model_matrix, dtype=np.float64)
-        visible = m is not None and bool(np.isfinite(m).all()) and m[1, 3] >= 0.0
+        visible = m is not None and bool(np.isfinite(m).all()) and m[1, 3] >= -BELOW_GROUND_M
         shadow.visible = visible
         if visible:
             for layer, flatten in zip(shadow.children, self._flatten, strict=True):

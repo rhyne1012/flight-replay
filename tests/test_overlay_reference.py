@@ -73,6 +73,24 @@ SHOTS = {
     "default-apart": (3.0, {"title": TITLE, "scoring": SCORING}),
     # and its cockpit pictures: in the bottom corners beside the bar, an edge in each colour.
     "default-insets": (7.2, {"title": TITLE, "scoring": SCORING, "inset": {"show": True}}),
+    # Two values of one aircraft and their curves in the bar's place, with marks.
+    "default-curves": (
+        7.2,
+        {
+            "title": TITLE,
+            "strip": {"show": False},
+            "curves": {
+                "show": True,
+                "channels": ["alt.amsl", "heading"],
+                "names": ["ONE VALUE", "ANOTHER"],
+                "unit": "m",
+                "second_unit": "ft",
+                "second_scale": 3.28084,
+                "zero": 2.0,
+                "marks": [{"at": 2.0, "text": "one mark"}, {"at": 9.0, "text": "a later one"}],
+            },
+        },
+    ),
     # The look chosen on 2026-12-13 (corner brackets 2026-12-14, light glass 2026-12-15), the
     # default until 0.11: tags with the callsign, the strip in kt and ft, history dots.
     "tag-scoring": (7.2, {"title": TITLE_0_11, "scoring": SCORING, **AS_IN_0_11}),

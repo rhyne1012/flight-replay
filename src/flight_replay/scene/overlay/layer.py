@@ -36,6 +36,7 @@ from flight_replay.hud.draw import Layer, Pen, Rect
 from flight_replay.hud.style import Style, StyleConfig
 from flight_replay.scene.overlay import look as looks
 from flight_replay.scene.overlay.config import OverlayConfig
+from flight_replay.scene.overlay.curves import Curves
 from flight_replay.scene.overlay.elements import (
     BlockLabel,
     ChipLabel,
@@ -60,6 +61,8 @@ from flight_replay.scene.overlay.look import (
     CHIP,
     CLEAR_GLASS,
     CLEAR_TEXT_SHADOW,
+    CURVES,
+    CURVES_CLEAR,
     GLASS,
     INSET,
     READOUT_LOOKS,
@@ -223,6 +226,7 @@ class Overlay:
         self.readouts = Readouts(self.measures, self.units, config.digit_rate, self.tempo,
                                  self.mixed)  # fmt: skip
         self.strip, self.second = self._strip()
+        self.curves = self._curves(flights)  # two values and their curves ([overlay.curves])
         self.insets = None  # the cockpit pictures over the strip's panels ([overlay.inset])
         ins = config.inset
         if ins.show and (self.strip is not None or ins.place == "corners"):
@@ -344,6 +348,8 @@ class Overlay:
         if self.strip is not None:
             self.strip_keepouts = [_grow(b, SAFE_GAP) for b in self._strip_plates()]
             self.keepouts += self.strip_keepouts
+        if self.curves is not None:
+            self.keepouts.append(_grow(self.curves.box(self.safe), SAFE_GAP))
         if self.insets is not None:
             self.keepouts += [_grow(b, SAFE_GAP) for _, b, _ in self.insets.boxes]
         if self.cue is not None:
@@ -351,6 +357,8 @@ class Overlay:
                 self.cue.lift = (
                     self.strip.look.height + SAFE_GAP + (8.0 if self.strip.layout == "bar" else 0.0)
                 )
+            if self.curves is not None:
+                self.cue.lift = config.curves.height + SAFE_GAP
             ref = (0.0, 0.0, w / self.u, h / self.u)
             boxes = self.cue.boxes(self.safe, ref, self.clock_y0 if c.show else y0, c.show)
             self.keepouts += [_grow(b, SAFE_GAP) for b in boxes]
@@ -501,6 +509,31 @@ class Overlay:
         if st.range and not centre:
             strip = make(False)
         return strip, second
+
+    def _curves(self, flights) -> Curves | None:
+        """The plate of ``[overlay.curves]``, or None where it is off."""
+        cfg = self.config.curves
+        if not cfg.show:
+            return None
+        if self.strip is not None or self.config.inset.show:
+            raise ValueError(
+                "[overlay.curves] needs the bottom of the frame to itself: set show = false in "
+                "[overlay.strip] and [overlay.inset]"
+            )
+        keys = [mb.key for mb in self.members]
+        if cfg.aircraft is not None and cfg.aircraft not in keys:
+            raise ValueError(
+                f"[overlay.curves] aircraft {cfg.aircraft!r} is not shown; the scene has "
+                + ", ".join(keys)
+            )
+        flight = flights[0 if cfg.aircraft is None else keys.index(cfg.aircraft)]
+        look = self._plate(CURVES)
+        if self.config.plate == "clear":
+            look = dataclasses.replace(look, glass=CURVES_CLEAR)
+        curves = Curves(cfg, look, flight, self.duration, self.config.digit_rate, self.tempo)
+        if not curves.fits(self.safe):
+            raise ValueError("[overlay.curves] does not fit: the frame is too narrow for it")
+        return curves
 
     def _draw_strip(self, pen: Pen, pace: float) -> None:
         ro, second = self.readouts, self.second
@@ -1106,6 +1139,8 @@ class Overlay:
         if self.strip is not None:
             self._draw_strip(pen, p.pace)
             pen.flush()
+        if self.curves is not None:
+            self.curves.draw(pen, u, self.safe, p.pace)
         if self.insets is not None and pictures:
             names = {i: mb.callsign for i, mb in enumerate(self.members)}
             colors = {i: rgba(mb.color) for i, mb in enumerate(self.members)}
