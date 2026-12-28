@@ -10,6 +10,7 @@ docs/SCENE.md ("Overlay").
 from __future__ import annotations
 
 import math
+import re
 from typing import ClassVar, Literal
 
 from pydantic import (
@@ -426,6 +427,71 @@ class StripOptions(_Opts):
     )
 
 
+class CurveMark(_Opts):
+    """A moment marked on the time axis of [overlay.curves]."""
+
+    at: float = Field(ge=0)  # flight time, seconds (not moved by zero)
+    text: str = Field(min_length=1)  # a word or two
+
+
+class CurvesOptions(_Opts):
+    """Two named values of one aircraft and their curves on one plate along the
+    bottom: any two channels of the file, for example a true value and what an
+    instrument read. The curves grow with the flight; nothing later than the
+    frame is drawn. In a pursuit game it takes the strip's place."""
+
+    show: bool = False  # draw it (needs channels)
+    aircraft: str | None = None  # ACMI id of the aircraft (default: the scene's first)
+    channels: list[str] = Field(
+        default_factory=list,
+        description="the two channels, for example alt.agl, airspeed.tas or user.NAME for a "
+        "property NAME of the file; both in one unit",
+    )
+    names: list[str] = Field(
+        default_factory=list, description="what the two are called (default: the channels' names)"
+    )
+    colors: list[str] = Field(
+        default_factory=lambda: ["#ffffff", "#ff9646"],
+        description="colours of the two values and their curves",
+    )
+    unit: str = ""  # the unit written after the values and over their axis
+    second_unit: str = ""  # each value also in this unit, small after the first (empty: not)
+    second_scale: float = 1.0  # value in the second unit = value times this
+    decimals: int = Field(0, ge=0, le=2)  # digits after the values' point
+    low: float | None = None  # lower end of the values' axis (default: from the data)
+    high: float | None = None  # upper end of the values' axis (default: from the data)
+    zero: float = 0.0  # flight time written as 0 s on the axis
+    gap: float | None = Field(
+        None, gt=0,
+        description="no value and no curve where samples are further apart than this, seconds "
+        "(default: the file's samples are joined however far apart, as ACMI means them)",
+    )  # fmt: skip
+    marks: list[CurveMark] = Field(
+        default_factory=list,
+        description="moments on the time axis, shown from their time on: [{ at = 12.0, "
+        'text = "climbs" }]',
+    )
+    height: float = Field(336.0, ge=240, le=600)  # the plate's height, px at 1080 lines
+
+    def shown_names(self) -> list[str]:
+        return self.names or self.channels
+
+    @field_validator("colors")
+    @classmethod
+    def _colors(cls, v):
+        if len(v) != 2 or not all(re.fullmatch(r"#[0-9a-fA-F]{6}", c) for c in v):
+            raise ValueError('give two colours, e.g. ["#ffffff", "#ff9646"]')
+        return v
+
+    @model_validator(mode="after")
+    def _two(self):
+        if (self.show or self.channels) and len(self.channels) != 2:
+            raise ValueError('channels: give two, e.g. ["alt.agl", "user.Altimeter"]')
+        if self.names and len(self.names) != 2:
+            raise ValueError("names: give two, one for each channel")
+        return self
+
+
 class InsetOptions(_Opts):
     """A small picture (16:9) of the view from an aircraft: from its cockpit,
     the centre on its nose axis, or from the camera its model mounts
@@ -690,6 +756,7 @@ class OverlayConfig(_Opts):
     marker: MarkerOptions = Field(default_factory=MarkerOptions)  # [overlay.marker]
     trail: TrailOptions = Field(default_factory=TrailOptions)  # [overlay.trail]
     strip: StripOptions = Field(default_factory=StripOptions)  # [overlay.strip]
+    curves: CurvesOptions = Field(default_factory=CurvesOptions)  # [overlay.curves]
     inset: InsetOptions = Field(default_factory=InsetOptions)  # [overlay.inset]
     scoring: ScoringOptions = Field(default_factory=ScoringOptions)  # deprecated: [scoring]
     placement: PlacementOptions = Field(default_factory=PlacementOptions)  # [overlay.placement]
@@ -716,6 +783,7 @@ SECTIONS = {
     "overlay.marker": MarkerOptions,
     "overlay.trail": TrailOptions,
     "overlay.strip": StripOptions,
+    "overlay.curves": CurvesOptions,
     "overlay.inset": InsetOptions,
     "overlay.scoring": ScoringOptions,
     "overlay.placement": PlacementOptions,

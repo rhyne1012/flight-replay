@@ -95,7 +95,10 @@ def test_shadow_hides_for_missing_or_underground_positions():
     for bad in (None, np.full((4, 4), np.nan)):
         shadows.place(shadow, bad)
         assert not shadow.visible
-    m[1, 3] = -0.5  # below the ground
+    m[1, 3] = -0.04  # wheels on the ground, as recorded
+    shadows.place(shadow, m)
+    assert shadow.visible
+    m[1, 3] = -0.06  # below the ground
     shadows.place(shadow, m)
     assert not shadow.visible
     shadows.place(None, m)  # shadows off: nothing to place

@@ -212,6 +212,34 @@ STRIP = StripLook()
 
 
 @dataclass(frozen=True)
+class CurvesLook:
+    """Two values and their curves on one plate. Thin lines need more behind
+    them than text does: its clear glass has more tint than the other plates'."""
+
+    plate: RGBA = PLATE
+    glass: Glass | None = GLASS
+    font: str = "B612-Regular.ttf"
+    bold: str = "B612-Bold.ttf"
+    name_cap: float = 20.0
+    value_cap: float = 46.0
+    unit_cap: float = 21.0
+    axis_cap: float = 20.0
+    pad: float = 34.0
+    gap: float = 15.0
+    line: float = 5.0  # the curves
+    dot: float = 8.0  # radius of a curve's end
+    fade: float = 0.3  # video seconds (at the normal rate) a mark takes to come
+    least: tuple[float, float] = (240.0, 80.0)  # smallest area of the curves
+    dim: RGBA = (225, 231, 237, 235)
+    grid: RGBA = (255, 255, 255, 60)
+    mark: RGBA = (255, 255, 255, 155)
+
+
+CURVES = CurvesLook()
+CURVES_CLEAR = dataclasses.replace(CLEAR_GLASS, tint=(11, 15, 20, 145))
+
+
+@dataclass(frozen=True)
 class ChipLook:
     """C: the callsign in a square of the identity colour, on a soft shadow."""
 

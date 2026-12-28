@@ -6,6 +6,16 @@
 
 - `[environment.runway]`: a plain flat runway on the ground of a 3D scene
   (length, width, place, heading, simple markings). Off by default.
+- `[overlay.curves]`: two named values of one aircraft (any two channels of
+  the file) and their curves on a plate along the bottom of a 3D scene, with
+  marks on the time axis. Off by default. The curves and marks appear with
+  the flight; nothing later than the frame is drawn. Example:
+  `examples/scenes/two-values.toml` with `scripts/make_two_values_acmi.py`.
+
+### Fixed
+
+- An aircraft up to 0.05 m below the ground keeps its shadow: recorded wheels
+  on a runway are often some millimetres under it, and the shadow flickered.
 
 ## 0.13.0
 

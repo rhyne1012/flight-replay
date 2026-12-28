@@ -113,6 +113,7 @@ src/flight_replay/
       placement.py       where labels and the readout go, planned over the file
       look.py            sizes and colours of each studied variant
       elements.py        drawing of each element through hud/draw.py
+      curves.py          two values and their curves ([overlay.curves])
       config.py          the scene file's [overlay] table
       tempo.py           the tempo cue: rate readout, picture treatments, tape, captions
       layer.py           Overlay: all of it over one rendered frame
@@ -674,6 +675,22 @@ rows = ["speed", "height"]     # any of speed, height, g, off_angle
 range = true                   # range R and closing speed VC between the two panels
 second = "auto"                # the other system small under each value: auto | metric | aviation | none
 
+[overlay.curves]               # two named values of one aircraft and their curves (off by default)
+show = false
+channels = ["alt.agl", "user.Altimeter"]   # any two channels of the file, in one unit
+names = ["TRUE HEIGHT", "ALTIMETER"]       # default: the channels' names
+# aircraft = "101"             # ACMI id (default: the scene's first aircraft)
+colors = ["#ffffff", "#ff9646"]
+unit = "m"                     # written after the values
+second_unit = "ft"             # each value small in a second unit too (default: none)
+second_scale = 3.28084
+decimals = 0
+# low, high                    # ends of the values' axis (default: from the data)
+# zero = 3.0                   # the flight time written as 0 s (default: 0)
+# gap = 0.5                    # no curve where samples are further apart than this, s (default: joined)
+marks = [{ at = 3.0, text = "climbs" }]    # words on the time axis, shown from their time on
+height = 336                   # px at 1080 lines
+
 [overlay.inset]                # each aircraft's own view in a small picture
 show = false                   # on: the 3D scene is rendered once more a frame for each picture
 place = "panels"               # panels: over the strip's panels (only with the strip; beside the bar with layout = "bar") | corners: the bottom corners, any scene
@@ -721,6 +738,24 @@ below), shared with the cones and `scene events`. `[overlay] pair` and
 `[overlay.scoring]` (`half_angle`, `min_range`, `max_range`, `win_time`,
 `source`) are deprecated aliases of `[scoring]`'s keys: they still work, and
 must agree with `[scoring]` and `[cone]` where both are set.
+
+**Two values and their curves.** `[overlay.curves]` puts two channels of one
+aircraft beside each other on a plate along the bottom: a true value and
+what an instrument read, a command and what came of it. A property of the
+ACMI file that has no channel of its own is `user.NAME` (docs/ACMI.md). The
+values stand at the left, held as the other readouts are; at the right the
+curves grow over a time axis that stands still. Nothing later than the
+frame is drawn, neither a curve nor a mark. The labels keep off the plate.
+It takes the bottom of the frame, so in a pursuit game set
+`[overlay.strip] show = false`; it does not go with `[overlay.inset]`.
+It needs a wide or square frame: a vertical one is refused.
+ACMI joins the samples of a property however far apart they are; where a
+value was missing for a while, `gap` leaves the curve open and the value
+`--`, to the file's end if no value comes back. A hole shorter than `gap`
+stays joined, so set it a little above the spacing of the samples.
+`marks.at` is flight time and is not moved by `zero`. Bookmarks of the file
+are not drawn by themselves. `examples/scenes/two-values.toml` is a worked example on a synthetic
+flight (`scripts/make_two_values_acmi.py`).
 
 **Mounted views.** The picture of `[overlay.inset]` is taken from the
 aircraft's position along its nose unless its model has a `[models.NAME.view]`
